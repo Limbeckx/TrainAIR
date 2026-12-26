@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/structured-workout.schema.json",
+  "title": "Device-independent structured workout",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "proposed",
+  "x-open-points": [
+    "Canonical step/target types, distance-based steps, RPE/cadence fallbacks, and versioning are proposed or open.",
+    "Karoo capabilities and FIT/ZWO conversion require official external validation; no export result is represented here."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "workout_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "canonical_version": {
+      "type": "string",
+      "x-status": "proposed"
+    },
+    "name": {
+      "type": "string",
+      "x-status": "proposed"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "x-status": "proposed"
+    }
+  },
+  "required": [
+    "rider_id",
+    "workout_id",
+    "canonical_version",
+    "name",
+    "steps"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "power_ftp_fraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "x-status": "proposed"
+        },
+        "heart_rate_bpm": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "x-status": "proposed"
+        },
+        "cadence_rpm": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "x-status": "open"
+        },
+        "rpe": {
+          "type": "number",
+          "x-status": "open",
+          "x-open-points": [
+            "RPE scale is open."
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "power_ftp_fraction"
+          ]
+        },
+        {
+          "required": [
+            "heart_rate_bpm"
+          ]
+        },
+        {
+          "required": [
+            "cadence_rpm"
+          ]
+        },
+        {
+          "required": [
+            "rpe"
+          ]
+        }
+      ],
+      "x-status": "proposed",
+      "x-open-points": [
+        "Supported target types and whether multiple targets are allowed are open."
+      ]
+    },
+    "recovery": {
+      "type": "object",
+      "properties": {
+        "duration_seconds": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        }
+      },
+      "required": [
+        "duration_seconds"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed"
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "step_type": {
+          "type": "string",
+          "x-status": "proposed",
+          "x-open-points": [
+            "Canonical step types are open."
+          ]
+        },
+        "duration_seconds": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "repeats": {
+          "type": "integer",
+          "minimum": 1,
+          "x-status": "proposed"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "recovery": {
+          "$ref": "#/$defs/recovery"
+        },
+        "distance_meters": {
+          "type": "number",
+          "minimum": 0,
+          "x-status": "open",
+          "x-open-points": [
+            "Distance-based step representation is open."
+          ]
+        }
+      },
+      "required": [
+        "order",
+        "step_type"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed"
+    }
+  }
+}

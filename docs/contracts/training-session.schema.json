@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/training-session.schema.json",
+  "title": "Planned training session",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "proposed",
+  "x-open-points": [
+    "Session fields, intensity representation, completion statuses, and plan-version behavior are open.",
+    "A session is separate from a canonical workout and a completed activity."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "session_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "plan_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "plan_version": {
+      "type": "string",
+      "x-status": "proposed"
+    },
+    "scheduled_date": {
+      "$ref": "#/$defs/date"
+    },
+    "purpose": {
+      "type": "string",
+      "x-status": "proposed"
+    },
+    "duration_minutes": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "x-status": "proposed"
+    },
+    "intensity": {
+      "type": "object",
+      "properties": {
+        "power_ftp_fraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "x-status": "proposed"
+        },
+        "heart_rate_bpm": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "x-status": "proposed"
+        },
+        "rpe": {
+          "type": "number",
+          "x-status": "open",
+          "x-open-points": [
+            "RPE scale is open."
+          ]
+        },
+        "description": {
+          "type": "string",
+          "x-status": "proposed"
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "power_ftp_fraction"
+          ]
+        },
+        {
+          "required": [
+            "heart_rate_bpm"
+          ]
+        },
+        {
+          "required": [
+            "rpe"
+          ]
+        }
+      ],
+      "x-status": "proposed",
+      "x-open-points": [
+        "Supported intensity target types and fallback representation are open."
+      ]
+    },
+    "workout_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "status": {
+      "type": "string",
+      "x-status": "open",
+      "x-open-points": [
+        "Scheduled, completion, skipped, and manual statuses are open."
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "x-status": "proposed"
+    }
+  },
+  "required": [
+    "rider_id",
+    "session_id",
+    "scheduled_date"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    }
+  }
+}

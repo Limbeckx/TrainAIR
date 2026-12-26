@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/plan-change-proposal.schema.json",
+  "title": "Proposed plan adaptation awaiting rider decision",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "Proposal trigger, explanation, change representation, history, and safety blocking rules are open.",
+    "Pending, confirmed, and rejected are distinct; no approved plan version is created by this schema.",
+    "Runtime must apply changes only after rider confirmation and preserve completed activities."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "proposal_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "base_plan": {
+      "type": "object",
+      "properties": {
+        "plan_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "plan_version": {
+          "type": "string",
+          "x-status": "proposed"
+        }
+      },
+      "required": [
+        "plan_id",
+        "plan_version"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed"
+    },
+    "trigger": {
+      "type": "string",
+      "x-status": "proposed"
+    },
+    "reason": {
+      "type": "string",
+      "x-status": "proposed"
+    },
+    "proposed_changes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "$ref": "#/$defs/identifier"
+          },
+          "change_type": {
+            "type": "string",
+            "x-status": "proposed",
+            "x-open-points": [
+              "Change types and constraint priority are open."
+            ]
+          },
+          "new_date": {
+            "$ref": "#/$defs/date"
+          }
+        },
+        "required": [
+          "session_id",
+          "change_type"
+        ],
+        "additionalProperties": false
+      },
+      "x-status": "proposed"
+    },
+    "proposal_status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "confirmed",
+        "rejected"
+      ],
+      "x-status": "confirmed"
+    },
+    "confirmed_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "rejected_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "created_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "confirmer_rider_id": {
+      "$ref": "#/$defs/rider_id"
+    }
+  },
+  "required": [
+    "rider_id",
+    "proposal_id",
+    "base_plan",
+    "trigger",
+    "reason",
+    "proposed_changes",
+    "proposal_status",
+    "created_at"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "proposal_status": {
+            "const": "pending"
+          }
+        },
+        "required": [
+          "proposal_status"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "confirmed_at"
+              ]
+            },
+            {
+              "required": [
+                "rejected_at"
+              ]
+            },
+            {
+              "required": [
+                "confirmer_rider_id"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "proposal_status": {
+            "const": "confirmed"
+          }
+        },
+        "required": [
+          "proposal_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "confirmed_at",
+          "confirmer_rider_id"
+        ],
+        "not": {
+          "required": [
+            "rejected_at"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "proposal_status": {
+            "const": "rejected"
+          }
+        },
+        "required": [
+          "proposal_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "rejected_at"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "confirmed_at"
+              ]
+            },
+            {
+              "required": [
+                "confirmer_rider_id"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

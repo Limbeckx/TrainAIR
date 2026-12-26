@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/activity-match.schema.json",
+  "title": "Candidate or rider-confirmed activity match",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "Matching rules, ambiguity, one-to-one/one-to-many behavior, unmatch, and rematch are open.",
+    "A candidate is not a confirmed match; every confirmed match requires rider confirmation.",
+    "Runtime authorization must ensure confirmer_rider_id equals rider_id; JSON Schema cannot enforce cross-field equality.",
+    "session_reference records candidate-time eligibility; it is not a current session-state assertion."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "match_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "activity_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "candidate_status": {
+      "type": "string",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Candidate statuses and matching rules are open."
+      ],
+      "enum": [
+        "pending_review",
+        "confirmed",
+        "rejected"
+      ]
+    },
+    "confirmation_status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "confirmed",
+        "rejected"
+      ],
+      "x-status": "confirmed"
+    },
+    "confirmer_rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "confirmed_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "reason": {
+      "type": "string",
+      "x-status": "proposed"
+    },
+    "created_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "session_reference": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "session_status": {
+          "type": "string",
+          "enum": [
+            "scheduled",
+            "completed",
+            "skipped",
+            "cancelled"
+          ],
+          "x-status": "proposed",
+          "x-open-points": [
+            "Session lifecycle values are proposed; candidate eligibility is evaluated when the match is created."
+          ]
+        },
+        "already_matched": {
+          "type": "boolean",
+          "x-status": "proposed"
+        }
+      },
+      "required": [
+        "session_id",
+        "session_status",
+        "already_matched"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed",
+      "x-open-points": [
+        "Candidate creation requires scheduled and unmatched; later lifecycle changes are allowed for confirmed matches. Runtime must enforce creation eligibility."
+      ]
+    }
+  },
+  "required": [
+    "rider_id",
+    "match_id",
+    "activity_id",
+    "candidate_status",
+    "confirmation_status",
+    "created_at",
+    "session_reference"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "confirmation_status": {
+            "const": "confirmed"
+          }
+        },
+        "required": [
+          "confirmation_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "confirmer_rider_id",
+          "confirmed_at"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "confirmer_rider_id"
+              ]
+            },
+            {
+              "required": [
+                "confirmed_at"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "confirmation_status": {
+            "const": "pending"
+          }
+        },
+        "required": [
+          "confirmation_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "candidate_status": {
+            "const": "pending_review"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "confirmation_status": {
+            "const": "confirmed"
+          }
+        },
+        "required": [
+          "confirmation_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "candidate_status": {
+            "const": "confirmed"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "confirmation_status": {
+            "const": "rejected"
+          }
+        },
+        "required": [
+          "confirmation_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "candidate_status": {
+            "const": "rejected"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "confirmation_status": {
+            "const": "pending"
+          }
+        },
+        "required": [
+          "confirmation_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "session_reference": {
+            "required": [
+              "session_status",
+              "already_matched"
+            ],
+            "properties": {
+              "session_status": {
+                "const": "scheduled"
+              },
+              "already_matched": {
+                "const": false
+              }
+            }
+          }
+        },
+        "required": [
+          "session_reference"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "confirmation_status": {
+            "const": "rejected"
+          }
+        },
+        "required": [
+          "confirmation_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "session_reference": {
+            "required": [
+              "session_status",
+              "already_matched"
+            ],
+            "properties": {
+              "session_status": {
+                "const": "scheduled"
+              },
+              "already_matched": {
+                "const": false
+              }
+            }
+          }
+        },
+        "required": [
+          "session_reference"
+        ]
+      }
+    }
+  ]
+}

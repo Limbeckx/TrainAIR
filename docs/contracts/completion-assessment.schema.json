@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/completion-assessment.schema.json",
+  "title": "Completion assessment using a confirmed match",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "Completion thresholds, manual overrides, skipped sessions, and assessment statuses are open.",
+    "A confirmed activity match and an explicit completion-rules reference are required.",
+    "Runtime checks must ensure the session and confirmed match belong to the same rider."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "assessment_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "session_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "confirmed_match": {
+      "$ref": "https://schema.trainair.local/activity-match.schema.json",
+      "properties": {
+        "confirmation_status": {
+          "const": "confirmed"
+        }
+      },
+      "required": [
+        "confirmation_status"
+      ],
+      "x-status": "confirmed",
+      "x-open-points": [
+        "Only a rider-confirmed match may be used; runtime ownership checks remain necessary."
+      ]
+    },
+    "assessment_status": {
+      "type": "string",
+      "x-status": "open",
+      "x-open-points": [
+        "Completion status values are open."
+      ]
+    },
+    "completion_rules": {
+      "type": "object",
+      "properties": {
+        "rule_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "rule_version": {
+          "type": "string",
+          "x-status": "open",
+          "x-open-points": [
+            "Completion rule version format is open."
+          ]
+        },
+        "content_hash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "rule_set_id",
+        "rule_version",
+        "content_hash"
+      ],
+      "additionalProperties": false,
+      "x-status": "open",
+      "x-open-points": [
+        "Completion rules, thresholds, and manual overrides are open."
+      ]
+    },
+    "assessed_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "explanation": {
+      "type": "string",
+      "x-status": "proposed"
+    }
+  },
+  "required": [
+    "rider_id",
+    "assessment_id",
+    "session_id",
+    "confirmed_match",
+    "assessment_status",
+    "completion_rules",
+    "assessed_at",
+    "explanation"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    }
+  }
+}
