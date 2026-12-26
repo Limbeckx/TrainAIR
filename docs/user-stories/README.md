@@ -4,15 +4,17 @@ This directory contains the supplied V1 user-story source and 45 individual stor
 
 ## Source files
 
+- `../requirements/Cycling_Training_App_Requirements_v2.docx`: the supplied
+  requirements document, version 2.0 working draft dated 26 December 2026.
 - `Cycling_Training_App_User_Stories_v1.md`: unchanged copy of the supplied
   `Cycling_Training_App_User_Stories_v1-2.md` attachment. It contains all 45 stories,
   their YAML metadata, scope, draft acceptance criteria, and open points.
 - `US-001.md` through `US-045.md`: individual Markdown files generated from that source.
 
-The original handoff named `Cycling_Training_App_Requirements_v2.docx`, but that DOCX
-was not supplied. No requirements document has been invented or substituted here.
-Requirement IDs and section labels in the stories remain source references pending
-review against that DOCX when it becomes available.
+The requirements DOCX is now available. Its Section 2 decisions, Section 3 non-functional
+requirements, Sections 4–12 detailed guidance, and Section 13 open/validation register
+were used to verify the stories’ requirement references. The source remains a working
+draft: proposed, open, and externally validated items are not confirmed requirements.
 
 ## Status and review conventions
 
