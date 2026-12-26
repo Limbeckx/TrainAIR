@@ -11,8 +11,10 @@ This is the supplied working brief for drafting TrainAIR's first V1 data contrac
 
 ## Source documents
 
-- `Cycling_Training_App_Requirements_v2.docx` (named in the original handoff; not available in this workspace)
-- `Cycling_Training_App_User_Stories_v1.md` (available as an attachment; its 45 stories are tracked as TrainAIR issues #1–#45)
+- `../requirements/Cycling_Training_App_Requirements_v2.docx` (supplied requirements,
+  version 2.0 working draft dated 26 December 2026)
+- `../user-stories/Cycling_Training_App_User_Stories_v1.md` (supplied user stories;
+  its 45 stories are tracked as TrainAIR issues #1–#45)
 - This brief, maintained at `docs/contracts/AGENT_BRIEF.md`
 
 ## Statuses that must not be relaxed

@@ -8,9 +8,18 @@ Draft V1 data contracts for the cycling training app. These are **schema and doc
 - Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
 - Requirement traceability: IDs supplied by the user stories and their issue bodies
 
-## Source limitation
+## Source documents
 
-The handoff named `Cycling_Training_App_Requirements_v2.docx`, but that DOCX was not available in this workspace. The supplied user-story file was available and its 45 stories match TrainAIR issues #1–#45. This PR uses their requirement IDs and story text; it does not claim to have verified the original requirements document. Reviewers should compare the requirement-ID mapping when that document is added.
+- `docs/requirements/Cycling_Training_App_Requirements_v2.docx`: supplied requirements,
+  version 2.0 working draft dated 26 December 2026.
+- `docs/user-stories/Cycling_Training_App_User_Stories_v1.md`: supplied user stories,
+  version 1.0 dated 26 December 2026.
+- TrainAIR issues #1–#45: matching issue copies of the user stories.
+
+The requirements DOCX and user-story file are now both available. All 82 requirement
+references in the 45 stories were checked against the DOCX: D01–D15, the four NFR IDs,
+O01–O13, and every cited section are present. The document remains a working draft;
+proposed, open, and externally validated items are not confirmed requirements.
 
 No contradiction has been silently resolved. Open source details remain listed below and in schema `x-open-points`.
 
