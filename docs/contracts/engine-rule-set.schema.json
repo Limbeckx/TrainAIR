@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/engine-rule-set.schema.json",
+  "title": "Versioned engine rule-set envelope",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "working-assumption",
+  "x-open-points": [
+    "Rule-set schema, version format, validation, rollback, audit, and activation approval are working assumptions or open.",
+    "Editing UI, roles, permissions, sharing, and ownership of shared rule sets are deferred.",
+    "The rules object is an envelope only; no training thresholds or progression rules are defined here."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "rider_id provides an ownership reference for rider-owned rule sets; shared rule-set ownership is open."
+      ]
+    },
+    "rule_set_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "version": {
+      "type": "string",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Version format is open."
+      ]
+    },
+    "format": {
+      "type": "string",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Rule file format and directory structure are open."
+      ]
+    },
+    "content_hash": {
+      "$ref": "#/$defs/hash"
+    },
+    "validation_status": {
+      "type": "string",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Validation states and approval workflow are open."
+      ]
+    },
+    "rules": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "$ref": "#/$defs/non_null_json"
+      },
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Rule contents and safety/scheduling constraints are not defined in this contract."
+      ]
+    },
+    "editable_fields": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "x-status": "open"
+      },
+      "x-status": "open",
+      "x-open-points": [
+        "Editable fields, permissions, UI, and approval flow are deferred."
+      ]
+    },
+    "ownership_type": {
+      "type": "string",
+      "enum": [
+        "rider",
+        "shared"
+      ],
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Shared rule-set ownership and permissions are open."
+      ]
+    }
+  },
+  "required": [
+    "rule_set_id",
+    "version",
+    "format",
+    "content_hash",
+    "validation_status",
+    "rules",
+    "ownership_type"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    },
+    "non_null_json": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "integer",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/non_null_json"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/non_null_json"
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "ownership_type": {
+            "const": "rider"
+          }
+        },
+        "required": [
+          "ownership_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "rider_id"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "rider_id"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/goal.schema.json",
+  "title": "Supported rider goal",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "Only event, raise_ftp, get_fit, and ride_farther are supported; get faster is excluded.",
+    "Event fields and goal-specific planning logic are proposed or open.",
+    "Whether multiple goals can be active and how goal changes affect plans are open."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "goal_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "goal_type": {
+      "type": "string",
+      "x-status": "confirmed",
+      "x-open-points": [
+        "Exactly four goal variants are allowed."
+      ]
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "event_date": {
+          "$ref": "#/$defs/date"
+        },
+        "distance_meters": {
+          "type": "number",
+          "minimum": 0,
+          "x-status": "proposed"
+        },
+        "elevation_meters": {
+          "type": "number",
+          "minimum": 0,
+          "x-status": "proposed"
+        },
+        "ambition": {
+          "type": "string",
+          "x-status": "proposed",
+          "x-open-points": [
+            "Ambition levels are open."
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Event fields, disciplines, GPX analysis, ambition levels, and mandatory fields are open."
+      ]
+    },
+    "duration_weeks": {
+      "type": "integer",
+      "enum": [
+        8,
+        12
+      ],
+      "x-status": "confirmed",
+      "x-open-points": [
+        "Event-plan length and later plan extension are open."
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "rider_id",
+    "goal_id",
+    "goal_type"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "goal_type": {
+          "const": "event"
+        }
+      },
+      "required": [
+        "goal_type"
+      ],
+      "not": {
+        "required": [
+          "duration_weeks"
+        ]
+      },
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Event details and planning rules are proposed or open."
+      ]
+    },
+    {
+      "properties": {
+        "goal_type": {
+          "const": "raise_ftp"
+        },
+        "duration_weeks": {
+          "enum": [
+            8,
+            12
+          ]
+        }
+      },
+      "required": [
+        "goal_type",
+        "duration_weeks"
+      ],
+      "not": {
+        "required": [
+          "event"
+        ]
+      },
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "raise_ftp planning logic and target details are open."
+      ]
+    },
+    {
+      "properties": {
+        "goal_type": {
+          "const": "get_fit"
+        },
+        "duration_weeks": {
+          "enum": [
+            8,
+            12
+          ]
+        }
+      },
+      "required": [
+        "goal_type",
+        "duration_weeks"
+      ],
+      "not": {
+        "required": [
+          "event"
+        ]
+      },
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "get_fit planning logic and target details are open."
+      ]
+    },
+    {
+      "properties": {
+        "goal_type": {
+          "const": "ride_farther"
+        },
+        "duration_weeks": {
+          "enum": [
+            8,
+            12
+          ]
+        }
+      },
+      "required": [
+        "goal_type",
+        "duration_weeks"
+      ],
+      "not": {
+        "required": [
+          "event"
+        ]
+      },
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "ride_farther planning logic and target details are open."
+      ]
+    }
+  ]
+}

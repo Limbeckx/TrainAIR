@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/rider-feedback.schema.json",
+  "title": "Rider feedback report",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "RPE scale, collection timing, editing, load formula, and progression effects are open.",
+    "Pain and illness clinical wording, escalation, retention, and professional review are open or externally validated.",
+    "Reschedule behavior and plan-change confirmation remain separate.",
+    "Open clinical payload fields are metadata placeholders; null is not used in the supplied synthetic examples."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "feedback_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "report_type": {
+      "type": "string",
+      "enum": [
+        "rpe",
+        "pain",
+        "illness",
+        "reschedule"
+      ],
+      "x-status": "confirmed"
+    },
+    "context": {
+      "$ref": "#/$defs/context"
+    },
+    "report": {
+      "type": "object"
+    },
+    "reported_at": {
+      "$ref": "#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "rider_id",
+    "feedback_id",
+    "report_type",
+    "context",
+    "report",
+    "reported_at"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "activity_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "session_id"
+          ],
+          "not": {
+            "required": [
+              "activity_id"
+            ]
+          }
+        },
+        {
+          "required": [
+            "activity_id"
+          ],
+          "not": {
+            "required": [
+              "session_id"
+            ]
+          }
+        }
+      ],
+      "x-status": "proposed"
+    },
+    "rpe_report": {
+      "type": "object",
+      "properties": {
+        "rpe": {
+          "type": "number",
+          "x-status": "open",
+          "x-open-points": [
+            "RPE scale is open."
+          ]
+        }
+      },
+      "required": [
+        "rpe"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed-with-open-detail"
+    },
+    "pain_report": {
+      "type": "object",
+      "properties": {
+        "notes": {
+          "type": "string",
+          "x-status": "external-validation"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/non_null_json"
+      },
+      "x-status": "external-validation",
+      "x-open-points": [
+        "Clinical wording, follow-up questions, escalation, and retention require qualified review.",
+        "Only notes is currently defined; other clinical fields remain open and are not silently accepted as a different report type."
+      ],
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "rpe",
+            "duration_days",
+            "requested_date",
+            "reason"
+          ]
+        }
+      }
+    },
+    "illness_report": {
+      "type": "object",
+      "properties": {
+        "duration_days": {
+          "type": "integer",
+          "minimum": 0,
+          "x-status": "open"
+        },
+        "notes": {
+          "type": "string",
+          "x-status": "proposed"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/non_null_json"
+      },
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Illness duration and return-to-training approach are open.",
+        "Only duration_days and notes are currently defined; additional clinical fields remain open."
+      ],
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "rpe",
+            "requested_date",
+            "reason"
+          ]
+        }
+      }
+    },
+    "reschedule_report": {
+      "type": "object",
+      "properties": {
+        "requested_date": {
+          "$ref": "#/$defs/date"
+        },
+        "reason": {
+          "type": "string",
+          "x-status": "proposed"
+        }
+      },
+      "additionalProperties": false,
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Reschedule constraints and confirmation behavior are open."
+      ]
+    },
+    "non_null_json": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "integer",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/non_null_json"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/non_null_json"
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "report_type": {
+          "const": "rpe"
+        },
+        "report": {
+          "$ref": "#/$defs/rpe_report"
+        }
+      },
+      "required": [
+        "report_type",
+        "report"
+      ],
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "RPE scale and load formula are open."
+      ]
+    },
+    {
+      "properties": {
+        "report_type": {
+          "const": "pain"
+        },
+        "report": {
+          "$ref": "#/$defs/pain_report"
+        }
+      },
+      "required": [
+        "report_type",
+        "report"
+      ],
+      "x-status": "external-validation",
+      "x-open-points": [
+        "Clinical wording and escalation require qualified review."
+      ]
+    },
+    {
+      "properties": {
+        "report_type": {
+          "const": "illness"
+        },
+        "report": {
+          "$ref": "#/$defs/illness_report"
+        }
+      },
+      "required": [
+        "report_type",
+        "report"
+      ],
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Illness duration and return-to-training rules are open."
+      ]
+    },
+    {
+      "properties": {
+        "report_type": {
+          "const": "reschedule"
+        },
+        "report": {
+          "$ref": "#/$defs/reschedule_report"
+        }
+      },
+      "required": [
+        "report_type",
+        "report"
+      ],
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Reschedule constraints and plan-change workflow are open."
+      ]
+    }
+  ]
+}

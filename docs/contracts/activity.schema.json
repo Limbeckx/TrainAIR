@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/activity.schema.json",
+  "title": "Imported or manual rider activity",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "Strava terms, capabilities, caching, rate limits, and the last-14-days sync behavior require external validation.",
+    "Head-unit reading and FIT upload feasibility, duplicate detection, and manual entry details require validation.",
+    "Content-hash algorithm and canonicalization are proposed.",
+    "The optional sync_request represents app-open, last-14-day Strava attempts; provider behavior and failure handling require validation."
+  ],
+  "properties": {
+    "sync_request": {
+      "type": "object",
+      "properties": {
+        "sync_request_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "app_open",
+          "x-status": "confirmed"
+        },
+        "source": {
+          "type": "string",
+          "const": "strava",
+          "x-status": "external-validation",
+          "x-open-points": [
+            "Strava terms, permissions, capabilities, caching, and rate limits require external validation."
+          ]
+        },
+        "requested_window": {
+          "type": "object",
+          "properties": {
+            "lookback_days": {
+              "type": "integer",
+              "const": 14,
+              "x-status": "confirmed-with-open-detail",
+              "x-open-points": [
+                "Time-zone and activity-date handling are open."
+              ]
+            }
+          },
+          "required": [
+            "lookback_days"
+          ],
+          "additionalProperties": false,
+          "x-status": "confirmed-with-open-detail"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "attempted",
+            "completed",
+            "failed"
+          ],
+          "x-status": "proposed",
+          "x-open-points": [
+            "Retry, offline, and failure behavior are open."
+          ]
+        },
+        "requested_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "required": [
+        "sync_request_id",
+        "trigger",
+        "source",
+        "requested_window",
+        "status",
+        "requested_at"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "The request envelope is proposed; Strava behavior requires external validation."
+      ]
+    },
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "activity_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "x-status": "external-validation",
+          "x-open-points": [
+            "Source capabilities and permissions require validation."
+          ]
+        },
+        "source_activity_id": {
+          "type": "string",
+          "x-status": "proposed",
+          "x-open-points": [
+            "Source identifier format is open."
+          ]
+        },
+        "imported_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "$ref": "#/$defs/non_null_json"
+          },
+          "x-status": "external-validation",
+          "x-open-points": [
+            "Source-specific import metadata and retention are open."
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "imported_at"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "strava"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "x-status": "external-validation"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "head_unit"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "x-status": "external-validation"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "fit_upload"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "x-status": "external-validation"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "manual"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "x-status": "proposed"
+        }
+      ],
+      "x-status": "confirmed-with-open-detail"
+    },
+    "start_time": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "duration_seconds": {
+      "type": "integer",
+      "exclusiveMinimum": 0
+    },
+    "activity_type": {
+      "type": "string",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Supported activity types are open."
+      ]
+    },
+    "distance_meters": {
+      "type": "number",
+      "minimum": 0,
+      "x-status": "proposed"
+    },
+    "elevation_meters": {
+      "type": "number",
+      "minimum": 0,
+      "x-status": "proposed"
+    },
+    "content_hash": {
+      "$ref": "#/$defs/hash"
+    }
+  },
+  "required": [
+    "rider_id",
+    "activity_id",
+    "source",
+    "start_time",
+    "duration_seconds",
+    "activity_type",
+    "content_hash"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    },
+    "non_null_json": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "integer",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/non_null_json"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/non_null_json"
+          }
+        }
+      ]
+    }
+  }
+}

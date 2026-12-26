@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/engine-output.schema.json",
+  "title": "Deterministic engine output envelope",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "proposed",
+  "x-open-points": [
+    "Output schema, plan identity, feasibility thresholds, warnings, and status values are proposed or open.",
+    "Determinism is a contract requirement, not an implemented engine in this PR."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "engine_output_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "plan_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "plan_version": {
+      "type": "string",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Plan-version format and retention are open."
+      ]
+    },
+    "input_hash": {
+      "$ref": "#/$defs/hash"
+    },
+    "input_reference": {
+      "type": "object",
+      "properties": {
+        "engine_input_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      },
+      "required": [
+        "engine_input_id"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed"
+    },
+    "rule_set_reference": {
+      "type": "object",
+      "properties": {
+        "rule_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "type": "string",
+          "x-status": "working-assumption"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "rule_set_id",
+        "version",
+        "content_hash"
+      ],
+      "additionalProperties": false,
+      "x-status": "working-assumption"
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "$ref": "https://schema.trainair.local/training-session.schema.json"
+      },
+      "x-status": "proposed",
+      "x-open-points": [
+        "Session fields and statuses are open."
+      ]
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "x-status": "proposed"
+      }
+    },
+    "feasibility": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "x-status": "proposed",
+          "x-open-points": [
+            "Feasibility thresholds and status names are open."
+          ]
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-status": "proposed"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "warnings"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed"
+    },
+    "status": {
+      "type": "string",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Engine output status values are open."
+      ]
+    }
+  },
+  "required": [
+    "rider_id",
+    "engine_output_id",
+    "plan_id",
+    "rule_set_reference"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "input_hash"
+      ]
+    },
+    {
+      "required": [
+        "input_reference"
+      ]
+    }
+  ],
+  "x-determinism": {
+    "requirement": "Identical engine input and rule-set version produce identical engine output.",
+    "status": "confirmed",
+    "implementation": "Not implemented in this contracts-only PR."
+  }
+}

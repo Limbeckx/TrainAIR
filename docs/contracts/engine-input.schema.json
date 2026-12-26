@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/engine-input.schema.json",
+  "title": "Deterministic engine input envelope",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "proposed",
+  "x-open-points": [
+    "Detailed engine inputs, progression rules, fitness metrics, availability semantics, and safety screening remain open.",
+    "No UI or device-export fields belong to this contract."
+  ],
+  "properties": {
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "engine_input_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "onboarding_reference": {
+      "type": "object",
+      "properties": {
+        "submission_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      },
+      "required": [
+        "submission_id"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed"
+    },
+    "goal": {
+      "$ref": "https://schema.trainair.local/goal.schema.json"
+    },
+    "recent_riding": {
+      "type": "object",
+      "properties": {
+        "weekly_hours": {
+          "type": "number",
+          "minimum": 0,
+          "x-status": "proposed"
+        },
+        "rides_per_week": {
+          "type": "integer",
+          "minimum": 0,
+          "x-status": "proposed"
+        },
+        "longest_ride_meters": {
+          "type": "integer",
+          "minimum": 0,
+          "x-status": "proposed"
+        },
+        "structured_experience": {
+          "type": "string",
+          "x-status": "proposed"
+        },
+        "recent_break": {
+          "type": "string",
+          "x-status": "proposed"
+        },
+        "other_training": {
+          "type": "string",
+          "x-status": "proposed"
+        }
+      },
+      "additionalProperties": false,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Recent-riding fields and variable-week representation are open."
+      ]
+    },
+    "availability": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "$ref": "#/$defs/date"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "x-status": "proposed"
+          }
+        },
+        "additionalProperties": false,
+        "x-status": "proposed",
+        "x-open-points": [
+          "Hard/soft constraints, preferred days, and conflict priority are open."
+        ]
+      },
+      "x-status": "proposed"
+    },
+    "effort_capabilities": {
+      "type": "object",
+      "properties": {
+        "sensors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-status": "proposed"
+          }
+        },
+        "indoor_setup": {
+          "type": "boolean",
+          "x-status": "proposed"
+        }
+      },
+      "additionalProperties": false,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Equipment, fallback zones, and week-one testing behavior are open."
+      ]
+    },
+    "fitness_metrics": {
+      "type": "object",
+      "properties": {
+        "ftp_watts": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "x-status": "proposed"
+        },
+        "heart_rate_bpm": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "x-status": "proposed"
+        },
+        "weight_kilograms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "x-status": "open"
+        },
+        "terrain": {
+          "type": "string",
+          "x-status": "open"
+        }
+      },
+      "additionalProperties": false,
+      "x-status": "proposed",
+      "x-open-points": [
+        "FTP/heart-rate source, weight, terrain, and fallback behavior are open."
+      ]
+    },
+    "safety_restrictions": {
+      "type": "object",
+      "properties": {
+        "screening_status": {
+          "type": "string",
+          "x-status": "proposed",
+          "x-open-points": [
+            "Screening outcome names are open."
+          ]
+        },
+        "restrictions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-status": "proposed"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Clinical wording, outcome names, escalation, storage, review, and expiry require professional review."
+      ]
+    },
+    "rule_set_reference": {
+      "type": "object",
+      "properties": {
+        "rule_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "type": "string",
+          "x-status": "working-assumption",
+          "x-open-points": [
+            "Rule-set version format is open."
+          ]
+        },
+        "content_hash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "rule_set_id",
+        "version",
+        "content_hash"
+      ],
+      "additionalProperties": false,
+      "x-status": "working-assumption"
+    }
+  },
+  "required": [
+    "rider_id",
+    "engine_input_id",
+    "goal",
+    "rule_set_reference"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation are not decided."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "hash": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    }
+  }
+}
