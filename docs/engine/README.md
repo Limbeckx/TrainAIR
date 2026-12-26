@@ -1,0 +1,108 @@
+# TrainAIR deterministic engine foundation
+
+## Scope and status
+
+This is a reviewable **Python engine foundation**, not a production training application. It implements the pure deterministic core, validated/versioned rule loading, explicit zone metadata, planner mechanics, storage ports, an in-memory synthetic adapter, documentation and tests.
+
+The first slice is an **8-week `raise_ftp` prototype only**. The general goal contract still supports `event`, `raise_ftp`, `get_fit`, and `ride_farther`, and non-event goals still support 8 or 12 weeks. This PR does not change those contracts.
+
+**No real-rider prescriptions are generated.** The production draft is deliberately unresolved and blocked. Only explicitly marked synthetic test fixtures can exercise planner mechanics. All examples use synthetic identifiers and synthetic values; test-only numeric values are not approved training guidance.
+
+## Architecture
+
+```text
+UI/onboarding -> engine core -> ports -> in-memory synthetic adapter
+```
+
+The core is `src/trainair_engine/`:
+
+- `engine.py`: pure `generate_plan(engine_input, rule_set)` core interface.
+- `trainair_contracts.ValidatedEngine`: public application facade that mandates
+  input, rule-set, and output JSON Schema validation before returning a result.
+- `trainair_rules.load_rule_set`: filesystem application adapter that validates
+  against `rule-set.schema.json` and rejects missing or mismatched stored
+  `content_hash` values without rewriting them.
+- `canonical.py`: deterministic JSON bytes and SHA-256 content hashes.
+- `zones.py`: zone classification using explicit fixture policy; no interpolation.
+- `rules.py`: rule-set envelope validation and fail-closed checks.
+- `models.py`: input-boundary structural checks and diagnostics.
+- `ports.py`: narrow rule-set and plan storage protocols.
+- `in_memory.py`: the only executable storage adapter, scoped to one synthetic rider.
+- `adaptation.py`: pending-only placeholder proposal behavior; no approved-plan mutation.
+
+**No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py` and `src/trainair_rules.py` load contracts/rule files and inject validators; the pure core remains I/O-free.
+
+## Deterministic identifiers and hashes
+
+Canonical JSON uses UTF-8, sorted object keys, compact separators, no insignificant whitespace, and no NaN/Infinity. SHA-256 is calculated over that byte sequence. A rule set’s top-level `content_hash` field is excluded when calculating its own hash; nested references remain part of the content.
+
+Identifiers are UUIDv5 derived from canonical input and rule content using a fixed namespace. This is a **working assumption**, not an approved identifier decision. No random UUIDs or current timestamps are used inside the pure core.
+
+## Rule files
+
+- `docs/engine/rules/rule-set.schema.json`: JSON Schema 2020-12 for the prototype rule envelope.
+- `docs/engine/rules/raise-ftp-8w.draft.json`: production-like draft with unresolved required numeric rules and `activation: blocked`.
+- `docs/engine/rules/test-fixtures/`: explicitly synthetic, test-only complete and unresolved fixtures.
+
+A rule set must contain `rule_set_id`, semantic `version`, `format`, `content_hash`, `validation_status`, `rules`, `ownership_type`, and an explicit `open_points` register. Each rule group needs status and source metadata. Numeric rules retain status, source, external-validation metadata and an open-point string; approved values can later be added without removing that metadata.
+
+Absent values are represented by omission, never `null`. Timestamps use ISO 8601 UTC values ending in `Z`; dates use `YYYY-MM-DD`. Units are explicit in field names.
+
+## Engine behavior
+
+1. Use `trainair_contracts.ValidatedEngine` for application calls. It validates
+   input and rules before planning and validates every output. The pure core
+   retains structural checks for already-loaded mappings but does not read files.
+2. Reject invalid or unresolved rule sets. Production unresolved numeric rules produce a blocked result with zero sessions and no plan ID.
+3. Check that rider-owned input, rules, sessions and storage records have the same synthetic `rider_id`. This is a boundary check, not a completed authorization system.
+4. Accept only `raise_ftp` and the 8-week prototype rule set. Other goals and durations receive diagnostics; the general four-goal/8-or-12-week contract is unchanged.
+5. When FTP watts are used, require FTP source, method and date. Do not substitute critical power or predict FTP from one effort.
+6. Start and week-8 FTP assessments are placeholders only when present in a rule fixture. They retain `confirmed-with-open-detail+external-validation` metadata and warnings and never overwrite FTP.
+7. Keep session intent separate from intensity zone. The five families are recovery, endurance, threshold development (including sweet-spot and threshold variants), VO2 max, and long endurance. Their unresolved doses are not assigned by production rules.
+8. Zone 5 is labeled `VO2 max`; Zone 6 is labeled `anaerobic capacity`. Zone gaps and overlaps are rejected using the explicit fixture policy. Sweet-spot intent is not inferred from a zone number.
+9. Return canonical output deterministically for identical canonical input and rule content, including across fresh processes.
+10. Do not automatically progress after missed sessions, illness or pain. Feedback produces only a pending proposal requiring rider confirmation; it does not mutate an approved plan.
+11. Feasibility remains `open` with explicit diagnostics; no thresholds are invented.
+
+## Contract revisions in this PR
+
+The previous output contract allowed missing or unknown statuses and did not
+consistently describe blocked results. This PR proposes `x-revision:
+blocked-result-support` in `docs/contracts/engine-output.schema.json`: `status`
+is required and limited to `blocked` or `generated`; blocked results omit plan
+identity, sessions, and workouts; generated results require plan identity. It
+also adds proposed diagnostics, assessment, fitness and synthetic metadata.
+
+The input contract gains proposed FTP source/method/date fields when FTP is used. The rule-set envelope gains proposed `open_points`, `synthetic`, and `description` metadata and requires the explicit open-point register. Session and workout contracts gain explicit proposed engine metadata and synthetic/test-only markers. These are **contract proposals for review**, not approval of training, clinical, device, ownership or sharing rules.
+
+## Installation and commands
+
+From the repository root, using Python 3.11 or newer:
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[test]'
+python -m pytest tests/trainair_engine -q
+python -m pytest docs/contracts/tests/test_contracts.py -q
+```
+
+The exact commands and observed results for this PR are listed in the pull-request description. No CI workflow is included or claimed.
+
+## Limitations and out of scope
+
+- No UI, onboarding prescription logic, real database, AI component, authentication, real Strava/Karoo integration, FIT/ZWO export, clinical protocol, editing permissions, automatic plan mutation, or real-rider deployment.
+- No production numeric training rules are approved or activated.
+- The in-memory adapter is process-local and synthetic only.
+- Rider isolation, sharing, roles, editing permissions and activation approval remain open.
+- Rule canonicalization/hash/version formats and UUIDv5 identifiers are working assumptions.
+- The output/input/session/workout contract changes are proposed and require review.
+- The production draft and unresolved test fixture remain blocked. Only the
+  explicitly synthetic complete fixture can exercise planner mechanics; its
+  numeric values and zone ranges are test-only, not approved training guidance.
+- Production numeric progression, recovery, interval-dose, duration, long-ride,
+  feasibility, clinical, ownership, sharing, activation, and external-validation
+  decisions remain open. No real-rider or production plan is approved.
+- External research cited in the handoff is not independently re-reviewed here; no research-optimized periodization, progression, recovery, interval-dose or FTP-testing claim is made.
+
+See `RULE_REGISTRY.md`, `STUB_REGISTRY.md`, and `TRACEABILITY.md` for the complete open-point and review registers.

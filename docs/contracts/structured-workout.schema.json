@@ -7,7 +7,8 @@
   "x-status": "proposed",
   "x-open-points": [
     "Canonical step/target types, distance-based steps, RPE/cadence fallbacks, and versioning are proposed or open.",
-    "Karoo capabilities and FIT/ZWO conversion require official external validation; no export result is represented here."
+    "Karoo capabilities and FIT/ZWO conversion require official external validation; no export result is represented here.",
+    "Synthetic/test-only markers identify test fixtures; they do not authorize production training prescriptions or device export."
   ],
   "properties": {
     "rider_id": {
@@ -31,6 +32,14 @@
         "$ref": "#/$defs/step"
       },
       "x-status": "proposed"
+    },
+    "synthetic": {
+      "type": "boolean",
+      "x-status": "working-assumption"
+    },
+    "test_only": {
+      "type": "boolean",
+      "x-status": "working-assumption"
     }
   },
   "required": [

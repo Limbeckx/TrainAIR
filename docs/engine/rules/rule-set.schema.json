@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/docs/engine/rules/rule-set.schema.json",
+  "title": "TrainAIR engine rule-set file (prototype)",
+  "type": "object",
+  "x-contract-version": "0.1.0-draft",
+  "x-status": "working-assumption",
+  "x-open-points": [
+    "Rule-set version, validation, ownership, activation, rollback, audit and editing permissions remain working assumptions or open.",
+    "No production numeric training rule is approved by this schema."
+  ],
+  "required": [
+    "rule_set_id", "version", "format", "content_hash", "validation_status",
+    "rules", "ownership_type", "open_points"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "rider_id": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "rule_set_id": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "version": {"type": "string", "minLength": 1},
+    "format": {"const": "json"},
+    "content_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "validation_status": {"type": "string"},
+    "description": {"type": "string"},
+    "synthetic": {"type": "boolean"},
+    "ownership_type": {"enum": ["rider", "shared"]},
+    "editable_fields": {"type": "array", "items": {"type": "string"}, "x-status": "open"},
+    "rules": {"$ref": "#/$defs/rules"},
+    "open_points": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {"rules": {"properties": {"prototype": {"properties": {"activation": {"const": "test_only"}}}}}},
+        "required": ["rules"]
+      },
+      "then": {
+        "properties": {
+          "rules": {
+            "properties": {
+              "prototype": {
+                "properties": {
+                  "boundary_policy": {"required": ["ranges"]}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"ownership_type": {"const": "rider"}}, "required": ["ownership_type"]},
+      "then": {"required": ["rider_id"]},
+      "else": {"not": {"required": ["rider_id"]}}
+    }
+  ],
+  "$defs": {
+    "non_null_json": {
+      "anyOf": [
+        {"type": ["string", "number", "integer", "boolean"]},
+        {"type": "array", "items": {"$ref": "#/$defs/non_null_json"}},
+        {"type": "object", "additionalProperties": {"$ref": "#/$defs/non_null_json"}}
+      ]
+    },
+    "rule_metadata": {
+      "type": "object",
+      "required": ["status", "source"],
+      "additionalProperties": {"$ref": "#/$defs/non_null_json"},
+      "properties": {
+        "status": {"type": "string"},
+        "source": {"type": "string"},
+        "external_validation": {"type": "boolean"},
+        "open_point": {"type": "string"}
+      }
+    },
+    "numeric_rule": {
+      "type": "object",
+      "required": ["status", "source", "external_validation", "open_point"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"type": "string"},
+        "source": {"type": "string"},
+        "external_validation": {"type": "boolean"},
+        "open_point": {"type": "string"},
+        "value": {"type": "number"},
+        "week": {"type": "integer", "minimum": 1},
+        "volume_reduction_percent": {"type": "number", "minimum": 0},
+        "repeats": {"type": "integer", "minimum": 1},
+        "work_seconds": {"type": "integer", "exclusiveMinimum": 0},
+        "rest_seconds": {"type": "integer", "minimum": 0},
+        "weekly_distance_increase_meters": {"type": "integer", "minimum": 0}
+      }
+    },
+    "power_range": {
+      "type": "object",
+      "required": ["low", "high"],
+      "additionalProperties": false,
+      "properties": {
+        "low": {"type": "number", "minimum": 0},
+        "high": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "zone_range": {
+      "type": "object",
+      "required": ["zone", "label", "low"],
+      "additionalProperties": false,
+      "properties": {
+        "zone": {"type": "integer", "minimum": 1, "maximum": 6},
+        "label": {"type": "string", "minLength": 1},
+        "low": {"type": "number", "minimum": 0},
+        "high": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "rules": {
+      "type": "object",
+      "required": ["prototype"],
+      "additionalProperties": false,
+      "properties": {
+        "prototype": {
+          "type": "object",
+          "required": [
+            "status", "source", "goal_type", "duration_weeks", "activation",
+            "zone_model", "zone_model_version", "boundary_policy",
+            "required_numeric_rules", "session_families", "assessments"
+          ],
+          "additionalProperties": {"$ref": "#/$defs/non_null_json"},
+          "properties": {
+            "status": {"type": "string"},
+            "source": {"type": "string"},
+            "goal_type": {"const": "raise_ftp"},
+            "duration_weeks": {"const": 8},
+            "activation": {"enum": ["blocked", "test_only"]},
+            "zone_model": {"const": "coggan"},
+            "zone_model_version": {"type": "string"},
+            "boundary_policy": {
+              "type": "object",
+              "required": ["id", "status", "source", "gap_policy", "overlap_policy"],
+              "additionalProperties": {"$ref": "#/$defs/non_null_json"},
+              "properties": {
+                "id": {"type": "string"},
+                "status": {"type": "string"},
+                "source": {"type": "string"},
+                "gap_policy": {"const": "reject"},
+                "overlap_policy": {"const": "reject"},
+                "ranges": {
+                  "type": "array",
+                  "minItems": 6,
+                  "maxItems": 6,
+                  "items": {"$ref": "#/$defs/zone_range"}
+                }
+              }
+            },
+            "required_numeric_rules": {
+              "type": "object",
+              "required": [
+                "weekly_progression_percent", "recovery_week", "interval_dose",
+                "session_duration_minutes", "long_ride_progression"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "weekly_progression_percent": {"$ref": "#/$defs/numeric_rule"},
+                "recovery_week": {"$ref": "#/$defs/numeric_rule"},
+                "interval_dose": {"$ref": "#/$defs/numeric_rule"},
+                "session_duration_minutes": {"$ref": "#/$defs/numeric_rule"},
+                "long_ride_progression": {"$ref": "#/$defs/numeric_rule"}
+              }
+            },
+            "session_families": {"type": "array", "items": {"type": "object"}},
+            "assessments": {"type": "array", "items": {"type": "object"}},
+            "target_power_ranges": {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {"$ref": "#/$defs/power_range"},
+                  {
+                    "type": "object",
+                    "additionalProperties": {"$ref": "#/$defs/power_range"}
+                  }
+                ]
+              }
+            },
+            "synthetic_plan": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["week", "date", "family", "duration_minutes", "target_power_range"],
+                "additionalProperties": {"$ref": "#/$defs/non_null_json"},
+                "properties": {
+                  "week": {"type": "integer", "minimum": 1},
+                  "date": {"type": "string", "format": "date"},
+                  "family": {"type": "string"},
+                  "variant": {"type": "string"},
+                  "duration_minutes": {"type": "number", "exclusiveMinimum": 0},
+                  "target_power_range": {"$ref": "#/$defs/power_range"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

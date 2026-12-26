@@ -1,0 +1,52 @@
+# Engine rule registry
+
+## Decision register
+
+| ID | Decision | Status | Implementation consequence |
+|---|---|---|---|
+| ENG-D01 | Python for the first engine prototype | confirmed | Core is independent of UI and device integrations. |
+| ENG-D02 | First slice is an 8-week `raise_ftp` plan | confirmed-with-open-detail | Only this slice is accepted by the prototype engine; general 8/12-week goal contract is unchanged. |
+| ENG-D03 | Coggan seven-zone power model | confirmed | Zone model name/version are stored with rules and output; Zone 5 is VO2 max and Zone 6 is anaerobic capacity. |
+| ENG-D04 | Five session families | confirmed-with-open-detail | Recovery, endurance, threshold development (including sweet-spot/threshold variants), VO2 max and long endurance are represented; doses remain open. |
+| ENG-D05 | FTP assessments at start and week 8 | confirmed-with-open-detail + external-validation | Placeholder representations only; protocol, screening, safety wording and FTP history need qualified review. |
+| ENG-D06 | Deterministic engine; no AI in V1 | confirmed | Identical canonical input and rule content produce identical canonical output. |
+| ENG-D07 | Rules live in a small set of separate files | confirmed | Rule groups are separate from UI/onboarding; editing UI and permissions are deferred. |
+| ENG-D08 | Rule sets are validated and versioned | working-assumption | Invalid/unresolved sets are rejected before generation; output records version and content hash. |
+| ENG-D09 | Storage port and in-memory synthetic adapter | working-assumption | No database selection or real storage dependency. |
+| ENG-D10 | Synthetic riders for development | working-assumption | No real-rider deployment or clinical claim. |
+| ENG-D11 | Numeric progression/recovery/interval-dose rules | open | Unresolved values are omitted and block production generation. |
+
+## Rule groups
+
+| Group | Status | Source | Values |
+|---|---|---|---|
+| `prototype` | open | ENG-D02 / ENG-D11 | Goal type, 8-week slice, zone model, families, unresolved numeric register and assessment placeholders |
+
+## Unresolved required numeric rules
+
+| Rule | Status | Source | External validation | Open point |
+|---|---|---|---|---|
+| `weekly_progression_percent` | open | ENG-D11 | true | No reviewed weekly progression value is available. |
+| `recovery_week` | open | ENG-D11 | true | No reviewed recovery-week frequency or volume-reduction rule is available. |
+| `interval_dose` | open | ENG-D11 | true | No reviewed interval repetitions or work-rest ratio is available. |
+| `session_duration_minutes` | open | ENG-D11 | true | No reviewed session-duration rule is available. |
+| `long_ride_progression` | open | ENG-D11 | true | No reviewed long-ride progression rule is available. |
+
+No production value is supplied for these rules. A rule with unresolved metadata fails closed with `UNRESOLVED_REQUIRED_RULE` and returns zero sessions.
+
+## Zone and intent policy
+
+The synthetic fixtures contain explicit display ranges solely to exercise mechanics. They reject gaps and overlaps; the core does not interpolate. Zone 5 is `VO2 max`, Zone 6 is `anaerobic capacity`. Sweet-spot and threshold are session intents under threshold development and are not inferred from a zone number alone.
+
+Production boundary policy remains `confirmed-with-open-detail` until reviewed. No universal weekly progression percentage, rigid intensity distribution, recovery-week frequency, interval dose, session duration or long-ride progression is approved here.
+
+## Assessment placeholders
+
+Start and week-8 assessments are represented only when explicitly present in a fixture. They carry `confirmed-with-open-detail+external-validation`, a warning and `external_validation: true`. They never auto-populate a new FTP value. FTP and critical power remain separate concepts.
+
+## Open rule-set decisions
+
+- Rule schema, semantic-version format, canonicalization and hash algorithm are working assumptions.
+- Rule-set ownership, sharing, roles, editing permissions, safety-critical fields, activation approval, rollback, audit and effect on existing plans are open.
+- Feasibility thresholds and distinct planning behavior for the other goals are open.
+- No activation of the production draft is implemented or permitted by this PR.

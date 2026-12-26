@@ -8,7 +8,8 @@
   "x-open-points": [
     "Rule-set schema, version format, validation, rollback, audit, and activation approval are working assumptions or open.",
     "Editing UI, roles, permissions, sharing, and ownership of shared rule sets are deferred.",
-    "The rules object is an envelope only; no training thresholds or progression rules are defined here."
+    "The rules object is an envelope only; no training thresholds or progression rules are defined here.",
+    "The engine foundation proposes explicit open_points and synthetic metadata; the original envelope did not permit them."
   ],
   "properties": {
     "rider_id": {
@@ -77,6 +78,28 @@
       "x-open-points": [
         "Shared rule-set ownership and permissions are open."
       ]
+    },
+    "open_points": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Explicit open-point register is required by the engine handoff; resolution workflow is open."
+      ]
+    },
+    "synthetic": {
+      "type": "boolean",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Synthetic marker identifies development fixtures only; it does not authorize real-rider use."
+      ]
+    },
+    "description": {
+      "type": "string",
+      "x-status": "proposed"
     }
   },
   "required": [
@@ -86,7 +109,8 @@
     "content_hash",
     "validation_status",
     "rules",
-    "ownership_type"
+    "ownership_type",
+    "open_points"
   ],
   "additionalProperties": false,
   "$defs": {
@@ -178,5 +202,6 @@
         }
       }
     }
-  ]
+  ],
+  "x-revision": "engine-foundation-metadata"
 }

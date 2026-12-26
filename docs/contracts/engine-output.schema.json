@@ -6,8 +6,10 @@
   "x-contract-version": "0.1.0-draft",
   "x-status": "proposed",
   "x-open-points": [
-    "Output schema, plan identity, feasibility thresholds, warnings, and status values are proposed or open.",
-    "Determinism is a contract requirement, not an implemented engine in this PR."
+    "Output schema, plan identity, feasibility thresholds, warnings, diagnostics and status values are proposed or open.",
+    "Blocked results omit plan_id and plan_version because no approved plan exists; generated results require both.",
+    "Assessment placeholders, synthetic/test-only markers and zone/session metadata require contract review.",
+    "Determinism is a contract requirement; this PR implements the pure engine foundation."
   ],
   "properties": {
     "rider_id": {
@@ -108,17 +110,133 @@
     },
     "status": {
       "type": "string",
+      "enum": ["blocked", "generated"],
       "x-status": "proposed",
       "x-open-points": [
         "Engine output status values are open."
       ]
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "status",
+          "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "x-status": "open"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "x-status": "proposed"
+    },
+    "zone_model": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "x-status": "proposed"
+    },
+    "rule_set_validation_status": {
+      "type": "string",
+      "x-status": "working-assumption"
+    },
+    "fitness_metrics": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number"
+        ]
+      },
+      "x-status": "proposed",
+      "x-open-points": [
+        "Fitness metadata is echoed from input; it is not an FTP history or critical-power record."
+      ]
+    },
+    "assessments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "timing",
+          "status",
+          "warning",
+          "source",
+          "external_validation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "timing": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "x-status": "confirmed-with-open-detail+external-validation"
+          },
+          "warning": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "external_validation": {
+            "const": true
+          }
+        }
+      },
+      "x-status": "external-validation",
+      "x-open-points": [
+        "FTP assessment protocol, screening, safety wording and history behavior require qualified review."
+      ]
+    },
+    "synthetic": {
+      "type": "boolean",
+      "x-status": "working-assumption"
+    },
+    "test_only": {
+      "type": "boolean",
+      "x-status": "working-assumption"
+    },
+    "workouts": {
+      "type": "array",
+      "items": {
+        "$ref": "https://schema.trainair.local/structured-workout.schema.json"
+      },
+      "x-status": "proposed"
     }
   },
   "required": [
     "rider_id",
     "engine_output_id",
-    "plan_id",
-    "rule_set_reference"
+    "input_hash",
+    "rule_set_reference",
+    "status"
   ],
   "additionalProperties": false,
   "$defs": {
@@ -161,21 +279,45 @@
       ]
     }
   },
-  "anyOf": [
-    {
-      "required": [
-        "input_hash"
-      ]
-    },
-    {
-      "required": [
-        "input_reference"
-      ]
-    }
-  ],
   "x-determinism": {
     "requirement": "Identical engine input and rule-set version produce identical engine output.",
     "status": "confirmed",
-    "implementation": "Not implemented in this contracts-only PR."
-  }
+    "implementation": "Implemented by the deterministic engine foundation PR; synthetic fixtures only."
+  },
+  "x-revision": "blocked-result-support",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "blocked"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {"required": ["plan_id"]},
+            {"required": ["plan_version"]},
+            {"required": ["sessions"]},
+            {"required": ["workouts"]}
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "generated"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "required": ["plan_id", "plan_version"]
+      }
+    }
+  ]
 }
