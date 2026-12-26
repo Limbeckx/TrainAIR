@@ -55,7 +55,7 @@
         }
       },
       "additionalProperties": {
-        "$ref": "#/$defs/no_null"
+        "$ref": "#/$defs/non_null_json"
       },
       "x-status": "open",
       "x-open-points": [
@@ -113,6 +113,25 @@
       "x-status": "proposed",
       "x-open-points": [
         "Hash algorithm, encoding, and canonicalization are not decided."
+      ]
+    },
+    "non_null_json": {
+      "anyOf": [
+        {
+          "type": ["string", "number", "integer", "boolean"]
+        },
+        {
+          "type": "array",
+          "items": {"$ref": "#/$defs/non_null_json"}
+        },
+        {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/non_null_json"}
+        }
+      ],
+      "x-status": "proposed",
+      "x-open-points": [
+        "Enforces the documented omission-instead-of-null convention for open profile metadata."
       ]
     }
   }

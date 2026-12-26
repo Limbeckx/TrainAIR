@@ -293,6 +293,22 @@ def test_feedback_payloads_cannot_use_other_variant_fields(validators):
     assert not validators["rider-feedback"].is_valid(illness_with_reschedule)
 
 
+def test_rider_profile_open_fields_resolve_and_reject_null(validators):
+    rider = deepcopy(load_examples("valid")["rider"][0])
+    rider["profile_metadata"]["synthetic_extra"] = {"label": "synthetic", "values": [1, True]}
+    assert validators["rider"].is_valid(rider)
+
+    rider["profile_metadata"]["synthetic_extra"] = {"label": None}
+    errors = list(validators["rider"].iter_errors(rider))
+    paths = []
+    def collect_paths(items):
+        for error in items:
+            paths.append(tuple(error.absolute_path))
+            collect_paths(error.context)
+    collect_paths(errors)
+    assert ("profile_metadata", "synthetic_extra", "label") in paths
+
+
 def test_timestamp_format_is_enforced(validators):
     rider = deepcopy(load_examples("valid")["rider"][0])
     rider["created_at"] = "not-a-timestampZ"
