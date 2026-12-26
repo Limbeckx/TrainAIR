@@ -5,12 +5,12 @@ Draft V1 data contracts for the cycling training app. These are **schema and doc
 - Contract version: `0.1.0-draft`
 - Schema dialect: JSON Schema 2020-12
 - Scope: 13 contracts, synthetic examples, documentation, and contract tests
-- Source scope: the 45 user stories currently tracked as TrainAIR issues #1–#45
-- Requirement traceability: IDs supplied by those issue bodies
+- Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
+- Requirement traceability: IDs supplied by the user stories and their issue bodies
 
 ## Source limitation
 
-The handoff named `Cycling_Training_App_Requirements_v2.docx`, but that DOCX was not available in this workspace. This PR uses the requirement IDs and story text in the repository's 45 user-story issues; it does not claim to have verified the original requirements document. Reviewers should compare the requirement-ID mapping when that document is added.
+The handoff named `Cycling_Training_App_Requirements_v2.docx`, but that DOCX was not available in this workspace. The supplied user-story file was available and its 45 stories match TrainAIR issues #1–#45. This PR uses their requirement IDs and story text; it does not claim to have verified the original requirements document. Reviewers should compare the requirement-ID mapping when that document is added.
 
 No contradiction has been silently resolved. Open source details remain listed below and in schema `x-open-points`.
 
@@ -39,25 +39,25 @@ No contradiction has been silently resolved. Open source details remain listed b
 
 ## Contract traceability
 
-Requirement IDs below come from the issue metadata. `Section` and `O` references are issue text labels whose original DOCX text still needs source review.
+Requirement IDs below come from the supplied user stories and matching issue metadata. `Section` and `O` references are source labels whose original DOCX text still needs source review.
 
 | Schema | Purpose | Requirement IDs from issue bodies | User stories / issues |
 |---|---|---|---|
 | `rider.schema.json` | Rider identity, profile metadata, age eligibility | D01, D02, D13, NFR-SEC-01, O01 | US-001/2/3 — #1, #2, #3 |
 | `onboarding-submission.schema.json` | Import-first values, rider corrections, confirmation | D03, D12, D14, Sections 7.1–7.5, O02, O12 | US-004–US-011 — #4–#11 |
 | `goal.schema.json` | Four-way goal union; non-event 8/12 weeks | D03, D12, Section 6, Section 7.1, O03 | US-005–US-007, US-014–US-017 — #5–#7, #14–#17 |
-| `engine-input.schema.json` | Structured deterministic input envelope | D05, D06, Sections 7.2–7.5, NFR-MOD-01, NFR-ENG-01, O02/O09 | US-008–US-012, US-037/39 — #8–#12, #37, #39 |
-| `engine-output.schema.json` | Structured plan output, diagnostics, determinism requirement | D04–D06, Section 8, NFR-MOD-01, O03 | US-012–US-018 — #12–#18 |
+| `engine-input.schema.json` | Structured deterministic input envelope | D05, D06, Sections 7.2–7.5, NFR-MOD-01, NFR-ENG-01, O02/O09/O12 | US-008–US-012, US-037/39 — #8–#12, #37, #39 |
+| `engine-output.schema.json` | Structured plan output, diagnostics, determinism requirement | D03–D06, Section 6, Section 8, NFR-MOD-01, O03 | US-012–US-018 — #12–#18 |
 | `training-session.schema.json` | Planned calendar session and version reference | D04, D10, Section 9, Section 8.1, Section 12, NFR-MOD-01, O04 | US-013, US-019, US-029, US-036 — #13, #19, #29, #36 |
 | `structured-workout.schema.json` | Device-independent ordered workout steps | D04, D07, Sections 9/9.1/10, NFR-MOD-01, O08 | US-019–US-022 — #19–#22 |
-| `activity.schema.json` | Shared imported/manual activity with source metadata | D08, D09, D15, Sections 4.2/9, O05/O06/O07 | US-023–US-028 — #23–#28 |
+| `activity.schema.json` | Shared imported/manual activity with source metadata | D08, D09, D15, Section 4.2, O05/O06/O07 | US-023–US-028 — #23–#28 |
 | `activity-match.schema.json` | Candidate versus rider-confirmed match | D08, D09, O05 | US-025–US-026 — #25–#26 |
 | `completion-assessment.schema.json` | Assessment using a confirmed match and explicit rules | D10, O04 | US-029 — #29 |
 | `rider-feedback.schema.json` | Distinct RPE, pain, illness, reschedule reports | D04, D11, Sections 8/8.1, O12 | US-030–US-035 — #30–#35 |
 | `plan-change-proposal.schema.json` | Pending/confirmed/rejected adaptation before approval | D04, D11, Sections 8/8.1/12 | US-032–US-036 — #32–#36 |
 | `engine-rule-set.schema.json` | Versioned rule-set envelope and editable-field metadata | D06, NFR-ENG-01, O09 | US-037–US-040 — #37–#40 |
 
-Cross-cutting modular and security boundaries also trace to US-041–US-045 / #41–#45: D02, D04, NFR-SEC-01, NFR-STUB-01, NFR-MOD-01, and O10/O11/O13 as supplied by those issues.
+Cross-cutting modular and security boundaries also trace to US-041–US-045 / #41–#45: D02, D04, NFR-SEC-01, NFR-STUB-01, NFR-MOD-01, Section 11, and O10/O11/O13 as supplied by those issues.
 
 ## Deliberate boundaries
 
