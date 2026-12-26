@@ -8,6 +8,7 @@ import pytest
 
 from trainair_engine.canonical import canonical_bytes, canonical_hash
 from trainair_engine.engine import generate_plan
+from trainair_engine.models import InputContractError
 from trainair_engine.rules import RuleSetError
 
 
@@ -105,6 +106,32 @@ def test_missing_ftp_metadata_is_rejected(canonical_input, complete_rule_set, fi
     result = generate_plan(invalid, complete_rule_set)
     assert result["status"] == "blocked"
     assert any(d["code"] == "MISSING_FTP_METADATA" for d in result["diagnostics"])
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("ftp_source", ""),
+        ("ftp_method", ""),
+        ("ftp_date", ""),
+        ("ftp_date", "not-a-date"),
+    ],
+)
+def test_core_rejects_empty_or_invalid_ftp_provenance(
+    canonical_input, complete_rule_set, field, value
+):
+    invalid = deepcopy(canonical_input)
+    invalid["fitness_metrics"][field] = value
+    with pytest.raises(InputContractError):
+        generate_plan(invalid, complete_rule_set)
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), float("-inf")])
+def test_core_rejects_non_finite_numeric_input(canonical_input, complete_rule_set, bad_value):
+    invalid = deepcopy(canonical_input)
+    invalid["recent_riding"]["weekly_hours"] = bad_value
+    with pytest.raises(InputContractError):
+        generate_plan(invalid, complete_rule_set)
 
 
 def test_assessment_placeholders_keep_external_validation_and_do_not_replace_ftp(canonical_input, complete_rule_set):

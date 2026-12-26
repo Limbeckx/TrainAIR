@@ -90,3 +90,25 @@ def test_draft_unresolved_rule_set_requires_open_points(rule_set):
     draft["content_hash"] = canonical_hash(draft)
     with pytest.raises(RuleSetError, match="open point"):
         validate_rule_set(draft)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["fractional_duration", "zero_target_low"],
+)
+def test_rule_planner_fields_align_with_session_contract(complete_rule_set, mutation):
+    from jsonschema import Draft202012Validator
+
+    value = deepcopy(complete_rule_set)
+    plan = value["rules"]["prototype"]["synthetic_plan"]
+    if mutation == "fractional_duration":
+        plan[0]["duration_minutes"] = 45.5
+    else:
+        plan[0]["target_power_range"]["low"] = 0
+    from trainair_engine.canonical import canonical_hash
+
+    value["content_hash"] = canonical_hash(value)
+    schema = json.loads((ROOT / "docs/engine/rules/rule-set.schema.json").read_text())
+    assert not Draft202012Validator(schema).is_valid(value)
+    with pytest.raises(RuleSetError):
+        validate_rule_set(value, require_complete=True)

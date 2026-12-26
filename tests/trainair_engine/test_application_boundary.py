@@ -62,3 +62,26 @@ def test_engine_input_contract_validation_is_enforced(canonical_input, complete_
             rule_set_validator=validator_callable(validators["engine-rule-set"]),
             output_validator=validator_callable(validators["engine-output"]),
         )
+
+
+def test_resolved_rule_set_with_empty_open_points_passes_loader_and_facade(
+    canonical_input, complete_rule_set, tmp_path
+):
+    from trainair_contracts import ValidatedEngine
+
+    resolved = deepcopy(complete_rule_set)
+    resolved["open_points"] = []
+    resolved["content_hash"] = canonical_hash(resolved)
+    path = tmp_path / "resolved-rule-set.json"
+    path.write_text(json.dumps(resolved), encoding="utf-8")
+
+    loaded = load_rule_set(path)
+    engine_input = deepcopy(canonical_input)
+    engine_input["rule_set_reference"] = {
+        "rule_set_id": loaded["rule_set_id"],
+        "version": loaded["version"],
+        "content_hash": loaded["content_hash"],
+    }
+    result = ValidatedEngine().generate_plan(engine_input, loaded)
+    assert result["status"] == "generated"
+    assert result["rule_set_reference"]["content_hash"] == loaded["content_hash"]

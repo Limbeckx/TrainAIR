@@ -94,7 +94,7 @@ def _validate_power_range(value: Any, label: str) -> None:
     _require("low" in value and "high" in value, f"{label} requires low and high boundaries")
     _number(value["low"], f"{label} low")
     _number(value["high"], f"{label} high")
-    _require(value["low"] >= 0, f"{label} low boundary must be non-negative")
+    _require(value["low"] > 0, f"{label} low boundary must be positive")
     _require(value["high"] > 0, f"{label} high boundary must be positive")
     _require(value["low"] <= value["high"], f"{label} high boundary is below its low boundary")
 
@@ -194,8 +194,7 @@ def _validate_planner(prototype: dict[str, Any], *, require_plan: bool) -> None:
         _require(spec["family"] in _FAMILIES, f"{label} family is not supported")
         if "variant" in spec:
             _string(spec["variant"], f"{label} variant")
-        _number(spec["duration_minutes"], f"{label} duration_minutes")
-        _require(spec["duration_minutes"] > 0, f"{label} duration_minutes must be positive")
+        _integer(spec["duration_minutes"], f"{label} duration_minutes", 1)
         _validate_power_range(spec["target_power_range"], f"{label} target_power_range")
 
 

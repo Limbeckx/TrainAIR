@@ -26,9 +26,13 @@
     "ownership_type": {"enum": ["rider", "shared"]},
     "editable_fields": {"type": "array", "items": {"type": "string"}, "x-status": "open"},
     "rules": {"$ref": "#/$defs/rules"},
-    "open_points": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+    "open_points": {"type": "array", "items": {"type": "string"}}
   },
   "allOf": [
+    {
+      "if": {"properties": {"validation_status": {"const": "draft_unresolved"}}, "required": ["validation_status"]},
+      "then": {"properties": {"open_points": {"minItems": 1}}}
+    },
     {
       "if": {
         "properties": {"rules": {"properties": {"prototype": {"properties": {"activation": {"const": "test_only"}}}}}},
@@ -96,7 +100,7 @@
       "required": ["low", "high"],
       "additionalProperties": false,
       "properties": {
-        "low": {"type": "number", "minimum": 0},
+        "low": {"type": "number", "exclusiveMinimum": 0},
         "high": {"type": "number", "exclusiveMinimum": 0}
       }
     },
@@ -190,7 +194,7 @@
                   "date": {"type": "string", "format": "date"},
                   "family": {"type": "string"},
                   "variant": {"type": "string"},
-                  "duration_minutes": {"type": "number", "exclusiveMinimum": 0},
+                  "duration_minutes": {"type": "integer", "minimum": 1},
                   "target_power_range": {"$ref": "#/$defs/power_range"}
                 }
               }
