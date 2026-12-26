@@ -90,7 +90,13 @@ def test_output_contract_revision_is_explicit():
 def test_rule_set_contract_requires_open_point_register():
     schema = json.loads((ROOT / "docs" / "contracts" / "engine-rule-set.schema.json").read_text())
     assert "open_points" in schema["required"]
-    assert schema["properties"]["open_points"]["minItems"] == 1
+    assert schema["properties"]["open_points"]["type"] == "array"
+    assert "minItems" not in schema["properties"]["open_points"]
+    draft_rule = next(
+        rule for rule in schema["allOf"]
+        if rule.get("if", {}).get("properties", {}).get("validation_status", {}).get("const") == "draft_unresolved"
+    )
+    assert draft_rule["then"]["properties"]["open_points"]["minItems"] == 1
     assert schema["x-revision"] == "engine-foundation-metadata"
 
 

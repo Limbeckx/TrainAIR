@@ -96,7 +96,7 @@ def rule_set():
                 "duration_weeks": 8,
                 "activation": "blocked",
                 "zone_model": "coggan",
-                "zone_model_version": "synthetic-v1",
+                "zone_model_version": "synthetic-v2",
                 "boundary_policy": {
                     "id": "synthetic-display-ranges-v1",
                     "status": "test-only",
@@ -104,12 +104,13 @@ def rule_set():
                     "gap_policy": "reject",
                     "overlap_policy": "reject",
                     "ranges": [
-                        {"zone": 1, "label": "recovery", "low": 0, "high": 0.55},
+                        {"zone": 1, "label": "active recovery", "low": 0, "high": 0.55},
                         {"zone": 2, "label": "endurance", "low": 0.56, "high": 0.75},
-                        {"zone": 3, "label": "endurance", "low": 0.76, "high": 0.87},
-                        {"zone": 4, "label": "threshold development", "low": 0.88, "high": 1.05},
+                        {"zone": 3, "label": "tempo", "low": 0.76, "high": 0.90},
+                        {"zone": 4, "label": "lactate threshold", "low": 0.91, "high": 1.05},
                         {"zone": 5, "label": "VO2 max", "low": 1.06, "high": 1.20},
-                        {"zone": 6, "label": "anaerobic capacity", "low": 1.21}
+                        {"zone": 6, "label": "anaerobic capacity", "low": 1.21, "high": 1.50},
+                        {"zone": 7, "label": "neuromuscular power", "low": 1.51}
                     ],
                 },
                 "required_numeric_rules": {

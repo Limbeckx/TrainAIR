@@ -44,7 +44,7 @@ Identifiers are UUIDv5 derived from canonical input and rule content using a fix
 - `docs/engine/rules/raise-ftp-8w.draft.json`: production-like draft with unresolved required numeric rules and `activation: blocked`.
 - `docs/engine/rules/test-fixtures/`: explicitly synthetic, test-only complete and unresolved fixtures.
 
-A rule set must contain `rule_set_id`, semantic `version`, `format`, `content_hash`, `validation_status`, `rules`, `ownership_type`, and an explicit `open_points` register. Each rule group needs status and source metadata. Numeric rules retain status, source, external-validation metadata and an open-point string; approved values can later be added without removing that metadata.
+A rule set must contain `rule_set_id`, semantic `version`, `format`, `content_hash`, `validation_status`, `rules`, `ownership_type`, and an explicit `open_points` array. The array may be empty for a resolved rule set, while `draft_unresolved` requires at least one entry. Each rule group needs status and source metadata. Numeric rules retain status, source, external-validation metadata and an open-point string; approved values can later be added without removing that metadata.
 
 Absent values are represented by omission, never `null`. Timestamps use ISO 8601 UTC values ending in `Z`; dates use `YYYY-MM-DD`. Units are explicit in field names.
 
@@ -59,7 +59,7 @@ Absent values are represented by omission, never `null`. Timestamps use ISO 8601
 5. When FTP watts are used, require FTP source, method and date. Do not substitute critical power or predict FTP from one effort.
 6. Start and week-8 FTP assessments are placeholders only when present in a rule fixture. They retain `confirmed-with-open-detail+external-validation` metadata and warnings and never overwrite FTP.
 7. Keep session intent separate from intensity zone. The five families are recovery, endurance, threshold development (including sweet-spot and threshold variants), VO2 max, and long endurance. Their unresolved doses are not assigned by production rules.
-8. Zone 5 is labeled `VO2 max`; Zone 6 is labeled `anaerobic capacity`. Zone gaps and overlaps are rejected using the explicit fixture policy. Sweet-spot intent is not inferred from a zone number.
+8. Use the canonical **Coggan seven-zone model**. Zone 1 is active recovery, Zone 2 endurance, Zone 3 tempo, Zone 4 lactate threshold, Zone 5 `VO2 max`, Zone 6 `anaerobic capacity`, and Zone 7 `neuromuscular power`. Zone gaps and overlaps are rejected using the explicit fixture policy. Sweet-spot range work crosses the Zone 3/4 boundary, and session intent is never inferred from a zone number. A proposed five-zone presentation projection is documented in `ZONE_PRESENTATION.md`; it does not change canonical zones.
 9. Return canonical output deterministically for identical canonical input and rule content, including across fresh processes.
 10. Do not automatically progress after missed sessions, illness or pain. Feedback produces only a pending proposal requiring rider confirmation; it does not mutate an approved plan.
 11. Feasibility remains `open` with explicit diagnostics; no thresholds are invented.
@@ -73,7 +73,7 @@ is required and limited to `blocked` or `generated`; blocked results omit plan
 identity, sessions, and workouts; generated results require plan identity. It
 also adds proposed diagnostics, assessment, fitness and synthetic metadata.
 
-The input contract gains proposed FTP source/method/date fields when FTP is used. The rule-set envelope gains proposed `open_points`, `synthetic`, and `description` metadata and requires the explicit open-point register. Session and workout contracts gain explicit proposed engine metadata and synthetic/test-only markers. These are **contract proposals for review**, not approval of training, clinical, device, ownership or sharing rules.
+The input contract gains proposed FTP source/method/date fields when FTP is used; source and method must be non-empty. The output contract requires `input_hash` for deterministic outputs and keeps `input_reference` optional; this is a proposed compatibility change from the earlier `input_hash`/`input_reference` `anyOf`. The rule-set envelope gains proposed `open_points`, `synthetic`, and `description` metadata; `open_points` may be empty for resolved sets and must be non-empty for `draft_unresolved`. Session and workout contracts gain explicit proposed engine metadata and synthetic/test-only markers. Canonical engine zone metadata remains seven-zone Coggan; the five-zone presentation view is documented separately in `ZONE_PRESENTATION.md`. These are **contract proposals for review**, not approval of training, clinical, device, ownership or sharing rules.
 
 ## Installation and commands
 
@@ -87,7 +87,7 @@ python -m pytest tests/trainair_engine -q
 python -m pytest docs/contracts/tests/test_contracts.py -q
 ```
 
-The exact commands and observed results for this PR are listed in the pull-request description. No CI workflow is included or claimed.
+CI runs `.github/workflows/ci.yml` on pushes to `main` and pull requests: Python 3.11 and 3.12 jobs run both pytest suites, and a web job runs the frontend tests and build. The workflow uses `actions/checkout@v7` because this repository uses the SHA-256 Git object format. The exact local commands and observed results for this PR are listed in the pull-request description.
 
 ## Limitations and out of scope
 

@@ -151,4 +151,4 @@ The suite checks all schemas and synthetic valid/invalid fixtures, expected vali
 
 ## Engine-foundation revisions
 
-This PR proposes `x-revision: blocked-result-support` for `engine-output.schema.json`, FTP provenance fields in `engine-input.schema.json`, explicit engine metadata in session/workout contracts, and `open_points`/synthetic metadata in `engine-rule-set.schema.json`. See `docs/engine/TRACEABILITY.md` for the discrepancies and open points.
+This PR proposes `x-revision: blocked-result-support` for `engine-output.schema.json`, FTP provenance fields in `engine-input.schema.json`, explicit engine metadata in session/workout contracts, and `open_points`/synthetic metadata in `engine-rule-set.schema.json`. Canonical engine zones are the seven-zone Coggan model; the proposed five-zone presentation projection is documented in `docs/engine/ZONE_PRESENTATION.md`. See `docs/engine/TRACEABILITY.md` for the discrepancies and open points.

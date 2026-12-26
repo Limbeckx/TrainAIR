@@ -84,10 +84,9 @@
       "items": {
         "type": "string"
       },
-      "minItems": 1,
       "x-status": "working-assumption",
       "x-open-points": [
-        "Explicit open-point register is required by the engine handoff; resolution workflow is open."
+        "Explicit open-point register is required by the engine handoff; empty is allowed for resolved rule sets, while draft_unresolved requires at least one entry."
       ]
     },
     "synthetic": {
@@ -199,6 +198,25 @@
           "required": [
             "rider_id"
           ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "validation_status": {
+            "const": "draft_unresolved"
+          }
+        },
+        "required": [
+          "validation_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "open_points": {
+            "minItems": 1
+          }
         }
       }
     }

@@ -8,7 +8,8 @@
   "x-open-points": [
     "Session fields, intensity representation, completion statuses, and plan-version behavior are open.",
     "A session is separate from a canonical workout and a completed activity.",
-    "Engine-only session intent, zone and synthetic metadata are proposed additions for the deterministic-engine foundation; they do not approve training doses."
+    "Engine-only session intent, zone and synthetic metadata are proposed additions for the deterministic-engine foundation; they do not approve training doses.",
+    "Canonical engine metadata uses the Coggan seven-zone power model; a five-zone presentation mapping is a deferred presentation-layer view, not a canonical schema change."
   ],
   "properties": {
     "rider_id": {
@@ -136,7 +137,7 @@
       "type": "string",
       "x-status": "proposed",
       "x-open-points": [
-        "Zone 5 is VO2 max and Zone 6 is anaerobic capacity; display-range gaps are not interpolated."
+        "Zone 5 is VO2 max, Zone 6 is anaerobic capacity and Zone 7 is neuromuscular power; display-range gaps are not interpolated."
       ]
     },
     "target_power_range": {

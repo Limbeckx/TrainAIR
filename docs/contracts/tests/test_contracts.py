@@ -330,6 +330,32 @@ def test_ftp_provenance_is_required_only_with_ftp_watts(validators):
     critical_power = deepcopy(example)
     critical_power["fitness_metrics"] = {"critical_power_watts": 260}
     assert not validators["engine-input"].is_valid(critical_power)
+    empty_source = deepcopy(example)
+    empty_source["fitness_metrics"]["ftp_source"] = ""
+    assert not validators["engine-input"].is_valid(empty_source)
+    empty_method = deepcopy(example)
+    empty_method["fitness_metrics"]["ftp_method"] = ""
+    assert not validators["engine-input"].is_valid(empty_method)
+
+
+def test_engine_output_requires_input_hash_even_with_input_reference(validators):
+    generated = deepcopy(load_examples("valid")["engine-output"][0])
+    generated["input_reference"] = {"engine_input_id": "55555555-5555-4555-8555-555555555555"}
+    assert validators["engine-output"].is_valid(generated)
+    reference_only = deepcopy(generated)
+    del reference_only["input_hash"]
+    assert not validators["engine-output"].is_valid(reference_only)
+
+
+def test_rule_set_open_points_may_be_empty_unless_draft_unresolved(validators):
+    resolved = deepcopy(load_examples("valid")["engine-rule-set"][0])
+    resolved["open_points"] = []
+    assert validators["engine-rule-set"].is_valid(resolved)
+    unresolved = deepcopy(resolved)
+    unresolved["validation_status"] = "draft_unresolved"
+    assert not validators["engine-rule-set"].is_valid(unresolved)
+    unresolved["open_points"] = ["Synthetic unresolved rule must block generation."]
+    assert validators["engine-rule-set"].is_valid(unresolved)
 
 
 def test_engine_output_status_cannot_bypass_result_shape(validators):

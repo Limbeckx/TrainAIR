@@ -115,7 +115,7 @@ def _validate_boundary_policy(policy: Any, *, require_ranges: bool) -> None:
         label = f"boundary_policy ranges[{index}]"
         _require(isinstance(item, dict), f"{label} must be an object")
         _integer(item.get("zone"), f"{label} zone", 1)
-        _require(item["zone"] <= 6, f"{label} zone must be between 1 and 6")
+        _require(item["zone"] <= 7, f"{label} zone must be between 1 and 7")
         _string(item.get("label"), f"{label} label")
         _number(item.get("low"), f"{label} low")
         _require(item["low"] >= 0, f"{label} low boundary must be non-negative")
@@ -130,7 +130,7 @@ def _validate_boundary_policy(policy: Any, *, require_ranges: bool) -> None:
         if "high" not in previous or current["low"] <= previous["high"]:
             raise RuleSetError("boundary_policy ranges must not overlap", "INVALID_RULE_SET")
     if require_ranges:
-        _require(set(zones) == {1, 2, 3, 4, 5, 6}, "activatable boundary_policy must define all six Coggan zones")
+        _require(set(zones) == {1, 2, 3, 4, 5, 6, 7}, "activatable boundary_policy must define all seven Coggan zones")
 
 
 def _validate_assessments(assessments: Any) -> None:
@@ -216,8 +216,10 @@ def _validate_rule_set(rule_set: dict[str, Any], *, require_complete: bool) -> d
         _require(isinstance(value.get("rider_id"), str) and _ID.fullmatch(value["rider_id"]), "rider-owned rule set requires rider_id")
     else:
         _require("rider_id" not in value, "shared rule set must omit rider_id")
-    _require(isinstance(value.get("open_points"), list) and value["open_points"], "open_points register is required")
-    _require(all(isinstance(item, str) and item for item in value["open_points"]), "open_points must contain strings")
+    _require(isinstance(value.get("open_points"), list), "open_points must be an array")
+    _require(all(isinstance(item, str) and item for item in value["open_points"]), "open_points must contain non-empty strings")
+    if value["validation_status"] == "draft_unresolved":
+        _require(bool(value["open_points"]), "draft_unresolved rule set requires at least one open point")
     if "synthetic" in value:
         _require(isinstance(value["synthetic"], bool), "synthetic must be boolean")
     for group_name, group in value["rules"].items():

@@ -190,9 +190,12 @@ def test_complete_checked_in_fixture_has_explicit_zone_ranges():
     value = load_rule_set(complete_path)
     ranges = value["rules"]["prototype"]["boundary_policy"]["ranges"]
     assert ranges
-    assert {item["zone"] for item in ranges} == {1, 2, 3, 4, 5, 6}
+    assert {item["zone"] for item in ranges} == {1, 2, 3, 4, 5, 6, 7}
+    assert next(item for item in ranges if item["zone"] == 3)["label"] == "tempo"
+    assert next(item for item in ranges if item["zone"] == 4)["label"] == "lactate threshold"
     assert next(item for item in ranges if item["zone"] == 5)["label"] == "VO2 max"
     assert next(item for item in ranges if item["zone"] == 6)["label"] == "anaerobic capacity"
+    assert next(item for item in ranges if item["zone"] == 7)["label"] == "neuromuscular power"
     for path in RULE_PATHS:
         if path != complete_path:
             blocked = _read(path)

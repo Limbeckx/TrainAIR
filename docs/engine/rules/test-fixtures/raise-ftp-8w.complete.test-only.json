@@ -6,7 +6,7 @@
   "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
   "version": "0.1.0-test",
   "format": "json",
-  "content_hash": "sha256:5b18bac745fd0c22b8adde0bc3646257e589f810f6062a4e44dae190b49e974a",
+  "content_hash": "sha256:b404ce31c765c4638277dac8d9608718eec886b2c24a2548aa98569a21f28567",
   "ownership_type": "rider",
   "rules": {
     "prototype": {
@@ -16,7 +16,7 @@
       "duration_weeks": 8,
       "activation": "test_only",
       "zone_model": "coggan",
-      "zone_model_version": "synthetic-v1",
+      "zone_model_version": "synthetic-v2",
       "boundary_policy": {
         "id": "synthetic-display-ranges-v1",
         "status": "test-only",
@@ -26,7 +26,7 @@
         "ranges": [
           {
             "zone": 1,
-            "label": "recovery",
+            "label": "active recovery",
             "low": 0,
             "high": 0.55
           },
@@ -38,14 +38,14 @@
           },
           {
             "zone": 3,
-            "label": "endurance",
+            "label": "tempo",
             "low": 0.76,
-            "high": 0.87
+            "high": 0.9
           },
           {
             "zone": 4,
-            "label": "threshold development",
-            "low": 0.88,
+            "label": "lactate threshold",
+            "low": 0.91,
             "high": 1.05
           },
           {
@@ -57,7 +57,13 @@
           {
             "zone": 6,
             "label": "anaerobic capacity",
-            "low": 1.21
+            "low": 1.21,
+            "high": 1.5
+          },
+          {
+            "zone": 7,
+            "label": "neuromuscular power",
+            "low": 1.51
           }
         ]
       },

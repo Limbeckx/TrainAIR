@@ -105,7 +105,7 @@
       "required": ["zone", "label", "low"],
       "additionalProperties": false,
       "properties": {
-        "zone": {"type": "integer", "minimum": 1, "maximum": 6},
+        "zone": {"type": "integer", "minimum": 1, "maximum": 7},
         "label": {"type": "string", "minLength": 1},
         "low": {"type": "number", "minimum": 0},
         "high": {"type": "number", "exclusiveMinimum": 0}
@@ -144,8 +144,8 @@
                 "overlap_policy": {"const": "reject"},
                 "ranges": {
                   "type": "array",
-                  "minItems": 6,
-                  "maxItems": 6,
+                  "minItems": 7,
+                  "maxItems": 7,
                   "items": {"$ref": "#/$defs/zone_range"}
                 }
               }

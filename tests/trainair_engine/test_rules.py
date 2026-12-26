@@ -67,7 +67,26 @@ def test_overlapping_boundary_ranges_are_rejected(complete_rule_set):
     from trainair_engine.canonical import canonical_hash
 
     overlapping = deepcopy(complete_rule_set)
-    overlapping["rules"]["prototype"]["boundary_policy"]["ranges"][2]["high"] = 0.90
+    overlapping["rules"]["prototype"]["boundary_policy"]["ranges"][2]["high"] = 0.92
     overlapping["content_hash"] = canonical_hash(overlapping)
     with pytest.raises(RuleSetError, match="overlap"):
         validate_rule_set(overlapping)
+
+
+def test_resolved_rule_set_may_have_empty_open_points(complete_rule_set):
+    from trainair_engine.canonical import canonical_hash
+
+    resolved = deepcopy(complete_rule_set)
+    resolved["open_points"] = []
+    resolved["content_hash"] = canonical_hash(resolved)
+    validate_rule_set(resolved, require_complete=True)
+
+
+def test_draft_unresolved_rule_set_requires_open_points(rule_set):
+    from trainair_engine.canonical import canonical_hash
+
+    draft = deepcopy(rule_set)
+    draft["open_points"] = []
+    draft["content_hash"] = canonical_hash(draft)
+    with pytest.raises(RuleSetError, match="open point"):
+        validate_rule_set(draft)

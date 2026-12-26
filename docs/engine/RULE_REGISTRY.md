@@ -6,7 +6,7 @@
 |---|---|---|---|
 | ENG-D01 | Python for the first engine prototype | confirmed | Core is independent of UI and device integrations. |
 | ENG-D02 | First slice is an 8-week `raise_ftp` plan | confirmed-with-open-detail | Only this slice is accepted by the prototype engine; general 8/12-week goal contract is unchanged. |
-| ENG-D03 | Coggan seven-zone power model | confirmed | Zone model name/version are stored with rules and output; Zone 5 is VO2 max and Zone 6 is anaerobic capacity. |
+| ENG-D03 | Coggan seven-zone power model | confirmed | Zone model name/version are stored with rules and output; zones 1–7 include active recovery, endurance, tempo, lactate threshold, VO2 max, anaerobic capacity and neuromuscular power. Canonical records stay seven-zone; a five-zone view is a deferred presentation projection (`ZONE_PRESENTATION.md`). |
 | ENG-D04 | Five session families | confirmed-with-open-detail | Recovery, endurance, threshold development (including sweet-spot/threshold variants), VO2 max and long endurance are represented; doses remain open. |
 | ENG-D05 | FTP assessments at start and week 8 | confirmed-with-open-detail + external-validation | Placeholder representations only; protocol, screening, safety wording and FTP history need qualified review. |
 | ENG-D06 | Deterministic engine; no AI in V1 | confirmed | Identical canonical input and rule content produce identical canonical output. |
@@ -36,7 +36,7 @@ No production value is supplied for these rules. A rule with unresolved metadata
 
 ## Zone and intent policy
 
-The synthetic fixtures contain explicit display ranges solely to exercise mechanics. They reject gaps and overlaps; the core does not interpolate. Zone 5 is `VO2 max`, Zone 6 is `anaerobic capacity`. Sweet-spot and threshold are session intents under threshold development and are not inferred from a zone number alone.
+The synthetic fixtures contain explicit display ranges solely to exercise mechanics. They use the canonical seven-zone Coggan labels and reject gaps and overlaps; the core does not interpolate. Zone 5 is `VO2 max`, Zone 6 is `anaerobic capacity`, and Zone 7 is `neuromuscular power`. Sweet-spot range work crosses the Zone 3/4 boundary; sweet-spot and threshold remain session intents under threshold development and are not inferred from a zone number alone. A proposed five-zone presentation mapping is documented in `ZONE_PRESENTATION.md` and is not implemented as a UI here.
 
 Production boundary policy remains `confirmed-with-open-detail` until reviewed. No universal weekly progression percentage, rigid intensity distribution, recovery-week frequency, interval dose, session duration or long-ride progression is approved here.
 

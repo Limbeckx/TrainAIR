@@ -8,6 +8,8 @@
   "x-open-points": [
     "Output schema, plan identity, feasibility thresholds, warnings, diagnostics and status values are proposed or open.",
     "Blocked results omit plan_id and plan_version because no approved plan exists; generated results require both.",
+    "input_hash is required for deterministic outputs; input_reference remains optional metadata. This is a proposed compatibility change from the earlier input_hash/input_reference anyOf.",
+    "Prototype output statuses blocked and generated are proposed; final status vocabulary remains open.",
     "Assessment placeholders, synthetic/test-only markers and zone/session metadata require contract review.",
     "Determinism is a contract requirement; this PR implements the pure engine foundation."
   ],

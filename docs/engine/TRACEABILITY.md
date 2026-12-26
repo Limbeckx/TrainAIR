@@ -11,7 +11,7 @@ Sources reviewed: `docs/requirements/Cycling_Training_App_Requirements_v2.docx`,
 | NFR-STUB-01 | US-044; #44 | Complete stub register |
 | ENG-D05 | Prototype decision | Start and week-8 placeholders with external-validation warning |
 | ENG-D11 | Prototype decision | Open numeric register and fail-closed behavior |
-| ENG-D03 / ENG-D04 | Prototype decisions | Zone labels, explicit boundary policy and separate session intent |
+| ENG-D03 / ENG-D04 | Prototype decisions | Seven-zone Coggan metadata, correct zone labels/boundaries, separate session intent, and deferred five-zone presentation mapping (`ZONE_PRESENTATION.md`) |
 | ENG-D09 / ENG-D10 | Prototype decisions | Synthetic in-memory port/adapter and rider ownership checks |
 | D11 | US-032–US-036; #32–#36 | Pending-only adaptation placeholder; no approved-plan mutation |
 
@@ -28,22 +28,36 @@ Sources reviewed: `docs/requirements/Cycling_Training_App_Requirements_v2.docx`,
 1. The original `engine-output.schema.json` did not require `status` and allowed
    missing/unknown statuses to bypass result-specific constraints. This PR
    proposes `x-revision: blocked-result-support`: `status` is required and
-   enumerated; blocked results omit plan identity, sessions, and workouts;
-   generated results require plan identity.
-2. The original input schema allowed FTP watts without source/method/date. This
-   PR adds those proposed fields and requires them whenever `ftp_watts` is
-   present. FTP and critical power remain distinct.
-3. The original session/workout schemas could not represent zone model, session intent, target ranges or synthetic/test-only markers. This PR adds them as proposed metadata; they do not approve training rules.
-4. The original output schema had no diagnostics or assessment placeholders. This PR adds proposed diagnostics and external-validation assessment metadata.
-5. The original rule-set envelope rejected the handoff’s required `open_points` and synthetic metadata. This PR proposes those fields and requires the open-point register.
-6. The original contract determinism note said no engine was implemented. This PR implements the pure foundation and updates that note; it still does not implement a real rider application.
+   limited to the prototype values `blocked` and `generated`; blocked results
+   omit plan identity, sessions, and workouts; generated results require plan
+   identity. The final status vocabulary remains open and needs review.
+2. The original output contract allowed either `input_hash` or `input_reference`
+   through `anyOf`. The revised contract requires deterministic `input_hash`
+   and keeps `input_reference` as optional metadata. This is an intentional
+   compatibility change and needs review/approval.
+3. The original input schema allowed FTP watts without source/method/date. This
+   PR adds those proposed fields and requires non-empty source/method plus a
+   date whenever `ftp_watts` is present. FTP and critical power remain distinct.
+   Requiring FTP metrics for an actual plan is a prototype-specific engine rule,
+   not a general requirement for every goal.
+4. The original session/workout schemas could not represent zone model, session
+   intent, target ranges or synthetic/test-only markers. This PR adds them as
+   proposed metadata. Canonical zones are the Coggan seven-zone model (zones
+   1–7, including Zone 7 neuromuscular power); the proposed five-zone view is
+   documented in `docs/engine/ZONE_PRESENTATION.md` as a deferred presentation
+   projection, not a canonical schema change.
+5. The original output schema had no diagnostics or assessment placeholders. This PR adds proposed diagnostics and external-validation assessment metadata.
+6. The original rule-set envelope rejected the handoff’s required `open_points` and synthetic metadata. This PR proposes those fields and requires the open-point register; an empty array is valid for resolved sets while `draft_unresolved` requires at least one entry. Strict numeric/range typing and boundary-policy validation live in `docs/engine/rules/rule-set.schema.json`; they are not part of `docs/contracts/engine-rule-set.schema.json`.
+7. The original contract determinism note said no engine was implemented. This PR implements the pure foundation and updates that note; it still does not implement a real rider application.
 
 ## Deferred and external validation
 
 - Production numeric rules remain unresolved and blocked. The complete fixture
   is synthetic/test-only; its zone ranges and numeric values are not approved
-  training guidance. Only that activatable fixture requires explicit six-zone
+  training guidance. Only that activatable fixture requires explicit seven-zone
   ranges, while blocked drafts may leave the boundary policy unresolved.
+- The five-zone presentation mapping is a deferred view-layer decision; it must
+  not overwrite canonical seven-zone records or session intent.
 - Rule loading validates `docs/engine/rules/rule-set.schema.json` and requires
   the stored canonical `content_hash`; missing or mismatched hashes are rejected
   instead of silently repaired.

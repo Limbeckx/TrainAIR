@@ -10,6 +10,7 @@ random-ID services.
 from __future__ import annotations
 
 from copy import deepcopy
+from decimal import Decimal
 from typing import Any, Callable
 from uuid import UUID, uuid5
 
@@ -50,6 +51,11 @@ def _reference(rule_set: dict[str, Any]) -> dict[str, str]:
 def _zone_model(rule_set: dict[str, Any]) -> dict[str, str]:
     prototype = rule_set["rules"]["prototype"]
     return {"name": prototype["zone_model"], "version": prototype["zone_model_version"]}
+
+
+def _midpoint(low: float, high: float) -> float:
+    """Return an exact two-decimal midpoint without binary-float gap drift."""
+    return float((Decimal(str(low)) + Decimal(str(high))) / Decimal("2"))
 
 
 def _fitness_metrics(engine_input: dict[str, Any]) -> dict[str, Any]:
@@ -117,7 +123,7 @@ def _generated(engine_input: dict[str, Any], rule_set: dict[str, Any]) -> dict[s
     )
     for index, spec in enumerate(specs):
         target = spec["target_power_range"]
-        midpoint = (target["low"] + target["high"]) / 2
+        midpoint = _midpoint(target["low"], target["high"])
         zone = classify_power_fraction(midpoint, prototype["boundary_policy"])
         session_id = _id("session", plan_id, index)
         workout_id = _id("workout", session_id)

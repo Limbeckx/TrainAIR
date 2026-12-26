@@ -137,6 +137,7 @@
         },
         "ftp_source": {
           "type": "string",
+          "minLength": 1,
           "x-status": "proposed",
           "x-open-points": [
             "FTP source is required when FTP is used; source semantics remain open."
@@ -144,6 +145,7 @@
         },
         "ftp_method": {
           "type": "string",
+          "minLength": 1,
           "x-status": "proposed",
           "x-open-points": [
             "FTP method is required when FTP is used; estimation methods remain open."
