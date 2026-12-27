@@ -15,7 +15,12 @@ from typing import Any, Callable
 
 from .canonical import canonical_hash, deterministic_id
 from .models import InputContractError, diagnostic, validate_engine_input_shape
-from .rules import RuleSetError, validate_rule_set
+from .rules import (
+    STRUCTURED_EXPERIENCE_LEVELS,
+    RuleSetError,
+    sessions_for_experience,
+    validate_rule_set,
+)
 from .zones import ZoneBoundaryError, classify_power_fraction
 
 _FTP_FIELDS = ("ftp_watts", "ftp_source", "ftp_method", "ftp_date")
@@ -59,6 +64,13 @@ def _midpoint(low: float, high: float) -> float:
 def _fitness_metrics(engine_input: dict[str, Any]) -> dict[str, Any]:
     metrics = engine_input.get("fitness_metrics", {})
     return {field: metrics[field] for field in _FTP_FIELDS if field in metrics}
+
+
+def _structured_experience(engine_input: dict[str, Any]) -> Any:
+    recent = engine_input.get("recent_riding")
+    if not isinstance(recent, dict):
+        return None
+    return recent.get("structured_experience")
 
 
 def _assessments(rule_set: dict[str, Any]) -> list[dict[str, Any]]:
@@ -115,8 +127,9 @@ def _generated(engine_input: dict[str, Any], rule_set: dict[str, Any]) -> dict[s
     plan_id = _id("plan", engine_input, rule_set["content_hash"])
     sessions = []
     workouts = []
+    experience = engine_input["recent_riding"]["structured_experience"]
     specs = sorted(
-        prototype["synthetic_plan"],
+        sessions_for_experience(prototype["synthetic_plan"], experience),
         key=lambda item: (item["week"], item["date"], item["family"], item.get("variant", "")),
     )
     for index, spec in enumerate(specs):
@@ -209,6 +222,11 @@ def generate_plan(
         diagnostics.append(diagnostic("UNSUPPORTED_PROTOTYPE_GOAL", "This prototype slice supports only raise_ftp; the general four-goal contract is unchanged.", source="ENG-D02"))
     elif goal.get("duration_weeks") != 8:
         diagnostics.append(diagnostic("UNSUPPORTED_PLAN_DURATION", "This prototype accepts only the 8-week raise_ftp slice; the general 8/12-week contract is unchanged.", source="ENG-D02"))
+    experience = _structured_experience(value)
+    if experience is None:
+        diagnostics.append(diagnostic("MISSING_STRUCTURED_EXPERIENCE", "engine input recent_riding.structured_experience is required to select a documented session template profile.", source="engine-input.schema.json"))
+    elif experience not in STRUCTURED_EXPERIENCE_LEVELS:
+        diagnostics.append(diagnostic("UNSUPPORTED_STRUCTURED_EXPERIENCE", f"structured_experience {experience!r} is not one of the three documented levels.", source="engine-input.schema.json"))
     metrics = value.get("fitness_metrics", {})
     if "ftp_watts" not in metrics or any(field not in metrics for field in ("ftp_source", "ftp_method", "ftp_date")):
         diagnostics.append(diagnostic("MISSING_FTP_METADATA", "FTP watts, source, method, and date are required; critical power is not substituted.", source="US-015"))

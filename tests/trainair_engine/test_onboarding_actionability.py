@@ -381,7 +381,7 @@ def test_synthetic_mechanics_proof_refuses_non_test_fixtures():
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("weekly_hours", float("nan")),
+        ("rides_per_week", float("nan")),
         ("weight_kilograms", float("inf")),
         ("ftp_watts", float("-inf")),
     ],

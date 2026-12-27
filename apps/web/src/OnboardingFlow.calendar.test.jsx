@@ -17,7 +17,7 @@ function alternative(alternativeId, sessionKey, date, weekday, requiresConfirmat
     duration_minutes: 45,
     duration_source: {
       rule_set_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
-      rule_set_version: '0.1.0-test',
+      rule_set_version: '0.2.0-test',
       content_hash: RULE_HASH,
       approval_status: 'test-only',
       duration_rule: 'session_duration_minutes',
@@ -43,7 +43,7 @@ function baseResult(overrides = {}) {
     status: 'confirmation_required',
     rule_set_reference: {
       rule_set_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
-      rule_set_version: '0.1.0-test',
+      rule_set_version: '0.2.0-test',
       content_hash: RULE_HASH,
       approval_status: 'test-only',
     },
@@ -68,7 +68,7 @@ function apiResponse(result) {
         synthetic: true,
         test_only: true,
         rule_set_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
-        rule_set_version: '0.1.0-test',
+        rule_set_version: '0.2.0-test',
       },
     }),
   };
@@ -190,7 +190,8 @@ describe('OnboardingFlow scheduling calendar', () => {
     const first = requests[0];
     expect(first.url).toBe('/api/schedule');
     expect(first.body.planning_request).toMatchObject({
-      contract_version: '0.2.0',
+      contract_version: '0.3.0',
+      structured_experience: 'Some structured rides',
       plan_start_date: '2027-01-04',
       time_zone: { iana_id: 'Europe/Amsterdam', rider_confirmed: true },
       hard_constraints: {
@@ -313,10 +314,38 @@ describe('OnboardingFlow scheduling calendar', () => {
 
     await user.clear(screen.getByLabelText(/blocked start date 1/i));
     await user.type(screen.getByLabelText(/blocked start date 1/i), '2027-02-15');
-    await user.clear(screen.getByLabelText(/monday/i));
-    await user.type(screen.getByLabelText(/monday/i), '30.5');
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/whole numbers/i);
+    expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
+  });
+
+  it('sends checked daily hours, zero for unchecked days, and structured experience to the API', async () => {
+    const user = userEvent.setup();
+    const { requests } = mockSchedulingApi(() => apiResponse(baseResult()));
+    render(<OnboardingFlow />);
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('heading', { name: /recent riding/i })).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/monday hours/i));
+    await user.type(screen.getByLabelText(/monday hours/i), '1.5');
+    await user.click(screen.getByRole('checkbox', { name: /wednesday available/i }));
+    await user.selectOptions(
+      screen.getByLabelText(/structured training experience/i),
+      'New to structured training',
+    );
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await confirmOnboardingAndOpenCalendar(user);
+
+    expect(requests[0].body.planning_request).toMatchObject({
+      contract_version: '0.3.0',
+      structured_experience: 'New to structured training',
+      soft_preferences: {
+        weekday_targets: { mon: 90, tue: 0, wed: 0, thu: 0, fri: 0, sat: 120, sun: 60 },
+      },
+    });
+    await screen.findByText(/structured training experience/i);
   });
 
   it('shows pending outside-target confirmation and lets the rider decline it', async () => {
@@ -367,7 +396,7 @@ describe('OnboardingFlow scheduling calendar', () => {
       requires_explicit_rider_confirmation: true,
       requires_alternative_selection: false,
       reason_code: 'NO_WEEKDAY_TARGET',
-      message: 'Planned 45-minute session is outside the weekday target (0 means no target); explicit rider confirmation required.',
+      message: 'Planned 45-minute session is outside the weekday availability target (0 means unavailable); explicit rider confirmation required.',
       planned_session_key: sessionA,
       date: '2027-01-05',
       weekday: 'tue',
@@ -416,7 +445,7 @@ describe('OnboardingFlow scheduling calendar', () => {
     const pendingCard = await screen.findByTestId('candidate-card-alt-a-tue');
     expect(within(pendingCard).getByText('selected')).toBeInTheDocument();
     expect(await within(pendingCard).findByText('pending')).toBeInTheDocument();
-    expect(screen.getByTestId('conflict-conflict-outside-a')).toHaveTextContent(/outside the weekday target/i);
+    expect(screen.getByTestId('conflict-conflict-outside-a')).toHaveTextContent(/outside the weekday availability target/i);
 
     const confirmButton = screen.getByRole('button', { name: /confirm outside-target session on 2027-01-05/i });
     expect(confirmButton).toBeInTheDocument();

@@ -2,7 +2,7 @@
 
 Draft V1 data contracts for the cycling training app. These remain **schema and documentation drafts**. The deterministic-engine foundation PR adds a pure Python implementation and proposed contract revisions; it is not a production application.
 
-- Contract versions: `0.1.0-draft` for the existing 13 contracts; `planning-request` `0.2.0`; `scheduling-result` `0.1.0`
+- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.2.0-draft`; `planning-request` `0.3.0`; `scheduling-result` `0.1.0`
 - Schema dialect: JSON Schema 2020-12
 - Scope: 15 contracts, synthetic examples, documentation, and contract tests
 - Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
@@ -11,7 +11,8 @@ Draft V1 data contracts for the cycling training app. These remain **schema and 
 ## Source documents
 
 - `docs/requirements/Cycling_Training_App_Requirements_v2.docx`: supplied requirements,
-  version 2.0 working draft dated 26 December 2026.
+  version 2.1 working draft dated 27 December 2026 (with the daily availability and
+  structured training experience follow-up acceptance criteria).
 - `docs/user-stories/Cycling_Training_App_User_Stories_v1.md`: supplied user stories,
   version 1.0 dated 26 December 2026.
 - TrainAIR issues #1–#45: matching issue copies of the user stories.
@@ -36,7 +37,7 @@ No contradiction has been silently resolved. Open source details remain listed b
 
 ## Common conventions
 
-- Every schema declares `$schema: https://json-schema.org/draft/2020-12/schema`. Existing contracts use `x-contract-version: 0.1.0-draft`; the approved application contracts use `planning-request: 0.2.0` and `scheduling-result: 0.1.0`.
+- Every schema declares `$schema: https://json-schema.org/draft/2020-12/schema`. Remaining foundations contracts use `x-contract-version: 0.1.0-draft`; the revised engine input uses `engine-input: 0.2.0-draft`, and the approved application scheduling contracts use `planning-request: 0.3.0` and `scheduling-result: 0.1.0`.
 - Every schema has an `$id` under `https://schema.trainair.local/`; these are document identifiers, not published HTTP resources. Tests resolve them through an in-memory registry.
 - **Absent values are represented by omission, not `null`.** Do not mix the two without revising this convention.
 - Timestamps are ISO 8601 UTC values ending in `Z`; dates use ISO 8601 `YYYY-MM-DD`.
@@ -157,22 +158,42 @@ Eyup approved the PR #54 design
 (https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge
 commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`).
 
-- `planning-request.schema.json`: active version `0.2.0`, final `$id`
+- `planning-request.schema.json`: active version `0.3.0`, final `$id`
   `https://schema.trainair.local/planning-request.schema.json`, synthetic
   example `examples/planning-request.synthetic-example.json`, registry entry and
-  contract tests active.
+  contract tests active. Version 0.3.0 adds required `structured_experience`
+  (three canonical values) and changes `weekday_targets`: positive minutes mean
+  the day is available and is the soft target; `0` means unavailable and no
+  session may be placed on that day.
 - `scheduling-result.schema.json`: active version `0.1.0`, final `$id`
   `https://schema.trainair.local/scheduling-result.schema.json`, synthetic
   examples `examples/scheduling-result.synthetic-example.json` and
   `examples/scheduling-result.ready-for-engine.synthetic-example.json`, registry
   entry and contract tests active.
 
+### Daily availability / structured experience migration
+
+- `planning-request` 0.2.0 → **0.3.0**: old requests are rejected by the
+  `contract_version` const and missing `structured_experience`; no silent
+  migration is applied. A rider must reconfirm daily availability (unchecked
+  days as `0`) and choose one of `New to structured training`,
+  `Some structured rides`, or `Experienced with structured training`.
+- `engine-input` 0.1.0-draft → **0.2.0-draft**: `recent_riding` now requires
+  `structured_experience` and no longer accepts `weekly_hours`, `recent_break`,
+  or `other_training`. The onboarding adapter rejects these legacy fields with
+  `REMOVED_ONBOARDING_FIELDS`; fixtures and UI were migrated.
+- `onboarding-submission` remains `0.1.0-draft` as an open import/corrections
+  envelope; the active fixtures remove the legacy fields.
+- Exact level-to-template mapping and behavior are documented in
+  `docs/engine/STRUCTURED_EXPERIENCE.md` and in requirements section 8.2.
+
 Application validation and synthetic-only scheduling mechanics live in
 `src/trainair_scheduling.py`; runtime `ready_for_engine` remains unreachable
-until a separate resolved-slot engine-input contract is approved. Pure engine,
-`engine-input`/`engine-output`, onboarding adapter, actionability blocking, and
-production rules are unchanged.
+until a separate resolved-slot engine-input contract is approved. The pure
+engine now selects session templates using the same structured-experience
+mapping as the scheduling boundary; production rules remain unresolved and
+blocked.
 
 ## Engine-foundation revisions
 
-This PR proposes `x-revision: blocked-result-support` for `engine-output.schema.json`, FTP provenance fields in `engine-input.schema.json`, explicit engine metadata in session/workout contracts, and `open_points`/synthetic metadata in `engine-rule-set.schema.json`. Canonical engine zones are the seven-zone Coggan model; the proposed five-zone presentation projection is documented in `docs/engine/ZONE_PRESENTATION.md`. See `docs/engine/TRACEABILITY.md` for the discrepancies and open points.
+This PR proposes `x-revision: blocked-result-support` for `engine-output.schema.json`, FTP provenance fields and required `structured_experience` in `engine-input.schema.json` (version `0.2.0-draft`, removing legacy `weekly_hours`/`recent_break`/`other_training`), explicit engine metadata in session/workout contracts, and `open_points`/synthetic metadata in `engine-rule-set.schema.json`. Canonical engine zones are the seven-zone Coggan model; the proposed five-zone presentation projection is documented in `docs/engine/ZONE_PRESENTATION.md`. See `docs/engine/STRUCTURED_EXPERIENCE.md` for exact experience-level engine behavior and `docs/engine/TRACEABILITY.md` for the discrepancies and open points.

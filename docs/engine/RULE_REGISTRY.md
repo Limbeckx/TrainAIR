@@ -15,12 +15,13 @@
 | ENG-D09 | Storage port and in-memory synthetic adapter | working-assumption | No database selection or real storage dependency. |
 | ENG-D10 | Synthetic riders for development | working-assumption | No real-rider deployment or clinical claim. |
 | ENG-D11 | Numeric progression/recovery/interval-dose rules | open | Unresolved values are omitted and block production generation. |
+| ENG-D12 | Structured training experience profile selection | confirmed-with-open-detail | Required picklist `New to structured training` / `Some structured rides` / `Experienced with structured training` selects tagged session templates via `sessions_for_experience`. In the test-only complete fixture week 1 has 3 / 4 / 5 sessions respectively (endurance+long endurance; +sweet_spot+VO2 max; +threshold), all 45 minutes. Actual availability, caps, blocked dates, long-ride day, equipment and rider confirmations remain authoritative. See `STRUCTURED_EXPERIENCE.md`. |
 
 ## Rule groups
 
 | Group | Status | Source | Values |
 |---|---|---|---|
-| `prototype` | open | ENG-D02 / ENG-D11 | Goal type, 8-week slice, zone model, families, unresolved numeric register and assessment placeholders |
+| `prototype` | open | ENG-D02 / ENG-D11 / ENG-D12 | Goal type, 8-week slice, zone model, families, unresolved numeric register, assessment placeholders and optional `experience_levels` session-template tags |
 
 ## Unresolved required numeric rules
 

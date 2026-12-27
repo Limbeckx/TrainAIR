@@ -12,8 +12,8 @@
   "status": "confirmation_required",
   "rule_set_reference": {
     "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-    "rule_set_version": "0.1.0-test",
-    "content_hash": "sha256:b404ce31c765c4638277dac8d9608718eec886b2c24a2548aa98569a21f28567",
+    "rule_set_version": "0.2.0-test",
+    "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
     "approval_status": "test-only"
   },
   "conflicts": [
@@ -47,8 +47,8 @@
       "duration_minutes": 45,
       "duration_source": {
         "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "rule_set_version": "0.1.0-test",
-        "content_hash": "sha256:b404ce31c765c4638277dac8d9608718eec886b2c24a2548aa98569a21f28567",
+        "rule_set_version": "0.2.0-test",
+        "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
         "approval_status": "test-only",
         "duration_rule": "session_duration_minutes",
         "duration_rule_status": "test-only"
@@ -65,8 +65,8 @@
       "duration_minutes": 45,
       "duration_source": {
         "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "rule_set_version": "0.1.0-test",
-        "content_hash": "sha256:b404ce31c765c4638277dac8d9608718eec886b2c24a2548aa98569a21f28567",
+        "rule_set_version": "0.2.0-test",
+        "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
         "approval_status": "test-only",
         "duration_rule": "session_duration_minutes",
         "duration_rule_status": "test-only"

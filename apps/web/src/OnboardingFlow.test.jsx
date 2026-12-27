@@ -75,36 +75,65 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
     expect(screen.getByRole('heading', { name: /recent riding/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/weekly hours/i)).toHaveValue(5);
+    expect(screen.getByLabelText(/monday hours/i)).toHaveValue(1);
+    expect(screen.getByText(/calculated weekly total/i)).toHaveTextContent('5 hours');
   });
 
-  it('prefills recent riding, validates corrections, and reaches effort and equipment', async () => {
+  it('prefills daily availability and structured experience, validates hours, and reaches effort', async () => {
     const user = userEvent.setup();
     await goToRiding(user);
 
-    expect(screen.getByLabelText(/weekly hours/i)).toHaveValue(5);
+    expect(screen.getByRole('checkbox', { name: /monday available/i })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /tuesday available/i })).not.toBeChecked();
+    expect(screen.getByLabelText(/monday hours/i)).toHaveValue(1);
+    expect(screen.getByLabelText(/saturday hours/i)).toHaveValue(2);
+    expect(screen.getByText(/calculated weekly total/i)).toHaveTextContent('5 hours');
     expect(screen.getByLabelText(/rides per week/i)).toHaveValue(3);
     expect(screen.getByLabelText(/longest recent ride/i)).toHaveValue(60);
+    const experience = screen.getByLabelText(/structured training experience/i);
+    expect(experience.tagName).toBe('SELECT');
+    expect([...experience.options].map((option) => option.value)).toEqual([
+      'New to structured training',
+      'Some structured rides',
+      'Experienced with structured training',
+    ]);
+    expect(experience).toHaveValue('Some structured rides');
+    expect(screen.queryByText(/weekly hours/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/recent break/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/other training/i)).not.toBeInTheDocument();
 
-    await user.clear(screen.getByLabelText(/weekly hours/i));
+    await user.clear(screen.getByLabelText(/monday hours/i));
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/weekly hours/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/positive hours/i);
 
-    await user.type(screen.getByLabelText(/weekly hours/i), '6');
+    await user.type(screen.getByLabelText(/monday hours/i), '0');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/positive hours/i);
+
+    await user.clear(screen.getByLabelText(/monday hours/i));
+    await user.type(screen.getByLabelText(/monday hours/i), '1.333');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/positive hours/i);
+
+    await user.clear(screen.getByLabelText(/monday hours/i));
+    await user.type(screen.getByLabelText(/monday hours/i), '1.5');
+    expect(screen.getByText(/calculated weekly total/i)).toHaveTextContent('5.5 hours');
+    await user.click(screen.getByRole('checkbox', { name: /wednesday available/i }));
+    expect(screen.getByText(/calculated weekly total/i)).toHaveTextContent('4.5 hours');
+
     await user.clear(screen.getByLabelText(/rides per week/i));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/rides per week/i);
 
     await user.type(screen.getByLabelText(/rides per week/i), '4');
-    expect(screen.getByLabelText(/rides per week/i)).toHaveValue(4);
     await user.clear(screen.getByLabelText(/longest recent ride/i));
     await user.type(screen.getByLabelText(/longest recent ride/i), '-5');
-    expect(screen.getByLabelText(/longest recent ride/i)).toHaveValue(-5);
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/longest recent ride/i);
 
     await user.clear(screen.getByLabelText(/longest recent ride/i));
     await user.type(screen.getByLabelText(/longest recent ride/i), '70');
+    await user.selectOptions(screen.getByLabelText(/structured training experience/i), 'Experienced with structured training');
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
     expect(screen.getByRole('heading', { name: /effort/i })).toBeInTheDocument();
@@ -142,31 +171,34 @@ describe('OnboardingFlow', () => {
     await user.clear(screen.getByLabelText(/ftp watts/i));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/monday/i)).toHaveValue(60);
+    expect(screen.getByLabelText(/preferred long-ride day/i)).toHaveValue('sat');
+    expect(screen.getByLabelText(/plan start date/i)).toHaveValue('2027-01-04');
   });
 
-  it('prefills weekly availability, validates the schedule, and reaches review', async () => {
+  it('validates scheduling constraints, including an unavailable long-ride day, and reaches review', async () => {
     const user = userEvent.setup();
     await goToAvailability(user);
 
-    expect(screen.getByLabelText(/monday/i)).toHaveValue(60);
-    expect(screen.getByLabelText(/saturday/i)).toHaveValue(120);
     expect(screen.getByLabelText(/preferred long-ride day/i)).toHaveValue('sat');
     expect(screen.getByLabelText(/max sessions/i)).toHaveValue(4);
     expect(screen.getByLabelText(/indoor or outdoor preference/i)).toHaveValue('outdoor');
+    expect(screen.queryByLabelText(/minutes\)/i)).not.toBeInTheDocument();
 
     await user.clear(screen.getByLabelText(/max sessions/i));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/max sessions/i);
 
     await user.type(screen.getByLabelText(/max sessions/i), '4');
-    await user.clear(screen.getByLabelText(/saturday/i));
-    await user.type(screen.getByLabelText(/saturday/i), '0');
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    expect(screen.getByRole('heading', { name: /recent riding/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /saturday available/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/long-ride day/i);
 
-    await user.clear(screen.getByLabelText(/saturday/i));
-    await user.type(screen.getByLabelText(/saturday/i), '150');
     await user.selectOptions(screen.getByLabelText(/preferred long-ride day/i), 'sun');
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
@@ -186,8 +218,13 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
-    await user.clear(screen.getByLabelText(/weekly hours/i));
-    await user.type(screen.getByLabelText(/weekly hours/i), '6');
+    await user.clear(screen.getByLabelText(/monday hours/i));
+    await user.type(screen.getByLabelText(/monday hours/i), '1.5');
+    await user.click(screen.getByRole('checkbox', { name: /wednesday available/i }));
+    await user.selectOptions(
+      screen.getByLabelText(/structured training experience/i),
+      'Experienced with structured training',
+    );
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
@@ -216,13 +253,28 @@ describe('OnboardingFlow', () => {
       confirmed_at: '2026-12-26T10:10:00Z',
     });
     expect(submission.imported_values.display_name).toBe('Sam Example');
-    expect(submission.imported_values.weekly_hours).toBe(5);
+    expect(submission.imported_values).not.toHaveProperty('weekly_hours');
+    expect(submission.imported_values).not.toHaveProperty('recent_break');
+    expect(submission.imported_values).not.toHaveProperty('other_training');
+    expect(submission.imported_values.structured_experience).toBe('Some structured rides');
     expect(submission.rider_corrections).toMatchObject({
       adult_confirmed: true,
       display_name: 'Sam Example Two',
-      weekly_hours: 6,
+      structured_experience: 'Experienced with structured training',
+      availability_minutes: {
+        mon: 90,
+        tue: 0,
+        wed: 0,
+        thu: 0,
+        fri: 0,
+        sat: 120,
+        sun: 60,
+      },
     });
     expect(submission.rider_corrections).not.toHaveProperty('rides_per_week');
+    expect(submission.rider_corrections).not.toHaveProperty('weekly_hours');
+    expect(submission.rider_corrections).not.toHaveProperty('recent_break');
+    expect(submission.rider_corrections).not.toHaveProperty('other_training');
   });
 
   it('represents cleared imported fields with removed_fields instead of invented values', async () => {
@@ -356,28 +408,26 @@ describe('OnboardingFlow', () => {
     expect(onConfirm.mock.calls[0][0].rider_corrections.max_sessions_per_week).toBe(5);
   });
 
-  it('rejects fractional heart rate and availability minutes', async () => {
+  it('rejects fractional heart rate and daily availability hours that are not whole minutes', async () => {
     const user = userEvent.setup();
     render(<OnboardingFlow />);
 
     await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    await user.clear(screen.getByLabelText(/monday hours/i));
+    await user.type(screen.getByLabelText(/monday hours/i), '1.333');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/positive hours/i);
+
+    await user.clear(screen.getByLabelText(/monday hours/i));
+    await user.type(screen.getByLabelText(/monday hours/i), '1');
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
     await user.clear(screen.getByLabelText(/heart rate/i));
     await user.type(screen.getByLabelText(/heart rate/i), '165.5');
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/heart rate/i);
-
-    await user.clear(screen.getByLabelText(/heart rate/i));
-    await user.type(screen.getByLabelText(/heart rate/i), '165');
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
-
-    await user.clear(screen.getByLabelText(/monday/i));
-    await user.type(screen.getByLabelText(/monday/i), '60.5');
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/whole numbers/i);
   });
 });

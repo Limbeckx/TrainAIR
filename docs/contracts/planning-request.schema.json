@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schema.trainair.local/planning-request.schema.json",
-  "title": "Active versioned planning request (0.2.0)",
+  "title": "Active versioned planning request (0.3.0)",
   "type": "object",
-  "x-contract-version": "0.2.0",
+  "x-contract-version": "0.3.0",
   "x-status": "confirmed-with-open-detail",
   "x-open-points": [
-    "Active application contract from Eyup's PR #54 design approval (https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge commit fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1).",
+    "0.3.0 adds required structured_experience (three canonical values) and changes weekday_targets semantics: positive minutes mean an available day and soft target; 0 means unavailable and no session may be placed on that day. Existing 0.2.0 requests must be explicitly reconfirmed/migrated; no silent migration.",
+    "Active application contract from Eyup's PR #54 design approval (https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge commit fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1); 0.3.0 is the follow-up daily-availability/structured-experience revision.",
     "Timezone travel changes and historical-plan timezone retention/display behavior remain open.",
     "Raw availability notes remain rider-only and deliberately absent from this contract and deterministic scheduling hashes/IDs; retention, encryption, support access, and deletion remain open until decided before real rider data.",
     "Future resolved-slot engine-input generation/contract remains unapproved; no runtime result may reach ready_for_engine and no production engine generation is integrated.",
@@ -14,7 +15,7 @@
   ],
   "properties": {
     "contract_version": {
-      "const": "0.2.0",
+      "const": "0.3.0",
       "x-status": "confirmed"
     },
     "request_id": {
@@ -75,6 +76,18 @@
       "x-status": "confirmed-with-open-detail",
       "x-open-points": [
         "Travel changes and historical-plan timezone retention/display behavior remain open."
+      ]
+    },
+    "structured_experience": {
+      "type": "string",
+      "enum": [
+        "New to structured training",
+        "Some structured rides",
+        "Experienced with structured training"
+      ],
+      "x-status": "confirmed",
+      "x-open-points": [
+        "Selects one of the three documented structured-experience profiles in the scheduling boundary and engine. It cannot override daily availability, session caps, blocked dates or rider confirmations; see docs/engine/STRUCTURED_EXPERIENCE.md."
       ]
     },
     "hard_constraints": {
@@ -169,7 +182,7 @@
       "properties": {
         "weekday_targets": {
           "type": "object",
-          "description": "Soft weekday scheduling targets. All seven keys mon..sun are required; 0 means no target. Any session outside stated minutes requires explicit rider confirmation; soft must not become silent overbooking.",
+          "description": "Per-weekday available minutes. Positive means the day is available and is the soft scheduling target; 0 means the day is unavailable and no session may be placed on it. Any session longer than a positive target requires explicit rider confirmation; soft must not become silent overbooking.",
           "properties": {
             "mon": {
               "type": "integer",
@@ -212,9 +225,9 @@
           "additionalProperties": false,
           "x-status": "confirmed",
           "x-open-points": [
-            "Weekday available minutes are soft scheduling targets, not hard upper bounds.",
-            "All seven keys mon..sun are required; 0 means no target.",
-            "Any session outside stated available minutes must be shown for explicit rider confirmation; soft must not become silent overbooking."
+            "Positive weekday available minutes are the soft scheduling target; 0 means unavailable and must not receive placements.",
+            "All seven keys mon..sun are required; 0 means unavailable.",
+            "Any session longer than a positive stated availability target must be shown for explicit rider confirmation; soft must not become silent overbooking."
           ]
         },
         "indoor_outdoor_preference": {
@@ -288,6 +301,7 @@
     "confirmed_by_rider",
     "plan_start_date",
     "time_zone",
+    "structured_experience",
     "hard_constraints",
     "soft_preferences"
   ],

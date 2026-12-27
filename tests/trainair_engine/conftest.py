@@ -59,7 +59,10 @@ def engine_input():
             "duration_weeks": 8,
             "created_at": "2026-12-26T10:00:00Z",
         },
-        "recent_riding": {"weekly_hours": 5, "rides_per_week": 3},
+        "recent_riding": {
+            "rides_per_week": 3,
+            "structured_experience": "Some structured rides",
+        },
         "availability": [{"date": "2027-01-04", "duration_minutes": 60}],
         "effort_capabilities": {"sensors": ["power"]},
         "fitness_metrics": {
@@ -161,12 +164,18 @@ def complete_rule_set(rule_set):
         },
         "vo2_max": {"low": 1.06, "high": 1.20},
     }
+    new = "New to structured training"
+    some = "Some structured rides"
+    experienced = "Experienced with structured training"
     prototype["synthetic_plan"] = [
-        {"week": 1, "date": "2027-01-04", "family": "endurance", "duration_minutes": 45, "target_power_range": {"low": 0.56, "high": 0.75}},
-        {"week": 1, "date": "2027-01-06", "family": "threshold_development", "variant": "sweet_spot", "duration_minutes": 45, "target_power_range": {"low": 0.88, "high": 0.94}},
-        {"week": 1, "date": "2027-01-08", "family": "vo2_max", "duration_minutes": 45, "target_power_range": {"low": 1.06, "high": 1.20}},
-        {"week": 1, "date": "2027-01-10", "family": "long_endurance", "duration_minutes": 45, "target_power_range": {"low": 0.56, "high": 0.75}},
+        {"week": 1, "date": "2027-01-04", "family": "endurance", "duration_minutes": 45, "target_power_range": {"low": 0.56, "high": 0.75}, "experience_levels": [new, some, experienced]},
+        {"week": 1, "date": "2027-01-06", "family": "endurance", "duration_minutes": 45, "target_power_range": {"low": 0.56, "high": 0.75}, "experience_levels": [new]},
+        {"week": 1, "date": "2027-01-06", "family": "threshold_development", "variant": "sweet_spot", "duration_minutes": 45, "target_power_range": {"low": 0.88, "high": 0.94}, "experience_levels": [some, experienced]},
+        {"week": 1, "date": "2027-01-07", "family": "threshold_development", "variant": "threshold", "duration_minutes": 45, "target_power_range": {"low": 0.96, "high": 1.05}, "experience_levels": [experienced]},
+        {"week": 1, "date": "2027-01-08", "family": "vo2_max", "duration_minutes": 45, "target_power_range": {"low": 1.06, "high": 1.20}, "experience_levels": [some, experienced]},
+        {"week": 1, "date": "2027-01-10", "family": "long_endurance", "duration_minutes": 45, "target_power_range": {"low": 0.56, "high": 0.75}, "experience_levels": [new, some, experienced]},
     ]
+    value["version"] = "0.2.0-test"
     value["content_hash"] = canonical_hash(value)
     return value
 

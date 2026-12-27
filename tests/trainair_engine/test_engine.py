@@ -196,3 +196,74 @@ def test_generated_sessions_and_workouts_validate_against_existing_contracts(can
         assert contract_validator("training-session").is_valid(session)
     for workout in result["workouts"]:
         assert contract_validator("structured-workout").is_valid(workout)
+
+
+def test_identical_availability_different_structured_experience_changes_engine_output(
+    canonical_input, complete_rule_set, contract_validator
+):
+    outputs = {}
+    for experience in (
+        "New to structured training",
+        "Some structured rides",
+        "Experienced with structured training",
+    ):
+        engine_input = deepcopy(canonical_input)
+        engine_input["recent_riding"]["structured_experience"] = experience
+        result = generate_plan(engine_input, complete_rule_set)
+        assert result["status"] == "generated"
+        assert not list(contract_validator("engine-output").iter_errors(result))
+        assert result["rider_id"] == canonical_input["rider_id"]
+        assert result["plan_version"] == complete_rule_set["version"]
+        assert all(session["duration_minutes"] == 45 for session in result["sessions"])
+        outputs[experience] = result
+
+    counts = {experience: len(result["sessions"]) for experience, result in outputs.items()}
+    assert counts == {
+        "New to structured training": 3,
+        "Some structured rides": 4,
+        "Experienced with structured training": 5,
+    }
+    assert len({result["plan_id"] for result in outputs.values()}) == 3
+    assert len({result["input_hash"] for result in outputs.values()}) == 3
+    purposes = {
+        experience: [session["purpose"] for session in result["sessions"]]
+        for experience, result in outputs.items()
+    }
+    assert len({tuple(value) for value in purposes.values()}) == 3
+    assert "threshold" in purposes["Experienced with structured training"]
+    assert "threshold" not in purposes["New to structured training"]
+    assert "vo2_max" in purposes["Some structured rides"]
+    assert "vo2_max" not in purposes["New to structured training"]
+    assert purposes["New to structured training"] == ["endurance", "endurance", "long_endurance"]
+    assert purposes["Some structured rides"] == [
+        "endurance", "sweet_spot", "vo2_max", "long_endurance",
+    ]
+    assert purposes["Experienced with structured training"] == [
+        "endurance", "sweet_spot", "threshold", "vo2_max", "long_endurance",
+    ]
+    for result in outputs.values():
+        assert all(
+            0.56 <= session["intensity"]["power_ftp_fraction"] <= 1.20
+            for session in result["sessions"]
+        )
+
+
+@pytest.mark.parametrize(
+    ("experience", "code"),
+    [
+        (None, "MISSING_STRUCTURED_EXPERIENCE"),
+        ("Expert", "UNSUPPORTED_STRUCTURED_EXPERIENCE"),
+    ],
+)
+def test_engine_blocks_missing_or_unknown_structured_experience(
+    canonical_input, complete_rule_set, experience, code
+):
+    engine_input = deepcopy(canonical_input)
+    if experience is None:
+        engine_input["recent_riding"].pop("structured_experience", None)
+    else:
+        engine_input["recent_riding"]["structured_experience"] = experience
+    result = generate_plan(engine_input, complete_rule_set)
+    assert result["status"] == "blocked"
+    assert any(d["code"] == code for d in result["diagnostics"])
+    assert "sessions" not in result and "workouts" not in result and "plan_id" not in result

@@ -3,10 +3,11 @@
   "$id": "https://schema.trainair.local/docs/engine/rules/rule-set.schema.json",
   "title": "TrainAIR engine rule-set file (prototype)",
   "type": "object",
-  "x-contract-version": "0.1.0-draft",
+  "x-contract-version": "0.2.0-draft",
   "x-status": "working-assumption",
   "x-open-points": [
     "Rule-set version, validation, ownership, activation, rollback, audit and editing permissions remain working assumptions or open.",
+    "0.2.0-draft adds optional experience_levels tags to synthetic_plan session templates so the engine can select documented structured-experience profiles; numeric rules and production activation remain unresolved/blocked.",
     "No production numeric training rule is approved by this schema."
   ],
   "required": [
@@ -195,7 +196,20 @@
                   "family": {"type": "string"},
                   "variant": {"type": "string"},
                   "duration_minutes": {"type": "integer", "minimum": 1},
-                  "target_power_range": {"$ref": "#/$defs/power_range"}
+                  "target_power_range": {"$ref": "#/$defs/power_range"},
+                  "experience_levels": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "New to structured training",
+                        "Some structured rides",
+                        "Experienced with structured training"
+                      ]
+                    }
+                  }
                 }
               }
             }

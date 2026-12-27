@@ -104,6 +104,17 @@ h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
 .field-group textarea { resize: vertical; }
 .check-row { display: flex; align-items: center; gap: 0.65rem; margin-top: 1.25rem; font-weight: 600; }
 .check-row input { width: 1.1rem; height: 1.1rem; accent-color: var(--primary); }
+.daily-availability-list { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+.daily-availability-row {
+  display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(10rem, 1fr);
+  gap: 1rem; align-items: end; padding: 0.75rem; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--card);
+}
+.daily-availability-row .check-row, .daily-availability-row .field-group { margin-top: 0; }
+.weekly-total {
+  margin: 1rem 0 0; padding: 0.75rem 0.9rem; border-left: 3px solid var(--primary);
+  border-radius: var(--radius); background: var(--muted); font-weight: 600;
+}
 .error { color: var(--danger); font-weight: 700; margin: 0.875rem 0 0; }
 .note {
   margin: 1.5rem 0; padding: 1rem 1.15rem; border-left: 3px solid var(--primary);
@@ -210,6 +221,7 @@ button:disabled { cursor: not-allowed; opacity: 0.65; }
   .app-header > div:first-child { display: grid; gap: 0.25rem; }
   .goal-layout { grid-template-columns: 1fr; gap: 2rem; padding-top: 2rem; }
   .field-grid, .review-grid { grid-template-columns: 1fr; }
+  .daily-availability-row { grid-template-columns: 1fr; }
   .form-footer { align-items: stretch; flex-direction: column; }
   .blocked-dates-header { align-items: stretch; flex-direction: column; }
   button { width: 100%; }

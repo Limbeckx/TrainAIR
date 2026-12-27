@@ -21,12 +21,9 @@ export const IMPORTED_VALUES = {
   event_distance_kilometers: '',
   event_elevation_meters: '',
   event_ambition: '',
-  weekly_hours: '5',
   rides_per_week: '3',
   longest_ride_kilometers: '60',
   structured_experience: 'Some structured rides',
-  recent_break: 'None',
-  other_training: 'None',
   sensors: 'power',
   indoor_setup: true,
   ftp_watts: '250',
@@ -60,6 +57,43 @@ const DAYS = [
   ['sat', 'Saturday'],
   ['sun', 'Sunday'],
 ];
+
+export const STRUCTURED_EXPERIENCE_OPTIONS = [
+  'New to structured training',
+  'Some structured rides',
+  'Experienced with structured training',
+];
+
+function minutesToHoursInput(minutes) {
+  const hours = Number(minutes) / 60;
+  if (!Number.isFinite(hours) || hours <= 0) return '';
+  return String(Number(hours.toFixed(2)));
+}
+
+function dailyHoursToMinutes(value) {
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const hours = Number(value);
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 24) return null;
+  const minutes = hours * 60;
+  if (Math.abs(minutes - Math.round(minutes)) > 1e-9) return null;
+  return Math.round(minutes);
+}
+
+function formatHours(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '0';
+  return String(Number(number.toFixed(2)));
+}
+
+function initialDailyAvailability() {
+  return Object.fromEntries(DAYS.map(([day]) => {
+    const minutes = Number(IMPORTED_VALUES.availability_minutes[day]);
+    return [day, {
+      enabled: minutes > 0,
+      hours: minutesToHoursInput(minutes),
+    }];
+  }));
+}
 
 export const SUBMISSION_CONSTANTS = {
   submission_id: '44444444-4444-4444-8444-444444444444',
@@ -124,12 +158,9 @@ function normalizeImported() {
     goal_type: IMPORTED_VALUES.goal_type,
     duration_weeks: IMPORTED_VALUES.duration_weeks,
     ...event,
-    weekly_hours: toNumber(IMPORTED_VALUES.weekly_hours),
     rides_per_week: toNumber(IMPORTED_VALUES.rides_per_week),
     longest_ride_kilometers: toNumber(IMPORTED_VALUES.longest_ride_kilometers),
     structured_experience: IMPORTED_VALUES.structured_experience,
-    recent_break: IMPORTED_VALUES.recent_break,
-    other_training: IMPORTED_VALUES.other_training,
     sensors: IMPORTED_VALUES.sensors === 'none' ? [] : [IMPORTED_VALUES.sensors],
     indoor_setup: IMPORTED_VALUES.indoor_setup,
     ...ftp,
@@ -156,12 +187,10 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   const [eventDistance, setEventDistance] = useState(IMPORTED_VALUES.event_distance_kilometers);
   const [eventElevation, setEventElevation] = useState(IMPORTED_VALUES.event_elevation_meters);
   const [eventAmbition, setEventAmbition] = useState(IMPORTED_VALUES.event_ambition);
-  const [weeklyHours, setWeeklyHours] = useState(IMPORTED_VALUES.weekly_hours);
+  const [dailyAvailability, setDailyAvailability] = useState(initialDailyAvailability);
   const [ridesPerWeek, setRidesPerWeek] = useState(IMPORTED_VALUES.rides_per_week);
   const [longestRide, setLongestRide] = useState(IMPORTED_VALUES.longest_ride_kilometers);
   const [structuredExperience, setStructuredExperience] = useState(IMPORTED_VALUES.structured_experience);
-  const [recentBreak, setRecentBreak] = useState(IMPORTED_VALUES.recent_break);
-  const [otherTraining, setOtherTraining] = useState(IMPORTED_VALUES.other_training);
   const [sensor, setSensor] = useState(IMPORTED_VALUES.sensors);
   const [indoorSetup, setIndoorSetup] = useState(IMPORTED_VALUES.indoor_setup);
   const [ftpWatts, setFtpWatts] = useState(IMPORTED_VALUES.ftp_watts);
@@ -171,7 +200,6 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   const [heartRate, setHeartRate] = useState(IMPORTED_VALUES.heart_rate_bpm);
   const [weight, setWeight] = useState(IMPORTED_VALUES.weight_kilograms);
   const [terrain, setTerrain] = useState(IMPORTED_VALUES.terrain);
-  const [availability, setAvailability] = useState(IMPORTED_VALUES.availability_minutes);
   const [longRideDay, setLongRideDay] = useState(IMPORTED_VALUES.long_ride_day);
   const [maxSessions, setMaxSessions] = useState(IMPORTED_VALUES.max_sessions_per_week);
   const [preference, setPreference] = useState(IMPORTED_VALUES.preference);
@@ -193,9 +221,9 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     setConfirmed(false);
   }, [
     displayName, isAdult, goalType, durationWeeks, eventDate, eventDistance, eventElevation,
-    eventAmbition, weeklyHours, ridesPerWeek, longestRide, structuredExperience, recentBreak,
-    otherTraining, sensor, indoorSetup, ftpWatts, ftpSource, ftpMethod, ftpDate, heartRate, weight,
-    terrain, availability, longRideDay, maxSessions, preference, availabilityNotes,
+    eventAmbition, dailyAvailability, ridesPerWeek, longestRide, structuredExperience,
+    sensor, indoorSetup, ftpWatts, ftpSource, ftpMethod, ftpDate, heartRate, weight,
+    terrain, longRideDay, maxSessions, preference, availabilityNotes,
     planStartDate, timeZone, blockedDates, step,
   ]);
 
@@ -233,10 +261,30 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     return value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
   }
 
+  function updateDayAvailability(day, field, value) {
+    setDailyAvailability((current) => ({
+      ...current,
+      [day]: { ...current[day], [field]: value },
+    }));
+  }
+
+  function weeklyAvailabilityTotal() {
+    return DAYS.reduce((total, [day]) => {
+      const row = dailyAvailability[day];
+      if (!row.enabled) return total;
+      const hours = Number(row.hours);
+      return Number.isFinite(hours) && hours > 0 ? total + hours : total;
+    }, 0);
+  }
+
   function handleRidingSubmit(event) {
     event.preventDefault();
-    if (!isNonNegativeNumber(weeklyHours)) {
-      setError('Enter weekly hours as zero or more.');
+    if (!DAYS.some(([day]) => dailyAvailability[day].enabled)) {
+      setError('Select at least one available day and enter positive hours.');
+      return;
+    }
+    if (DAYS.some(([day]) => dailyAvailability[day].enabled && dailyHoursToMinutes(dailyAvailability[day].hours) === null)) {
+      setError('Enter positive hours for every checked day (whole minutes only).');
       return;
     }
     if (!Number.isInteger(Number(ridesPerWeek)) || !isNonNegativeNumber(ridesPerWeek)) {
@@ -245,6 +293,10 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }
     if (!isNonNegativeNumber(longestRide)) {
       setError('Enter the longest recent ride as zero or more kilometres.');
+      return;
+    }
+    if (!STRUCTURED_EXPERIENCE_OPTIONS.includes(structuredExperience)) {
+      setError('Choose a structured training experience level.');
       return;
     }
     setError('');
@@ -301,23 +353,16 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       setError('Enter each blocked date range with valid start and end dates, with start on or before end.');
       return;
     }
-    if (Object.values(availability).some((value) => (
-      !isNonNegativeNumber(value) || !Number.isInteger(Number(value))
-    ))) {
-      setError('Enter availability minutes as whole numbers, zero or more for every day.');
-      return;
-    }
-    if (Object.values(availability).every((value) => Number(value) === 0)) {
-      setError('Enter availability for at least one day.');
-      return;
-    }
     const sessions = Number(maxSessions);
     if (maxSessions === '' || !Number.isInteger(sessions) || sessions < 1 || sessions > 7) {
       setError('Enter max sessions per week as a whole number from 1 to 7.');
       return;
     }
-    if (Number(availability[longRideDay]) <= 0) {
-      setError('Choose a long-ride day with available minutes.');
+    if (
+      !dailyAvailability[longRideDay].enabled
+      || dailyHoursToMinutes(dailyAvailability[longRideDay].hours) === null
+    ) {
+      setError('Choose a long-ride day that is available with positive hours.');
       return;
     }
     setError('');
@@ -344,17 +389,17 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       display_name: displayName,
       email: IMPORTED_VALUES.email,
       goal_type: goalType,
-      weekly_hours: toNumber(weeklyHours),
       rides_per_week: toNumber(ridesPerWeek),
       longest_ride_kilometers: toNumber(longestRide),
       structured_experience: structuredExperience,
-      recent_break: recentBreak,
-      other_training: otherTraining,
       sensors: sensor === 'none' ? [] : [sensor],
       indoor_setup: indoorSetup,
       terrain,
       availability_minutes: Object.fromEntries(
-        DAYS.map(([day]) => [day, toNumber(availability[day])]),
+        DAYS.map(([day]) => [
+          day,
+          dailyAvailability[day].enabled ? dailyHoursToMinutes(dailyAvailability[day].hours) : 0,
+        ]),
       ),
       long_ride_day: longRideDay,
       max_sessions_per_week: toNumber(maxSessions),
@@ -407,7 +452,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   function buildPlanningRequest() {
     const preferenceValue = preference === 'either' ? 'no_preference' : preference;
     return {
-      contract_version: '0.2.0',
+      contract_version: '0.3.0',
       request_id: PLAN_REQUEST_ID,
       rider_id: SYNTHETIC_RIDER.rider_id,
       source_submission_id: SUBMISSION_CONSTANTS.submission_id,
@@ -418,6 +463,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         iana_id: timeZone.trim(),
         rider_confirmed: true,
       },
+      structured_experience: structuredExperience,
       hard_constraints: {
         blocked_dates: blockedDates.map((range) => ({
           start_date: range.start_date,
@@ -431,7 +477,10 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       },
       soft_preferences: {
         weekday_targets: Object.fromEntries(
-          DAYS.map(([day]) => [day, toNumber(availability[day])]),
+          DAYS.map(([day]) => [
+            day,
+            dailyAvailability[day].enabled ? dailyHoursToMinutes(dailyAvailability[day].hours) : 0,
+          ]),
         ),
         indoor_outdoor_preference: preferenceValue,
       },
@@ -609,13 +658,45 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           <div className="goal-copy">
             <p className="eyebrow">Step 3 of 6 · Synthetic rider</p>
             <h1 ref={headingRef} tabIndex="-1">Recent riding</h1>
-            <p className="lede">Imported synthetic sample — correct anything that is not right.</p>
+            <p className="lede">Imported synthetic sample — confirm daily availability and recent riding.</p>
             <form onSubmit={handleRidingSubmit} noValidate>
-              <div className="field-grid">
-                <div className="field-group">
-                  <label htmlFor="weekly-hours">Weekly hours</label>
-                  <input id="weekly-hours" type="number" min="0" step="0.5" value={weeklyHours} onChange={(event) => setWeeklyHours(event.target.value)} />
+              <fieldset className="choice-group daily-availability" aria-label="Daily availability">
+                <legend>Daily availability</legend>
+                <p className="helper">
+                  Check each day you can train and enter positive hours. Unchecked days are unavailable.
+                </p>
+                <div className="daily-availability-list">
+                  {DAYS.map(([day, label]) => (
+                    <div key={day} className="daily-availability-row">
+                      <label className="check-row availability-check">
+                        <input
+                          type="checkbox"
+                          aria-label={`${label} available`}
+                          checked={dailyAvailability[day].enabled}
+                          onChange={(event) => updateDayAvailability(day, 'enabled', event.target.checked)}
+                        />
+                        {label}
+                      </label>
+                      <div className="field-group">
+                        <label htmlFor={`availability-${day}-hours`}>{label} hours</label>
+                        <input
+                          id={`availability-${day}-hours`}
+                          type="number"
+                          min="0"
+                          max="24"
+                          step="0.25"
+                          value={dailyAvailability[day].hours}
+                          onChange={(event) => updateDayAvailability(day, 'hours', event.target.value)}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
+                <p className="weekly-total" aria-live="polite">
+                  Calculated weekly total: <strong>{formatHours(weeklyAvailabilityTotal())} hours</strong>
+                </p>
+              </fieldset>
+              <div className="field-grid">
                 <div className="field-group">
                   <label htmlFor="rides-per-week">Rides per week</label>
                   <input id="rides-per-week" type="number" min="0" step="1" value={ridesPerWeek} onChange={(event) => setRidesPerWeek(event.target.value)} />
@@ -626,15 +707,15 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
                 </div>
                 <div className="field-group">
                   <label htmlFor="structured-experience">Structured training experience</label>
-                  <input id="structured-experience" value={structuredExperience} onChange={(event) => setStructuredExperience(event.target.value)} />
-                </div>
-                <div className="field-group">
-                  <label htmlFor="recent-break">Recent break</label>
-                  <input id="recent-break" value={recentBreak} onChange={(event) => setRecentBreak(event.target.value)} />
-                </div>
-                <div className="field-group">
-                  <label htmlFor="other-training">Other training</label>
-                  <input id="other-training" value={otherTraining} onChange={(event) => setOtherTraining(event.target.value)} />
+                  <select
+                    id="structured-experience"
+                    value={structuredExperience}
+                    onChange={(event) => setStructuredExperience(event.target.value)}
+                  >
+                    {STRUCTURED_EXPERIENCE_OPTIONS.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
               {error && <p role="alert" className="error">{error}</p>}
@@ -716,33 +797,8 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           <div className="goal-copy">
             <p className="eyebrow">Step 5 of 6 · Synthetic rider</p>
             <h1 ref={headingRef} tabIndex="-1">Availability</h1>
-            <p className="lede">Imported synthetic sample — confirm when you can train.</p>
+            <p className="lede">Confirm scheduling constraints for the daily availability entered on Recent riding.</p>
             <form onSubmit={handleAvailabilitySubmit} noValidate>
-              <fieldset className="choice-group" aria-label="Weekly availability">
-                <legend>Minutes available per day</legend>
-                <div className="field-grid">
-                  {[
-                    ['mon', 'Monday'],
-                    ['tue', 'Tuesday'],
-                    ['wed', 'Wednesday'],
-                    ['thu', 'Thursday'],
-                    ['fri', 'Friday'],
-                    ['sat', 'Saturday'],
-                    ['sun', 'Sunday'],
-                  ].map(([day, label]) => (
-                    <div key={day} className="field-group">
-                      <label htmlFor={day}>{label} (minutes)</label>
-                      <input
-                        id={day}
-                        type="number"
-                        min="0"
-                        value={availability[day]}
-                        onChange={(event) => setAvailability({ ...availability, [day]: event.target.value })}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </fieldset>
               <div className="field-grid">
                 <div className="field-group">
                   <label htmlFor="long-ride-day">Preferred long-ride day</label>
@@ -879,12 +935,20 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
             <section className="review-section" aria-labelledby="review-riding">
               <h2 id="review-riding">Recent riding</h2>
               <dl className="review-grid">
-                <div><dt>Weekly hours</dt><dd>{weeklyHours}</dd></div>
+                <div><dt>Calculated weekly total</dt><dd>{formatHours(weeklyAvailabilityTotal())} hours</dd></div>
+                {DAYS.map(([day, label]) => (
+                  <div key={day}>
+                    <dt>{label}</dt>
+                    <dd>
+                      {dailyAvailability[day].enabled
+                        ? `${formatHours(dailyAvailability[day].hours)} hours`
+                        : 'Unavailable'}
+                    </dd>
+                  </div>
+                ))}
                 <div><dt>Rides per week</dt><dd>{ridesPerWeek}</dd></div>
                 <div><dt>Longest recent ride</dt><dd>{longestRide} km</dd></div>
-                <div><dt>Structured experience</dt><dd>{structuredExperience || 'Not provided'}</dd></div>
-                <div><dt>Recent break</dt><dd>{recentBreak || 'None'}</dd></div>
-                <div><dt>Other training</dt><dd>{otherTraining || 'None'}</dd></div>
+                <div><dt>Structured training experience</dt><dd>{structuredExperience}</dd></div>
               </dl>
             </section>
 
@@ -912,9 +976,6 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
             <section className="review-section" aria-labelledby="review-availability">
               <h2 id="review-availability">Availability</h2>
               <dl className="review-grid">
-                {DAYS.map(([day, label]) => (
-                  <div key={day}><dt>{label}</dt><dd>{availability[day] || '0'} min</dd></div>
-                ))}
                 <div><dt>Preferred long-ride day</dt><dd>{DAYS.find(([day]) => day === longRideDay)?.[1]}</dd></div>
                 <div><dt>Max sessions per week</dt><dd>{maxSessions}</dd></div>
                 <div><dt>Indoor or outdoor preference</dt><dd>{preference}</dd></div>

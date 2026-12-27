@@ -101,9 +101,12 @@ historical findings. They were superseded first by PR #53 and
 were **confirmed**, and AV-02, AV-03, AV-04, AV-05, AV-07, AV-08, AV-09, and
 AV-10 were **confirmed-with-open-detail**. Follow-up design review approved in
 PR #54 confirmed AV-05 and AV-07 and recorded AV-10 approved defaults
-(`0.2.0`), at
+(`0.2.0`, superseded by the follow-up active `0.3.0`), at
 https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656 (merge
 commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`);
+the follow-up daily-availability/structured-experience change updates
+`engine-input` to `0.2.0-draft`, removes the legacy `weekly_hours` field, and
+documents exact experience-level engine behavior in `STRUCTURED_EXPERIENCE.md`;
 active application contracts and synthetic-only mechanics are documented in
 `AVAILABILITY_SCHEDULING_DESIGN.md`. Current status: AV-01, AV-05, AV-06, and
 AV-07 **confirmed**; AV-02, AV-03, AV-04, AV-08, AV-09, and AV-10
