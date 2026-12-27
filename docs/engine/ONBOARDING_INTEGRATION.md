@@ -308,16 +308,19 @@ modified or activated.
   window shorter than planned session duration; no separate numeric training
   minimum is introduced. AV-07 confirms start and week-8 FTP assessment
   placeholders count toward `max_sessions_per_week` (protocols remain
-  external-validation placeholders). AV-10 approved defaults set final-candidate
+  external-validation placeholders). AV-10 approved defaults set active request
   version `0.2.0`, inclusive blocked ranges with single-day
   `start_date == end_date`, rejection of `start_date > end_date`, and all seven
-  weekday keys required with `0` meaning no target. Remaining narrow open details
-  are exact AV-10 field/schema-ID/conflict-result details, notes
-  privacy/retention, and timezone travel/history. No weekly-to-dated mapping is
-  implemented. The adapter omits the field, reports `AVAILABILITY_UNMAPPED`,
-  preserves the entire original submission, and the safeguard blocks actionable
-  output; it does not invent dates, add unapproved properties, or weaken the
-  schema.
+  weekday keys required with `0` meaning no target. Active application
+  contracts are `planning-request` 0.2.0 and `scheduling-result` 0.1.0, with
+  synthetic-only scheduling mechanics in `src/trainair_scheduling.py`;
+  `ready_for_engine` is gated/unreachable in runtime. Remaining narrow open
+  details are future resolved-slot engine-input/production-duration approval,
+  notes privacy/retention, and timezone travel/history. No weekly-to-dated
+  production engine mapping is implemented. The adapter omits the field,
+  reports `AVAILABILITY_UNMAPPED`, preserves the entire original submission,
+  and the safeguard blocks actionable output; it does not invent dates, add
+  unapproved properties, or weaken the schema.
 - **Safety:** `adult_confirmed` is an eligibility confirmation, not clinical
   clearance. No screening questions, outcomes, restrictions, or clinical
   wording are invented. `safety_restrictions` is omitted with

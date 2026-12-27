@@ -552,6 +552,12 @@ def test_validation_rejects_dangling_session_and_conflict_alternative_mismatches
         validate_scheduling_result(bad_weekday)
     assert error.value.diagnostics[0]["code"] == "SCHEDULING_RESULT_REFERENCE_INVALID"
 
+    bad_week = deepcopy(pending)
+    bad_week["placement_alternatives"][0]["week"] = 2
+    with pytest.raises(SchedulingValidationError) as error:
+        validate_scheduling_result(bad_week)
+    assert error.value.diagnostics[0]["code"] == "SCHEDULING_RESULT_REFERENCE_INVALID"
+
     mismatch = deepcopy(pending)
     alternative = mismatch["placement_alternatives"][0]
     mismatch["conflicts"].append({

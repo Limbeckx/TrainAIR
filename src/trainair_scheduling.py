@@ -1017,6 +1017,10 @@ def validate_scheduling_result(
             raise AssertionError("unreachable")
         if _weekday_label(scheduled_day) != item["weekday"]:
             _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"alternative {aid} weekday does not match scheduled_date")
+        plan_start = date.fromisoformat(result["plan_start_date"])
+        elapsed = (scheduled_day - plan_start).days
+        if elapsed < 0 or item["week"] != (elapsed // 7) + 1:
+            _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"alternative {aid} week does not match scheduled_date relative to plan_start_date")
         alternative_by_id[aid] = item
     slot_ids: set[str] = set()
     slot_alternative_ids: set[str] = set()
@@ -1045,6 +1049,8 @@ def validate_scheduling_result(
                 _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "conflict planned_session_key does not match referenced alternative")
             if conflict.get("date") != alternative["scheduled_date"] or conflict.get("weekday") != alternative["weekday"]:
                 _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "conflict date/weekday does not match referenced alternative")
+            if conflict.get("week") is not None and conflict["week"] != alternative["week"]:
+                _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "conflict week does not match referenced alternative")
         if conflict.get("date") is not None and conflict.get("weekday") is not None:
             try:
                 conflict_day = date.fromisoformat(conflict["date"])
