@@ -1,15 +1,31 @@
 # TrainAIR frontend prototype
 
-This directory contains a small React + CSS prototype based on the Flowstep
+This directory contains a React + CSS prototype based on the Flowstep
 **TrainAIr (v1)** design file. It is a frontend design prototype, not a complete
 TrainAIR application.
 
 ## Included
 
+- Import-first onboarding wizard with synthetic prefilled data.
+- Profile and explicit 18+ eligibility confirmation.
 - Contract-aligned goal selection: `event`, `raise_ftp`, `get_fit`, `ride_farther`.
 - No “get faster” goal.
-- 8 or 12 weeks for non-event goals.
-- Duration selector hidden for `event`, and `duration_weeks` omitted from event submissions.
+- 8 or 12 weeks for non-event goals; duration hidden for `event`.
+- Event details (date, distance, elevation, synthetic ambition) only for an event goal.
+- Recent riding history with rider corrections.
+- Effort/equipment fields, including sensors, indoor setup, optional FTP with source/method/date
+  provenance when FTP watts are entered, heart rate, weight and terrain.
+- Weekly training availability, long-ride day, maximum sessions, indoor/outdoor preference and
+  fixed-commitment notes.
+- Full review screen with explicit confirmation.
+- Contract-shaped local onboarding submission preview that keeps original imported values separate
+  from rider corrections, lists cleared imported keys in `removed_fields`, and marks
+  `submission_status: "confirmed"` with a fixed synthetic timestamp.
+- Explicit correction-removal convention: cleared FTP/provenance, unknown heart rate/weight, and
+  event-goal `duration_weeks` are omitted from effective values and listed in `removed_fields`.
+- Event details are filtered to event goals only; event ambition is editable and the synthetic email
+  is read-only and labelled.
+- Step changes move focus to the step heading and update a polite live region.
 - Responsive layout, semantic labels, keyboard-operable native controls, and visible focus states.
 - Light and dark theme tokens inspired by Flowstep’s Forest Cadence theme.
 - Synthetic rider data only: Sam Example and `sam.example@example.test`.
@@ -30,8 +46,9 @@ npm test
 npm run build
 ```
 
-The test suite covers the four goal IDs, 8/12-week choices, Event behavior, submission
-payloads, and synthetic sample data.
+The suite covers the standalone goal picker plus the onboarding flow: adult gate, goal/event/duration
+behavior, prefilled corrections, validation, FTP provenance and cleared-field removals, event-goal
+filtering, availability, review, explicit confirmation/reset and the emitted submission shape.
 
 ## Scope and handoff
 
@@ -39,11 +56,13 @@ payloads, and synthetic sample data.
 - Flowstep chat history confirmed that the DESIGN.md and React screens were canvas
   components, not standalone files; this prototype provides an actual repository implementation.
 - The Flowstep MCP file instructions are empty (`null`).
-- No backend, authentication, persistence, plan generation, training rules, clinical
-  wording, Strava integration, or Karoo integration is included.
-- The Continue button emits a local callback for prototype testing only.
-- The UI does not yet implement the complete import-first onboarding flow.
+- No backend, authentication, persistence, plan generation, training rules, clinical wording,
+  Strava integration, or Karoo integration is included.
+- “Confirm onboarding” emits a local contract-shaped submission object for testing only; nothing is
+  saved or sent to a server.
+- Safety screening is explicitly deferred. The prototype states that qualified review is required
+  and does not collect or display clinical screening questions or outcomes.
 
-Next implementation step after review: connect goal selection to the existing
-`goal.schema.json` contract and add the import/review/confirmation steps without putting
-prescription logic in onboarding UI code.
+Next integration step after review: map the confirmed onboarding submission into the existing
+`engine-input` boundary and call the deterministic engine with a synthetic rule fixture, without
+putting prescription logic in onboarding UI code.

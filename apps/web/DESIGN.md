@@ -14,7 +14,7 @@ Source: Flowstep file **TrainAIr (v1)**, Forest Cadence theme, adapted into the
 ## Design tokens
 
 The prototype uses semantic CSS custom properties for background, foreground, card,
-primary action, muted content, accent, border, and focus ring. Light and dark values
+primary action, muted content, accent, border, danger, and focus ring. Light and dark values
 are defined in `apps/web/src/styles.css`.
 
 Typography: DM Sans with system fallbacks. Display headings use a tight letter-spacing.
@@ -23,18 +23,53 @@ limited.
 
 ## Components and interaction
 
+- Onboarding is a six-step local wizard: Profile & eligibility, Goal, Recent riding,
+  Effort & equipment, Availability, Review & confirm.
+- The header shows a synthetic rider chip; every step uses imported synthetic values as prefilled
+  starting points.
 - Goal options use native radio inputs inside labels.
 - Non-event goals show an 8/12-week radio group.
-- Event goals hide duration and omit `duration_weeks` from submission.
+- Event goals hide duration and show event date, distance, elevation and ambition fields.
+- Effort measurement uses native radios; FTP source, method and date are validated only when FTP
+  watts are entered, and FTP may be left blank when unknown.
+- Weekly availability uses labelled numeric inputs per day plus native selects for long-ride day and
+  indoor/outdoor preference.
+- Review groups values into Profile, Goal, Recent riding, Effort & equipment and Availability
+  sections.
+- Confirmation is an explicit checkbox required before completion, and it resets whenever the rider
+  edits data or navigates back a step.
+- Completion shows a local contract-shaped JSON preview; no plan is generated or saved.
 - Selected states use border and background in addition to the checked control.
 - Controls have explicit accessible names and visible focus outlines.
-- Status is conveyed with text as well as color.
+- Status and validation are conveyed with text as well as color.
 
 ## Contract alignment
 
 Goal values must remain `event`, `raise_ftp`, `get_fit`, and `ride_farther`.
-Non-event submissions include `duration_weeks` as the number `8` or `12`.
-Event submissions contain only `goal_type: "event"`.
+Non-event goals include `duration_weeks` as the number `8` or `12`.
+Event goals use event fields instead of `duration_weeks`.
+
+The confirmed onboarding object follows `onboarding-submission.schema.json`:
+
+- `rider_id` and `submission_id` are synthetic UUIDs.
+- `import_sources` contains one synthetic demo import with a fixed UTC timestamp.
+- `imported_values` contains the untouched synthetic prefill.
+- `rider_corrections` contains changed or added values. If a rider clears an imported value,
+  the effective value is omitted and its key is listed in `rider_corrections.removed_fields`.
+  This covers cleared FTP watts/provenance, unknown heart rate or weight, and `duration_weeks`
+  when the selected goal is `event`.
+- `rider_corrections.adult_confirmed` records the explicit 18+ gate; it is submission metadata,
+  not a field to map into `engine-input`.
+- Effective onboarding values are computed by applying `rider_corrections` over `imported_values`,
+  then deleting keys listed in `removed_fields`. `removed_fields` is local to the onboarding
+  submission and must be interpreted before mapping to downstream contracts.
+- Event fields are included only for an `event` goal. Event ambition is editable in the prototype;
+  the synthetic email is read-only and labelled as such.
+- `submission_status` is `confirmed` and `confirmed_at` is present.
+
+The prototype does not generate `engine-input`, a training plan, or any prescription. Safety
+screening wording and outcomes remain deferred for qualified review. Step changes move focus to
+the step heading and update a polite live region, but a full WCAG audit is still required.
 
 ## Accessibility review still required
 
