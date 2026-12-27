@@ -11,3 +11,9 @@ dist/
 coverage/
 .playwright/
 *.log
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.sqlite3-journal
+var/

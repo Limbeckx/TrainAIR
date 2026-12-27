@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { nowTimestamp, schedulePilot } from './pilotApi';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { nowTimestamp, saveRiderDecisions, schedulePilot } from './pilotApi';
 
 const WEEKDAY_LABELS = {
   mon: 'Monday',
@@ -92,14 +92,67 @@ function placeholderLabel(placeholder) {
   return `Assessment placeholder (week ${placeholder.week}) — counted toward cap`;
 }
 
-export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
-  const [response, setResponse] = useState(null);
-  const [decisions, setDecisions] = useState({ confirmations: [] });
-  const [loading, setLoading] = useState(true);
+export function PlanCalendar({
+  planRequest,
+  headingRef,
+  onAdjust,
+  initialState = null,
+  readOnly = false,
+  onPlanSaved = () => {},
+  onBackToCurrent = null,
+}) {
+  const initialVersion = initialState?.version || null;
+  const initialPlan = initialState?.plan || null;
+  const isReadOnly = Boolean(readOnly || initialState?.readOnly);
+
+  const [result, setResult] = useState(initialVersion?.scheduling_result || null);
+  const [placeholders, setPlaceholders] = useState(initialVersion?.assessment_placeholders || []);
+  const [decisions, setDecisions] = useState(initialVersion?.rider_decisions || { confirmations: [] });
+  const [plan, setPlan] = useState(initialPlan);
+  const [currentVersion, setCurrentVersion] = useState(initialVersion);
+  const [loading, setLoading] = useState(!initialVersion);
   const [error, setError] = useState('');
   const [diagnostics, setDiagnostics] = useState([]);
+  const [saveStatus, setSaveStatus] = useState(initialVersion ? 'saved' : 'idle');
+  const [saveError, setSaveError] = useState('');
+  const [pendingDecisions, setPendingDecisions] = useState(null);
+  const onPlanSavedRef = useRef(onPlanSaved);
 
   useEffect(() => {
+    onPlanSavedRef.current = onPlanSaved;
+  }, [onPlanSaved]);
+
+  function applyPayload(payload, fallbackDecisions) {
+    setResult(payload.scheduling_result);
+    setPlaceholders(payload.assessment_placeholders || placeholders || []);
+    if (payload.plan) setPlan(payload.plan);
+    if (payload.current_version) setCurrentVersion(payload.current_version);
+    if (payload.current_version?.rider_decisions) {
+      setDecisions(payload.current_version.rider_decisions);
+    } else if (fallbackDecisions) {
+      setDecisions(fallbackDecisions);
+    }
+  }
+
+  async function loadInitialSchedule() {
+    setLoading(true);
+    setError('');
+    setDiagnostics([]);
+    try {
+      const payload = await schedulePilot(planRequest, { confirmations: [] });
+      applyPayload(payload, { confirmations: [] });
+      setSaveStatus('saved');
+      onPlanSavedRef.current(payload.plan || null, payload.current_version || null);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to schedule this request.');
+      setDiagnostics(requestError.diagnostics || []);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (initialState) return;
     let active = true;
     async function initialLoad() {
       setLoading(true);
@@ -108,8 +161,9 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
       try {
         const payload = await schedulePilot(planRequest, { confirmations: [] });
         if (!active) return;
-        setResponse(payload);
-        setDecisions({ confirmations: [] });
+        applyPayload(payload, { confirmations: [] });
+        setSaveStatus('saved');
+        onPlanSavedRef.current(payload.plan || null, payload.current_version || null);
       } catch (requestError) {
         if (!active) return;
         setError(requestError.message || 'Unable to schedule this request.');
@@ -120,29 +174,44 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
     }
     initialLoad();
     return () => { active = false; };
-  }, [planRequest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planRequest, initialState]);
 
-  async function requestSchedule(nextDecisions) {
+  async function persistDecisions(nextDecisions) {
+    if (isReadOnly || !result || loading) return;
     setLoading(true);
-    setError('');
+    setSaveStatus('saving');
+    setSaveError('');
     setDiagnostics([]);
+    setPendingDecisions(nextDecisions);
     try {
-      const payload = await schedulePilot(planRequest, nextDecisions);
-      setResponse(payload);
-      setDecisions(nextDecisions);
+      let payload;
+      if (plan?.plan_id) {
+        payload = await saveRiderDecisions(plan.plan_id, nextDecisions, plan.revision);
+      } else {
+        // Backward-compatible fallback for simple mock responses without saved plan metadata.
+        payload = await schedulePilot(planRequest, nextDecisions);
+      }
+      applyPayload(payload, nextDecisions);
+      setSaveStatus('saved');
+      setPendingDecisions(null);
+      if (payload.plan && payload.current_version) {
+        onPlanSavedRef.current(payload.plan, payload.current_version);
+      }
     } catch (requestError) {
-      setError(requestError.message || 'Unable to schedule this request.');
+      setSaveStatus('error');
+      setSaveError(requestError.message || 'Unable to save rider decisions.');
       setDiagnostics(requestError.diagnostics || []);
     } finally {
       setLoading(false);
     }
   }
 
-  const result = response?.scheduling_result || null;
   const alternatives = result?.placement_alternatives || [];
-  const blockedDates = planRequest.hard_constraints.blocked_dates || [];
-  const placeholders = response?.assessment_placeholders || [];
+  const blockedDates = (planRequest?.hard_constraints?.blocked_dates) || [];
   const planStart = result?.plan_start_date || planRequest.plan_start_date;
+  const structuredExperience = planRequest?.structured_experience
+    || currentVersion?.planning_request?.structured_experience;
 
   const alternativesByDate = useMemo(() => {
     const grouped = new Map();
@@ -154,7 +223,7 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
   }, [alternatives]);
 
   function selectAlternative(alternative) {
-    if (!result || loading) return;
+    if (!result || loading || isReadOnly) return;
     const conflict = selectionConflictFor(result, alternative.session_key);
     if (!conflict) return;
     const sessionConflictIds = new Set(
@@ -167,7 +236,7 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
     const kept = decisions.confirmations.filter(
       (item) => item.conflict_id !== conflict.conflict_id && !sessionConflictIds.has(item.conflict_id),
     );
-    requestSchedule({
+    persistDecisions({
       confirmations: [
         ...kept,
         {
@@ -182,9 +251,9 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
   }
 
   function confirmOutsideConflict(conflict) {
-    if (!result || loading) return;
+    if (!result || loading || isReadOnly) return;
     const kept = decisions.confirmations.filter((item) => item.conflict_id !== conflict.conflict_id);
-    requestSchedule({
+    persistDecisions({
       confirmations: [
         ...kept,
         {
@@ -198,9 +267,9 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
   }
 
   function declineConflict(conflict) {
-    if (!result || loading) return;
+    if (!result || loading || isReadOnly) return;
     const kept = decisions.confirmations.filter((item) => item.conflict_id !== conflict.conflict_id);
-    requestSchedule({
+    persistDecisions({
       confirmations: [
         ...kept,
         {
@@ -213,7 +282,7 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
   }
 
   function declineSelection(conflict) {
-    if (!result || loading) return;
+    if (!result || loading || isReadOnly) return;
     const sessionConflictIds = new Set(
       result.conflicts
         .filter((item) => item.planned_session_key === conflict.planned_session_key
@@ -221,7 +290,7 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
         .map((item) => item.conflict_id),
     );
     const kept = decisions.confirmations.filter((item) => !sessionConflictIds.has(item.conflict_id));
-    requestSchedule({
+    persistDecisions({
       confirmations: [
         ...kept,
         {
@@ -235,19 +304,71 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
 
   return (
     <div className="goal-copy calendar-page">
-      <p className="eyebrow">Synthetic test-only fixture · 8-week Raise FTP</p>
+      <p className="eyebrow">
+        {isReadOnly
+          ? `Read-only saved plan · Version ${currentVersion?.version_number}`
+          : 'Synthetic test-only fixture · 8-week Raise FTP'}
+      </p>
       <h1 ref={headingRef} tabIndex="-1">Scheduling calendar</h1>
+      {isReadOnly && (
+        <p className="note" role="status">
+          Viewing version {currentVersion?.version_number} of this saved plan in read-only mode.
+          {onBackToCurrent && (
+            <button type="button" className="secondary" onClick={onBackToCurrent}>Back to current plan</button>
+          )}
+        </p>
+      )}
       <p className="lede">
         Candidates come from the existing local scheduling boundary. Nothing is ranked or preselected;
         choose a candidate explicitly or adjust your inputs.
       </p>
       <p className="helper">
-        Structured training experience: <strong>{planRequest.structured_experience}</strong>
+        Structured training experience: <strong>{structuredExperience}</strong>
       </p>
       <div className="calendar-toolbar">
-        <button type="button" className="secondary" onClick={onAdjust}>Adjust inputs</button>
+        {!isReadOnly && onAdjust && (
+          <button type="button" className="secondary" onClick={onAdjust} disabled={loading}>Adjust inputs</button>
+        )}
         {result && <span className="badge">Status: {result.status}</span>}
+        {!isReadOnly && saveStatus === 'saving' && <span role="status">Saving decisions…</span>}
+        {!isReadOnly && saveStatus === 'saved' && <span role="status" className="save-status">Saved</span>}
+        {!isReadOnly && saveStatus === 'error' && (
+          <span role="status" className="field-warning">Save failed</span>
+        )}
       </div>
+
+      {plan && (
+        <section className="plan-meta" aria-label="Saved plan details">
+          <p className="helper">
+            Saved plan: <strong>{plan.plan_id.slice(0, 8)}</strong> · Version <strong>{plan.current_version_number}</strong>
+            {' '}· Revision <strong>{plan.revision}</strong>
+          </p>
+          <p className="helper">
+            Created: <strong>{plan.created_at}</strong> · Updated: <strong>{plan.updated_at}</strong>
+            {' '}· Rule set: <strong>{plan.rule_set_reference?.rule_set_version}</strong>
+          </p>
+        </section>
+      )}
+
+      {!isReadOnly && saveStatus === 'error' && (
+        <div role="alert" className="error-box">
+          <p>Save failed.</p>
+          <p>{saveError}</p>
+          {diagnostics.length > 0 && (
+            <ul>
+              {diagnostics.map((item) => (
+                <li key={`${item.code}-${item.message}`}><strong>{item.code}</strong>: {item.message}</li>
+              ))}
+            </ul>
+          )}
+          {pendingDecisions && (
+            <button type="button" className="secondary" onClick={() => persistDecisions(pendingDecisions)}>
+              Retry save
+            </button>
+          )}
+        </div>
+      )}
+
       <p className="note">
         Assessment placeholders count toward the weekly session cap (start assessment in week 1 and
         week-8 assessment in week 8). No assessment date, duration, or protocol is assigned.
@@ -263,6 +384,9 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
                 <li key={`${item.code}-${item.message}`}><strong>{item.code}</strong>: {item.message}</li>
               ))}
             </ul>
+          )}
+          {!initialVersion && (
+            <button type="button" className="secondary" onClick={loadInitialSchedule}>Retry loading schedule</button>
           )}
         </div>
       )}
@@ -284,7 +408,7 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
                   {conflict.planned_session_key && (
                     <p className="helper">Session: {shortSessionKey(conflict.planned_session_key)}</p>
                   )}
-                  {isSelection && confirmation?.status !== 'declined' && (
+                  {!isReadOnly && isSelection && confirmation?.status !== 'declined' && (
                     <button
                       type="button"
                       className="secondary"
@@ -361,7 +485,7 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
                               {alternative.requires_explicit_rider_confirmation && (
                                 <p className="helper">Outside weekday target — explicit rider confirmation required.</p>
                               )}
-                              {selectionConflict && !selectedHere && (
+                              {!isReadOnly && selectionConflict && !selectedHere && (
                                 <button
                                   type="button"
                                   disabled={loading}
@@ -371,7 +495,7 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
                                   Choose this option
                                 </button>
                               )}
-                              {outsideConflict && (selectedHere || !selectionConflict) && (
+                              {!isReadOnly && outsideConflict && (selectedHere || !selectionConflict) && (
                                 <div className="candidate-actions">
                                   <button
                                     type="button"

@@ -37,9 +37,17 @@ The core is `src/trainair_engine/`:
 - `zones.py`: zone classification using explicit fixture policy; no interpolation.
 - `rules.py`: rule-set envelope validation and fail-closed checks.
 - `models.py`: input-boundary structural checks and diagnostics.
-- `ports.py`: narrow rule-set and plan storage protocols.
-- `in_memory.py`: the only executable storage adapter, scoped to one synthetic rider.
+- `ports.py`: narrow rule-set and plan storage protocols, plus the `SavedPlanStore` port and explicit
+  ownership/not-found/conflict errors for saved plans.
+- `in_memory.py`: the only executable storage adapter inside the engine package, scoped to one
+  synthetic rider; it remains process-local and is not production storage.
 - `adaptation.py`: pending-only placeholder proposal behavior; no approved-plan mutation.
+- `src/trainair_storage.py`: SQLite single-rider saved-plan adapter outside the pure engine,
+  implementing `SavedPlanStore` with numbered migrations, foreign keys, transactions and optimistic
+  revision checks; see `SAVED_PLANS.md`.
+- `src/trainair_plans.py`: application service for actual onboarding submission persistence, saved
+  plans, rider decisions, reload/resume and immutable version history; IDs and timestamps are
+  assigned in this application layer. See `SAVED_PLANS.md`.
 
 **No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, `STRUCTURED_EXPERIENCE.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts `planning-request` 0.4.0 / `engine-input` 0.2.0-draft / `scheduling-result` 0.2.0, exact structured-experience session-template behavior, synthetic-only scheduling mechanics, open future-engine/travel/privacy details, and the docs-only real-user pilot readiness/approval gates.
 
@@ -114,7 +122,10 @@ CI runs `.github/workflows/ci.yml` on pushes to `main` and pull requests: Python
 
 ## Limitations and out of scope
 
-- No UI, onboarding prescription logic, real database, AI component, authentication, real Strava/Karoo integration, FIT/ZWO export, clinical protocol, editing permissions, automatic plan mutation, or real-rider deployment.
+- No UI, onboarding prescription logic, production database, AI component, authentication, real
+  Strava/Karoo integration, FIT/ZWO export, clinical protocol, editing permissions, automatic plan
+  mutation, or real-rider deployment. The local SQLite saved-plan adapter is single-rider prototype
+  persistence outside the engine, not production storage; see `SAVED_PLANS.md`.
 - No production numeric training rules are approved or activated.
 - The in-memory adapter is process-local and synthetic only.
 - Rider isolation, sharing, roles, editing permissions and activation approval remain open.

@@ -42,4 +42,25 @@ Every executable stub in this PR is registered below. None is production storage
 - **Review cadence:** at every rule-set change and before any production activation proposal.
 - **Removal criteria:** remove test-only activation from the core after an approved production rule-set workflow exists; retain synthetic fixtures only as tests.
 
+## 5. SQLiteSingleRiderStore
+
+- **Purpose:** local single-rider persistence for actual onboarding submissions, planning requests,
+  scheduling results, rider decisions, saved plans and immutable plan versions; replaces the
+  stateless runtime-fixture behaviour of the prototype.
+- **Location:** `src/trainair_storage.py`; interfaces in `src/trainair_engine/ports.py`
+  (`SavedPlanStore`); migrations in `migrations/`.
+- **Limitations:** single-rider local mode only; no authentication/authorization, encryption,
+  multi-rider isolation, backup automation, retention policy, audit log or cross-process write
+  coordination beyond SQLite locking/optimistic revision checks. Rider-only notes are deliberately
+  excluded. Local OS file access is the only access control.
+- **Intended replacement:** reviewed rider-scoped production persistence with authentication,
+  authorization, encryption, retention/deletion, backup/monitoring and audit controls before real
+  rider data or hosted use.
+- **Owner:** TrainAIR engineering maintainer (Eyup to assign a named owner before release).
+- **Review cadence:** at every storage/API/security design review and before any real-rider or
+  multi-rider deployment.
+- **Removal criteria:** replace with the approved persistent storage implementation and remove this
+  local single-rider adapter after migration/export and security review; keep SQLite/temp-database
+  tests for migration and adapter conformance.
+
 The register owner, final review cadence and removal approval remain open under O11/NFR-STUB-01. Assign a named owner before release.

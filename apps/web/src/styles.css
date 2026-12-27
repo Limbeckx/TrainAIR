@@ -211,6 +211,23 @@ button:disabled { cursor: not-allowed; opacity: 0.65; }
 .preview-card p, .preview-card li { color: var(--muted-foreground); line-height: 1.6; }
 .preview-card ul { padding-left: 1.25rem; }
 .badge { display: inline-block; padding: 0.25rem 0.6rem; border-radius: 999px; background: var(--muted); font-size: 0.75rem; font-weight: 700; }
+.header-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.header-actions button { padding: 0.55rem 0.9rem; font-size: 0.82rem; }
+.plan-meta { margin: 0.75rem 0; }
+.plan-meta p { margin: 0.2rem 0; }
+.save-status { color: var(--primary); font-weight: 700; }
+.saved-plan-list { list-style: none; padding: 0; margin: 1.25rem 0 0; display: grid; gap: 1rem; }
+.saved-plan-card {
+  padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card);
+}
+.saved-plan-card h2 { margin-top: 0; }
+.saved-plan-card h3 { margin: 1rem 0 0.5rem; font-size: 1rem; }
+.version-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.65rem; }
+.version-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
+  padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted);
+}
+.version-list .helper { margin: 0.25rem 0 0; }
 
 @media (max-width: 980px) {
   .calendar-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }

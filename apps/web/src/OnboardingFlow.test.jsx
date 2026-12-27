@@ -1,9 +1,33 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OnboardingFlow } from './OnboardingFlow';
 
 describe('OnboardingFlow', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      const body = options?.body ? JSON.parse(options.body) : {};
+      if (url === '/api/onboarding') {
+        return {
+          ok: true,
+          json: async () => ({
+            submission_id: 'api-submission-1234',
+            rider_id: body.rider_id,
+            confirmed_at: '2027-01-01T10:00:00Z',
+            submission_status: 'confirmed',
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ plans: [] }) };
+    }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
   async function goToGoal(user) {
     render(<OnboardingFlow />);
     await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
@@ -246,17 +270,17 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
 
-    expect(screen.getByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
     expect(onConfirm).toHaveBeenCalledTimes(1);
     const submission = onConfirm.mock.calls[0][0];
     expect(submission).toMatchObject({
       rider_id: '11111111-1111-4111-8111-111111111111',
-      submission_id: '44444444-4444-4444-8444-444444444444',
+      submission_id: 'api-submission-1234',
       import_sources: [
         { source: 'synthetic_demo_import', imported_at: '2026-12-26T10:05:00Z' },
       ],
       submission_status: 'confirmed',
-      confirmed_at: '2026-12-26T10:10:00Z',
+      confirmed_at: '2027-01-01T10:00:00Z',
     });
     expect(submission.imported_values.display_name).toBe('Sam Example');
     expect(submission.imported_values).not.toHaveProperty('weekly_hours');
@@ -299,6 +323,7 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+    expect(await screen.findByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
 
     const submission = onConfirm.mock.calls[0][0];
     expect(submission.imported_values).toMatchObject({
@@ -340,6 +365,7 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+    expect(await screen.findByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
 
     const submission = onConfirm.mock.calls[0][0];
     expect(submission.imported_values).not.toHaveProperty('event_date');
@@ -372,6 +398,7 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+    expect(await screen.findByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
 
     const submission = onConfirm.mock.calls[0][0];
     expect(submission.rider_corrections).not.toHaveProperty('event_date');
@@ -410,6 +437,7 @@ describe('OnboardingFlow', () => {
 
     await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+    expect(await screen.findByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
     expect(onConfirm.mock.calls[0][0].rider_corrections.max_sessions_per_week).toBe(5);
   });
 

@@ -2,9 +2,9 @@
 
 Draft V1 data contracts for the cycling training app. These remain **schema and documentation drafts**. The deterministic-engine foundation PR adds a pure Python implementation and proposed contract revisions; it is not a production application.
 
-- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.2.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`
+- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.2.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`; saved local persistence contracts `saved-plan` `0.1.0` and `plan-version` `0.1.0`
 - Schema dialect: JSON Schema 2020-12
-- Scope: 15 contracts, synthetic examples, documentation, and contract tests
+- Scope: 17 contracts, synthetic examples, documentation, and contract tests
 - Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
 - Requirement traceability: IDs supplied by the user stories and their issue bodies
 
@@ -68,6 +68,8 @@ Requirement IDs below come from the supplied user stories and matching issue met
 | `engine-rule-set.schema.json` | Versioned rule-set envelope and editable-field metadata | D06, NFR-ENG-01, O09 | US-037–US-040 — #37–#40 |
 | `planning-request.schema.json` | Approved versioned availability/planning request | D03, D12, Section 7, US-004/010 | AV-01–AV-10; PR #54 approval |
 | `scheduling-result.schema.json` | Application scheduling conflict/rider-confirmation result and invariants | D04, D12, NFR-MOD-01, US-010/012/034 | AV-03, AV-05–AV-10; PR #54 approval |
+| `saved-plan.schema.json` | Saved single-rider plan record with status, timestamps, rule-set reference and version summaries | D04, D10, Section 12, US-036, US-041; issue #61 | US-036, US-041 |
+| `plan-version.schema.json` | Immutable saved-plan version snapshot for history and resume | D04, D10, D12, US-036, US-041; issue #61 | US-036, US-041 |
 
 Cross-cutting modular and security boundaries also trace to US-041–US-045 / #41–#45: D02, D04, NFR-SEC-01, NFR-STUB-01, NFR-MOD-01, Section 11, and O10/O11/O13 as supplied by those issues.
 
@@ -137,9 +139,22 @@ The deterministic-engine foundation PR adds the in-memory synthetic adapter and 
 
 This register corresponds to US-044 / issue #44. Future executable stubs must add their location, owner, review cadence, and removal criteria.
 
+### Saved plans, resume and version history
+
+The single-rider local follow-up (issue #61) adds active contracts `saved-plan` **0.1.0** and
+`plan-version` **0.1.0**. They store server-assigned plan/version IDs, actual timestamps, the
+confirmed onboarding submission, planning request, scheduling result, rider decisions, rule-set
+reference and assessment placeholders. Previous versions are retained immutably when confirmed
+inputs are adjusted with a change reason. Rider-only notes are excluded from saved data, plan/history
+responses, logs and hashes. Existing `planning-request` 0.4.0 and `scheduling-result` 0.2.0 are
+unchanged. See `docs/engine/SAVED_PLANS.md` and `apps/web/README.md`.
+
 ## Out of scope for this PR
 
-No UI, mobile client, production training rules, clinical rules, authentication provider, real database, real Strava integration, real Karoo integration, export adapter, or automatic plan mutation is implemented. Do not treat this PR as an application release.
+No UI, mobile client, production training rules, clinical rules, authentication provider, real
+Strava integration, real Karoo integration, export adapter, or automatic plan mutation is
+implemented. The local single-rider SQLite adapter is prototype persistence only, not a production
+database or multi-rider release.
 
 ## Run the contract tests
 

@@ -1,10 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { GOALS } from './ChooseGoal';
 import { PlanCalendar } from './PlanCalendar';
+import { SavedPlansView } from './SavedPlansView';
+import {
+  getPlanVersion,
+  getSavedPlan,
+  nowTimestamp,
+  postOnboardingSubmission,
+  schedulePilot,
+} from './pilotApi';
 
 export const DEFAULT_PLAN_START_DATE = '2027-01-04';
-export const PLAN_REQUEST_CONFIRMED_AT = '2026-12-27T10:00:00Z';
-const PLAN_REQUEST_ID = '66666666-6666-4666-8666-666666666666';
+const LAST_PLAN_KEY = 'trainair.lastPlanId';
+
+function newUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = character === 'x' ? random : (random % 4) + 8;
+    return value.toString(16);
+  });
+}
+
+function browserStorage() {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 export const SYNTHETIC_RIDER = {
   rider_id: '11111111-1111-4111-8111-111111111111',
@@ -95,10 +122,8 @@ function initialDailyAvailability() {
 }
 
 export const SUBMISSION_CONSTANTS = {
-  submission_id: '44444444-4444-4444-8444-444444444444',
   import_source: 'synthetic_demo_import',
   imported_at: '2026-12-26T10:05:00Z',
-  confirmed_at: '2026-12-26T10:10:00Z',
 };
 
 function toNumber(value) {
@@ -198,11 +223,199 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   const [confirmed, setConfirmed] = useState(false);
   const [completed, setCompleted] = useState(null);
   const [error, setError] = useState('');
+  const [savingOnboarding, setSavingOnboarding] = useState(false);
+  const [submissionMeta, setSubmissionMeta] = useState(null);
+  const [savedPlan, setSavedPlan] = useState(null);
+  const [currentVersion, setCurrentVersion] = useState(null);
+  const [calendarInitialState, setCalendarInitialState] = useState(null);
+  const [adjustingPlan, setAdjustingPlan] = useState(null);
+  const [changeReason, setChangeReason] = useState('');
+  const [showPlans, setShowPlans] = useState(false);
+  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [restoreError, setRestoreError] = useState('');
+  const [restoreNonce, setRestoreNonce] = useState(0);
   const headingRef = useRef(null);
 
   useEffect(() => {
     headingRef.current?.focus();
-  }, [step]);
+  }, [step, showPlans, restoreLoading, restoreError]);
+
+  function applySavedVersion(planSummary, version) {
+    const request = version.planning_request || {};
+    const submission = version.onboarding_submission || {};
+    const imported = { ...(submission.imported_values || {}) };
+    const corrections = submission.rider_corrections || {};
+    for (const key of corrections.removed_fields || []) delete imported[key];
+    for (const [key, value] of Object.entries(corrections)) {
+      if (key !== 'removed_fields' && key !== 'adult_confirmed') imported[key] = value;
+    }
+    setDisplayName(typeof imported.display_name === 'string' && imported.display_name
+      ? imported.display_name
+      : IMPORTED_VALUES.display_name);
+    setIsAdult(true);
+    setGoalType(imported.goal_type || IMPORTED_VALUES.goal_type);
+    setDurationWeeks(imported.duration_weeks != null
+      ? Number(imported.duration_weeks)
+      : IMPORTED_VALUES.duration_weeks);
+    setEventDate(imported.event_date || '');
+    setEventDistance(imported.event_distance_kilometers != null ? String(imported.event_distance_kilometers) : '');
+    setEventElevation(imported.event_elevation_meters != null ? String(imported.event_elevation_meters) : '');
+    setEventAmbition(imported.event_ambition || '');
+    const targets = request.soft_preferences?.weekday_targets || {};
+    setDailyAvailability(Object.fromEntries(DAYS.map(([day]) => {
+      const minutes = Number(targets[day] ?? 0);
+      return [day, { enabled: minutes > 0, hours: minutesToHoursInput(minutes) }];
+    })));
+    setRidesPerWeek(imported.rides_per_week != null ? String(imported.rides_per_week) : IMPORTED_VALUES.rides_per_week);
+    setLongestRide(imported.longest_ride_kilometers != null
+      ? String(imported.longest_ride_kilometers)
+      : IMPORTED_VALUES.longest_ride_kilometers);
+    setStructuredExperience(
+      request.structured_experience
+        || imported.structured_experience
+        || IMPORTED_VALUES.structured_experience,
+    );
+    const sensors = Array.isArray(imported.sensors) ? imported.sensors : [];
+    setSensor(sensors.length > 0 ? String(sensors[0]) : 'none');
+    setIndoorSetup(Boolean(
+      request.hard_constraints?.equipment_capabilities?.indoor_setup
+        ?? imported.indoor_setup
+        ?? true,
+    ));
+    setFtpWatts(imported.ftp_watts != null ? String(imported.ftp_watts) : '');
+    setFtpSource(imported.ftp_source != null ? String(imported.ftp_source) : '');
+    setFtpMethod(imported.ftp_method != null ? String(imported.ftp_method) : '');
+    setFtpDate(imported.ftp_date != null ? String(imported.ftp_date) : '');
+    setHeartRate(imported.heart_rate_bpm != null ? String(imported.heart_rate_bpm) : '');
+    setWeight(imported.weight_kilograms != null ? String(imported.weight_kilograms) : '');
+    setTerrain(imported.terrain || IMPORTED_VALUES.terrain);
+    setLongRideDay(
+      request.hard_constraints?.long_ride_day
+        || imported.long_ride_day
+        || IMPORTED_VALUES.long_ride_day,
+    );
+    setMaxSessions(String(
+      request.hard_constraints?.max_sessions_per_week
+        ?? imported.max_sessions_per_week
+        ?? IMPORTED_VALUES.max_sessions_per_week,
+    ));
+    const storedPreference = request.soft_preferences?.indoor_outdoor_preference
+      || imported.preference
+      || IMPORTED_VALUES.preference;
+    setPreference(storedPreference === 'no_preference' ? 'either' : storedPreference);
+    setAvailabilityNotes('');
+    setPlanStartDate(request.plan_start_date || DEFAULT_PLAN_START_DATE);
+    setBlockedDates((request.hard_constraints?.blocked_dates || []).map((range) => ({ ...range })));
+    setSubmissionMeta({ submission_id: submission.submission_id, confirmed_at: submission.confirmed_at });
+    setCompleted(submission);
+    setConfirmed(false);
+    setSavedPlan(planSummary);
+    setCurrentVersion(version);
+  }
+
+  useEffect(() => {
+    const storage = browserStorage();
+    const lastPlanId = storage?.getItem(LAST_PLAN_KEY);
+    if (!lastPlanId) {
+      setRestoreLoading(false);
+      return undefined;
+    }
+    let active = true;
+    setRestoreLoading(true);
+    setRestoreError('');
+    getSavedPlan(lastPlanId)
+      .then((payload) => {
+        if (!active) return;
+        applySavedVersion(payload.plan, payload.current_version);
+        setPlanRequest(payload.current_version.planning_request);
+        setCalendarInitialState({ plan: payload.plan, version: payload.current_version, readOnly: false });
+        setStep('calendar');
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        if (requestError.code === 'plan_not_found' && storage) {
+          storage.removeItem(LAST_PLAN_KEY);
+        } else {
+          setRestoreError(requestError.message || 'Unable to load the saved plan.');
+        }
+      })
+      .finally(() => {
+        if (active) setRestoreLoading(false);
+      });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoreNonce]);
+
+  function handlePlanSaved(planSummary, version) {
+    if (!planSummary) return;
+    setSavedPlan(planSummary);
+    if (version) setCurrentVersion(version);
+    const storage = browserStorage();
+    if (storage) {
+      try {
+        storage.setItem(LAST_PLAN_KEY, planSummary.plan_id);
+      } catch {
+        // localStorage may be unavailable; saved plans remain accessible from the API list.
+      }
+    }
+  }
+
+  async function openSavedPlan(planId) {
+    const payload = await getSavedPlan(planId);
+    applySavedVersion(payload.plan, payload.current_version);
+    setPlanRequest(payload.current_version.planning_request);
+    setCalendarInitialState({ plan: payload.plan, version: payload.current_version, readOnly: false });
+    setAdjustingPlan(null);
+    setChangeReason('');
+    setShowPlans(false);
+    setStep('calendar');
+    const storage = browserStorage();
+    if (storage) {
+      try {
+        storage.setItem(LAST_PLAN_KEY, payload.plan.plan_id);
+      } catch {
+        // ignore storage failure
+      }
+    }
+  }
+
+  async function openSavedVersion(planId, versionNumber) {
+    const payload = await getPlanVersion(planId, versionNumber);
+    applySavedVersion(payload.plan, payload.version);
+    setPlanRequest(payload.version.planning_request);
+    setCalendarInitialState({ plan: payload.plan, version: payload.version, readOnly: true });
+    setAdjustingPlan(null);
+    setChangeReason('');
+    setShowPlans(false);
+    setStep('calendar');
+  }
+
+  async function backToCurrentPlan() {
+    if (!savedPlan) {
+      setCalendarInitialState(null);
+      return;
+    }
+    try {
+      const payload = await getSavedPlan(savedPlan.plan_id);
+      applySavedVersion(payload.plan, payload.current_version);
+      setPlanRequest(payload.current_version.planning_request);
+      setCalendarInitialState({ plan: payload.plan, version: payload.current_version, readOnly: false });
+      setStep('calendar');
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to load the current plan version.');
+    }
+  }
+
+  function handleShowPlans() {
+    if (step === 'calendar') {
+      if (!savedPlan || !currentVersion) return;
+      if (!calendarInitialState) {
+        setCalendarInitialState({ plan: savedPlan, version: currentVersion, readOnly: false });
+      }
+    }
+    setError('');
+    setShowPlans(true);
+  }
 
   useEffect(() => {
     setConfirmed(false);
@@ -417,25 +630,28 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
 
     return {
       rider_id: SYNTHETIC_RIDER.rider_id,
-      submission_id: SUBMISSION_CONSTANTS.submission_id,
+      submission_id: newUuid(),
       import_sources: [
         { source: SUBMISSION_CONSTANTS.import_source, imported_at: SUBMISSION_CONSTANTS.imported_at },
       ],
       imported_values: importedValues,
       rider_corrections: riderCorrections,
       submission_status: 'confirmed',
-      confirmed_at: SUBMISSION_CONSTANTS.confirmed_at,
+      confirmed_at: nowTimestamp(),
     };
   }
 
-  function buildPlanningRequest() {
+  function buildPlanningRequest(sourceSubmissionId = null) {
     const preferenceValue = preference === 'either' ? 'no_preference' : preference;
+    const sourceId = sourceSubmissionId
+      || submissionMeta?.submission_id
+      || completed?.submission_id;
     return {
       contract_version: '0.4.0',
-      request_id: PLAN_REQUEST_ID,
+      request_id: newUuid(),
       rider_id: SYNTHETIC_RIDER.rider_id,
-      source_submission_id: SUBMISSION_CONSTANTS.submission_id,
-      confirmed_at: PLAN_REQUEST_CONFIRMED_AT,
+      source_submission_id: sourceId,
+      confirmed_at: nowTimestamp(),
       confirmed_by_rider: true,
       plan_start_date: planStartDate,
       structured_experience: structuredExperience,
@@ -462,17 +678,66 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     };
   }
 
-  function handleConfirm() {
+  async function handleConfirm() {
     if (!confirmed) {
       setError('Confirm these onboarding details before completing.');
       return;
     }
-    const submission = buildSubmission();
+    if (adjustingPlan && !changeReason.trim()) {
+      setError('Enter a change reason before creating a new version.');
+      return;
+    }
+    if (savingOnboarding) return;
+    const provisional = buildSubmission();
     setError('');
-    setPlanRequest(null);
-    setCompleted(submission);
-    setStep('complete');
-    onConfirm(submission);
+    setSavingOnboarding(true);
+    try {
+      const saved = await postOnboardingSubmission(provisional);
+      const submission = {
+        ...provisional,
+        submission_id: saved.submission_id,
+        confirmed_at: saved.confirmed_at,
+      };
+      setSubmissionMeta(saved);
+      setCompleted(submission);
+      if (adjustingPlan) {
+        const request = buildPlanningRequest(saved.submission_id);
+        const payload = await schedulePilot(request, { confirmations: [] }, {
+          planId: adjustingPlan.plan.plan_id,
+          expectedRevision: adjustingPlan.plan.revision,
+          expectedVersion: adjustingPlan.plan.current_version_number,
+          changeReason: changeReason.trim(),
+        });
+        setSavedPlan(payload.plan);
+        setCurrentVersion(payload.current_version);
+        const storage = browserStorage();
+        if (storage) {
+          try {
+            storage.setItem(LAST_PLAN_KEY, payload.plan.plan_id);
+          } catch {
+            // localStorage may be unavailable; saved plans remain accessible from the API list.
+          }
+        }
+        setPlanRequest(request);
+        setCalendarInitialState({
+          plan: payload.plan,
+          version: payload.current_version,
+          readOnly: false,
+        });
+        setAdjustingPlan(null);
+        setChangeReason('');
+        setStep('calendar');
+      } else {
+        setPlanRequest(null);
+        setCalendarInitialState(null);
+        setStep('complete');
+      }
+      onConfirm(submission);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to save the onboarding submission.');
+    } finally {
+      setSavingOnboarding(false);
+    }
   }
 
   function handleOpenCalendar() {
@@ -480,13 +745,24 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       setError('The local scheduling calendar currently supports only the 8-week Raise FTP fixture.');
       return;
     }
+    if (!completed?.submission_id && !submissionMeta?.submission_id) {
+      setError('Confirm onboarding before opening the scheduling calendar.');
+      return;
+    }
     setError('');
-    setPlanRequest(buildPlanningRequest());
+    setPlanRequest(buildPlanningRequest(completed?.submission_id || submissionMeta?.submission_id));
+    setCalendarInitialState(null);
+    setAdjustingPlan(null);
     setStep('calendar');
   }
 
   function handleAdjustCalendarInputs() {
     setError('');
+    setChangeReason('');
+    if (savedPlan && currentVersion) {
+      setAdjustingPlan({ plan: savedPlan, version: currentVersion });
+      setCalendarInitialState(null);
+    }
     setPlanRequest(null);
     setStep('riding');
   }
@@ -498,15 +774,68 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           <strong className="brand">TrainAIR</strong>
           <span className="muted">Onboarding prototype</span>
         </div>
-        <div className="rider-chip" aria-label="Synthetic rider">
-          <span aria-hidden="true">SE</span>
-          <span>{displayName}</span>
+        <div className="header-actions">
+          <button
+            type="button"
+            className="secondary"
+            onClick={handleShowPlans}
+            disabled={step === 'calendar' && !savedPlan}
+          >
+            Saved plans
+          </button>
+          <div className="rider-chip" aria-label="Synthetic rider">
+            <span aria-hidden="true">SE</span>
+            <span>{displayName}</span>
+          </div>
         </div>
       </header>
 
       <p className="sr-only" aria-live="polite">Step: {STEP_TITLES[step]}</p>
 
       <section className="goal-layout">
+        {restoreLoading && (
+          <div className="goal-copy">
+            <p className="eyebrow">Saved plans · Local SQLite storage</p>
+            <h1 ref={headingRef} tabIndex="-1">Loading saved plan…</h1>
+            <p role="status">Loading saved plan from local storage…</p>
+          </div>
+        )}
+
+        {!restoreLoading && restoreError && (
+          <div className="goal-copy">
+            <p className="eyebrow">Saved plans · Local SQLite storage</p>
+            <h1 ref={headingRef} tabIndex="-1">Unable to load saved plan</h1>
+            <div role="alert" className="error-box">
+              <p>Unable to load saved plan.</p>
+              <p>{restoreError}</p>
+            </div>
+            <div className="form-footer">
+              <button type="button" onClick={() => setRestoreNonce((value) => value + 1)}>Retry loading saved plan</button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  const storage = browserStorage();
+                  if (storage) storage.removeItem(LAST_PLAN_KEY);
+                  setRestoreError('');
+                }}
+              >
+                Start new onboarding
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!restoreLoading && !restoreError && showPlans && (
+          <SavedPlansView
+            onBack={() => setShowPlans(false)}
+            onOpenPlan={openSavedPlan}
+            onOpenVersion={openSavedVersion}
+          />
+        )}
+
+        {!restoreLoading && !restoreError && !showPlans && (
+          <>
         {step === 'profile' && (
           <div className="goal-copy">
             <p className="eyebrow">Step 1 of 5 · Synthetic rider</p>
@@ -787,7 +1116,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
                 ))}
               </fieldset>
               <div className="field-group">
-                <label htmlFor="availability-notes">Rider-only notes (optional; not sent to scheduler)</label>
+                <label htmlFor="availability-notes">Rider-only notes (optional; not saved to plan history or sent to scheduler)</label>
                 <textarea id="availability-notes" rows="2" value={availabilityNotes} onChange={(event) => setAvailabilityNotes(event.target.value)} />
               </div>
               {error && <p role="alert" className="error">{error}</p>}
@@ -958,6 +1287,21 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
               </dl>
             </section>
 
+            {adjustingPlan && (
+              <div className="field-group">
+                <label htmlFor="change-reason">Change reason</label>
+                <input
+                  id="change-reason"
+                  value={changeReason}
+                  placeholder="Why are you adjusting this plan?"
+                  onChange={(event) => setChangeReason(event.target.value)}
+                />
+                <p className="helper">
+                  Required to create a new plan version. Version {adjustingPlan.plan.current_version_number} is retained unchanged.
+                </p>
+              </div>
+            )}
+
             <p className="note">
               Safety screening is not implemented in this prototype. Qualified review is required before
               release; no clinical screening wording is collected or shown here.
@@ -967,10 +1311,15 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
               <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
               I confirm these onboarding details are correct
             </label>
+            {savingOnboarding && <p role="status">Saving onboarding submission…</p>}
             {error && <p role="alert" className="error">{error}</p>}
             <div className="form-footer">
-              <button type="button" className="secondary" onClick={() => { setError(''); setStep('effort'); }}>Back</button>
-              <button type="button" onClick={handleConfirm}>Confirm onboarding</button>
+              <button type="button" className="secondary" disabled={savingOnboarding} onClick={() => { setError(''); setStep('effort'); }}>Back</button>
+              <button type="button" disabled={savingOnboarding} onClick={handleConfirm}>
+                {savingOnboarding
+                  ? 'Saving…'
+                  : (adjustingPlan ? 'Confirm adjustment and create new version' : 'Confirm onboarding')}
+              </button>
             </div>
           </div>
         )}
@@ -980,13 +1329,14 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
             <p className="eyebrow">Onboarding confirmed · Synthetic rider</p>
             <h1 ref={headingRef} tabIndex="-1">Onboarding complete</h1>
             <p className="lede">
-              Your confirmation is represented as a contract-shaped onboarding submission. No engine plan has
-              been generated, saved, or sent to an external service.
+              Your confirmed onboarding submission was saved through the local API. Opening the calendar
+              creates a saved plan version from this actual submission.
             </p>
             <p className="helper">
               Goal: {GOALS.find((goal) => goal.id === goalType)?.label} ·{' '}
               {goalType === 'event' ? `Event on ${eventDate}` : `${durationWeeks} weeks`} · Status:{' '}
-              {completed.submission_status}
+              {completed.submission_status} · Submission: <strong>{completed.submission_id}</strong> · Confirmed:{' '}
+              {completed.confirmed_at}
             </p>
             <details className="submission-preview">
               <summary>Onboarding submission preview</summary>
@@ -997,18 +1347,25 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
               <button type="button" onClick={handleOpenCalendar}>Open scheduling calendar</button>
             </div>
             <p className="helper">
-              The calendar calls the local JSON API on 127.0.0.1 using the existing synthetic scheduling
-              fixture and contract boundary.
+              The calendar saves and loads plans in local SQLite storage through the local JSON API on 127.0.0.1.
+              Reloading the page or restarting the API restores the same saved plan.
             </p>
           </div>
         )}
 
-        {step === 'calendar' && planRequest && (
+        {step === 'calendar' && (planRequest || calendarInitialState) && (
           <PlanCalendar
-            planRequest={planRequest}
+            key={`${calendarInitialState?.plan?.plan_id || 'new'}-${calendarInitialState?.version?.version_id || 'initial'}-${calendarInitialState?.readOnly ? 'ro' : 'rw'}`}
+            planRequest={calendarInitialState?.version?.planning_request || planRequest}
             headingRef={headingRef}
             onAdjust={handleAdjustCalendarInputs}
+            initialState={calendarInitialState}
+            readOnly={Boolean(calendarInitialState?.readOnly)}
+            onPlanSaved={handlePlanSaved}
+            onBackToCurrent={calendarInitialState?.readOnly ? backToCurrentPlan : null}
           />
+        )}
+          </>
         )}
       </section>
     </main>

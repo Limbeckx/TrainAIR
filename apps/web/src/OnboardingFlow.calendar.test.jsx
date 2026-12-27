@@ -75,10 +75,23 @@ function apiResponse(result) {
 
 function mockSchedulingApi(handler) {
   const requests = [];
+  let submissionCount = 0;
   const fetchMock = vi.fn(async (url, options) => {
-    const body = JSON.parse(options.body);
+    const body = options?.body ? JSON.parse(options.body) : {};
+    if (url === '/api/onboarding') {
+      submissionCount += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          submission_id: `api-submission-${submissionCount}`,
+          rider_id: body.rider_id,
+          confirmed_at: '2027-01-01T10:00:00Z',
+          submission_status: 'confirmed',
+        }),
+      };
+    }
     requests.push({ url, body });
-    return handler(body, requests.length - 1);
+    return handler(body, requests.length - 1, url);
   });
   vi.stubGlobal('fetch', fetchMock);
   return { fetchMock, requests };
@@ -98,7 +111,7 @@ async function confirmOnboardingAndOpenCalendar(user) {
   expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
   await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
   await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
-  expect(screen.getByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: /open scheduling calendar/i }));
   expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
 }
@@ -106,6 +119,7 @@ async function confirmOnboardingAndOpenCalendar(user) {
 describe('OnboardingFlow scheduling calendar', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    window.localStorage.clear();
   });
 
   function twoSessionInitialResult() {
