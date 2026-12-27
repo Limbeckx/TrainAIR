@@ -14,6 +14,14 @@ test-only fixture `docs/engine/rules/test-fixtures/raise-ftp-8w.complete.test-on
 is exercised for generated planner mechanics in synthetic tests; its values are
 not training guidance.
 
+`src/trainair_actionability.py` is a separate application-layer safeguard. It
+classifies mapping diagnostics and withholds generated test-only or otherwise
+non-actionable output; it does not modify the pure engine or contracted
+`engine-input`/`engine-output` objects.
+
+Related documents: `REVIEW_PR51.md` (independent review of merged PR #51) and
+`AVAILABILITY_DECISIONS.md` (open availability decisions for Eyup).
+
 ## Dependency direction
 
 ```text
@@ -21,6 +29,7 @@ onboarding submission (onboarding-submission.schema.json)
         |
         v
 src/trainair_onboarding.py  (application adapter)
+        |-- trainair_actionability: actionability safeguard/classifications
         |-- trainair_contracts: JSON Schema validators + ValidatedEngine facade
         |-- trainair_rules.load_rule_set: rule schema + canonical content hash verification
         |-- trainair_engine.deterministic_id: existing deterministic UUIDv5 convention
@@ -30,20 +39,25 @@ engine-input.schema.json -> ValidatedEngine -> engine-output.schema.json
 ```
 
 Allowed dependency direction is **onboarding adapter -> contracts/engine public
-boundary**. `src/trainair_engine/` neither imports `trainair_onboarding` nor any
-web module. The adapter contains no prescription or training-rule logic.
+boundary**, with the actionability safeguard outside the pure engine and
+outside contracted objects. `src/trainair_engine/` imports none of
+`trainair_onboarding`, `trainair_actionability`, or web code. The adapter
+contains no prescription or training-rule logic.
 
 ## Public API
 
 ```python
 from trainair_onboarding import (
     OnboardingMappingError,
+    TestOnlyMechanicsError,
     map_confirmed_onboarding,
     run_onboarding_engine,
+    run_synthetic_mechanics_proof,
 )
 
 mapping = map_confirmed_onboarding(submission, rule_set_path)
 result = run_onboarding_engine(submission, rule_set_path)
+tests_only = run_synthetic_mechanics_proof(submission, complete_test_only_fixture_path)
 ```
 
 - `map_confirmed_onboarding(submission, rule_set_path)` validates the
@@ -51,9 +65,20 @@ result = run_onboarding_engine(submission, rule_set_path)
   validates `engine-input`, and returns an `OnboardingMapping` with:
   `engine_input`, `mapping_diagnostics`, `unmapped_fields`, and
   `preserved_submission`.
-- `run_onboarding_engine(submission, rule_set_path)` performs the same mapping
-  and invokes `ValidatedEngine.generate_plan(engine_input, rule_set)`; it returns
-  an `OnboardingEngineResult` with the mapping and contracted `engine_output`.
+- `run_onboarding_engine(submission, rule_set_path)` performs the same mapping,
+  invokes `ValidatedEngine.generate_plan(engine_input, rule_set)`, and applies
+  the actionability safeguard. It returns an `ActionableOnboardingResult` with
+  `actionable`, `actionability_status`, `actionability` (classifications and
+  `blockers`), `mapping`, `engine_output`, and `actionable_output`. Blocked
+  engine output remains available for diagnostics (and contains no plan/session/
+  workout identity); generated output is exposed only when actionable.
+  Test-only/synthetic generated output is withheld (`engine_output is None`,
+  `actionable_output is None`).
+- `run_synthetic_mechanics_proof(submission, rule_set_path)` is an explicitly
+  test-only mechanics-proof API returning raw `OnboardingEngineResult`. It
+  accepts only synthetic `test_only_complete` rule fixtures and requires
+  synthetic/test-only output markers; it refuses production/non-test fixtures
+  with `TestOnlyMechanicsError`. It is not production or actionable output.
 - `OnboardingMappingError` carries explicit `.diagnostics` entries
   (`code`, `message`, `status`, `source`) and raises on invalid submissions or
   unmappable/contradictory values. Invalid submissions are never silently
@@ -63,9 +88,9 @@ result = run_onboarding_engine(submission, rule_set_path)
   mapping. Rule references are built from the loaded file, never from a
   hard-coded hash.
 
-Mapping diagnostics are separate from both contracted engine objects:
-`engine_input` has no mapping-diagnostic property, and mapping diagnostics are
-not inserted into `engine_output`.
+Mapping diagnostics and actionability decisions are separate from both
+contracted engine objects: `engine_input` and `engine_output` have no
+mapping-diagnostic or actionability properties.
 
 ## Submission validation
 
@@ -109,19 +134,19 @@ original submission are never mutated and remain available as
 | `goal_type` | `goal.goal_type` | Four supported contract values only; invalid values fail `engine-input` schema validation, not rewritten. |
 | `duration_weeks` | `goal.duration_weeks` | Non-event goals only. Effective `duration_weeks` on an `event` goal raises `EVENT_GOAL_HAS_DURATION`; event fields on a non-event goal raise `NON_EVENT_GOAL_HAS_EVENT_FIELDS`. |
 | `event_date` | `goal.event.event_date` | Event goals only. |
-| `event_distance_kilometers` | `goal.event.distance_meters` | Converted with `Decimal(value) * 1000`, no binary-float scaling or rounding; invalid values fail explicitly. |
-| `event_elevation_meters` | `goal.event.elevation_meters` | Event goals only. |
+| `event_distance_kilometers` | `goal.event.distance_meters` | Converted with `Decimal(str(value)) * 1000`, no binary-float scaling or rounding; invalid/non-finite values fail explicitly. |
+| `event_elevation_meters` | `goal.event.elevation_meters` | Event goals only; non-finite values rejected. |
 | `event_ambition` | `goal.event.ambition` | Event goals only; empty ambition is omitted. |
-| `weekly_hours` | `recent_riding.weekly_hours` | Direct copy. |
-| `rides_per_week` | `recent_riding.rides_per_week` | Direct copy. |
-| `longest_ride_kilometers` | `recent_riding.longest_ride_meters` | Converted with `Decimal(value) * 1000`; requires integral meters or rejects with `NON_INTEGRAL_METER_VALUE`. |
+| `weekly_hours` | `recent_riding.weekly_hours` | Direct copy; finite numeric validation. |
+| `rides_per_week` | `recent_riding.rides_per_week` | Direct copy; finite numeric validation. |
+| `longest_ride_kilometers` | `recent_riding.longest_ride_meters` | Converted with `Decimal(str(value)) * 1000`; requires integral meters or rejects with `NON_INTEGRAL_METER_VALUE`. |
 | `structured_experience` | `recent_riding.structured_experience` | Direct copy. |
 | `recent_break` | `recent_riding.recent_break` | Direct copy. |
 | `other_training` | `recent_riding.other_training` | Direct copy. |
 | `sensors` | `effort_capabilities.sensors` | Direct copy. |
 | `indoor_setup` | `effort_capabilities.indoor_setup` | Direct copy. |
-| `ftp_watts`, `ftp_source`, `ftp_method`, `ftp_date` | `fitness_metrics` same names | Grouped all-or-none. Any partial group raises `INCOMPLETE_FTP_PROVENANCE`; critical power is never substituted for FTP. |
-| `heart_rate_bpm`, `weight_kilograms`, `terrain` | `fitness_metrics` same names | Direct copy when present. |
+| `ftp_watts`, `ftp_source`, `ftp_method`, `ftp_date` | `fitness_metrics` same names | Grouped all-or-none. Any partial group raises `INCOMPLETE_FTP_PROVENANCE`; critical power is never substituted for FTP; non-finite FTP watts rejected. |
+| `heart_rate_bpm`, `weight_kilograms`, `terrain` | `fitness_metrics` same names | Direct copy when present; non-finite numeric values rejected. |
 | `display_name`, `email` | — | Profile fields; not part of `engine-input`; recorded in `unmapped_fields` and `PROFILE_FIELDS_UNMAPPED`. |
 | `availability_minutes`, `long_ride_day`, `max_sessions_per_week`, `preference`, `availability_notes` | — | Not fabricated into dated `availability`; recorded in `unmapped_fields` and `AVAILABILITY_UNMAPPED`. Original submission is preserved. |
 | `critical_power*` | — | Recorded as unmapped with `CRITICAL_POWER_NOT_SUBSTITUTED`; never copied to FTP. |
@@ -162,7 +187,7 @@ Fatal diagnostics raise `OnboardingMappingError`:
 | `RIDER_ID_MISMATCH` | Submission, generated goal, or rider-owned rule set rider mismatches. |
 | `IMPORTED_VALUES_REQUIRED`, `RIDER_CORRECTIONS_REQUIRED`, `INVALID_REMOVED_FIELDS`, `REMOVED_CONTROL_FIELD`, `REMOVED_FIELD_NOT_IMPORTED`, `REMOVED_FIELD_ALSO_CORRECTED` | Invalid effective-value correction structure or contradiction. |
 | `MISSING_GOAL_TYPE`, `EVENT_GOAL_HAS_DURATION`, `NON_EVENT_GOAL_HAS_EVENT_FIELDS` | Goal mapping would be ambiguous or would silently rewrite the submission. |
-| `INVALID_MAPPED_NUMBER`, `NON_INTEGRAL_METER_VALUE` | A numeric conversion cannot be performed exactly. |
+| `INVALID_MAPPED_NUMBER`, `NON_INTEGRAL_METER_VALUE` | A numeric value is non-finite, or a conversion cannot be performed exactly without coercion/rounding. |
 | `INCOMPLETE_FTP_PROVENANCE` | FTP watts/source/method/date group is incomplete. |
 | `ENGINE_INPUT_SCHEMA_INVALID` | Mapped object fails `engine-input.schema.json`. |
 
@@ -177,20 +202,85 @@ sorted deterministically:
 | `CRITICAL_POWER_NOT_SUBSTITUTED` | `proposed` | Critical-power data was not mapped or substituted for FTP. |
 | `UNMAPPED_ONBOARDING_FIELDS` | `open` | Other unsupported effective fields were preserved in the original submission only. |
 
+## Actionability safeguard
+
+`src/trainair_actionability.py` is an application-layer guard outside the pure
+engine and outside contracted `engine-input`/`engine-output` objects.
+`run_onboarding_engine` calls `assess_actionability` after the engine and:
+
+- returns `ActionableOnboardingResult` with `actionable`,
+  `actionability_status`, `actionability.blockers`,
+  `actionability.diagnostic_classifications`, `mapping`, `engine_output`, and
+  `actionable_output`;
+- withholds generated output (`engine_output is None`, `actionable_output is
+  None`) when any blocker remains or the engine output is synthetic/test-only;
+- exposes blocked engine output for diagnostics because it has no plan/session/
+  workout identity;
+- keeps `actionable_output` available only when `actionable` is true.
+
+### Mapping diagnostic classifications
+
+Every mapping diagnostic is classified in
+`trainair_actionability.MAPPING_DIAGNOSTIC_POLICY`.
+
+**Blocking fatal mapping diagnostics (`classification: blocking`,
+`blocks_actionable: true`):** rationale: mapping stops with
+`OnboardingMappingError`, so no actionable engine input or output can be
+produced. Codes: `ONBOARDING_SCHEMA_INVALID`, `SUBMISSION_NOT_OBJECT`,
+`SUBMISSION_NOT_CONFIRMED`, `MISSING_CONFIRMED_AT`, `INVALID_CONFIRMED_AT`,
+`ADULT_CONFIRMATION_REQUIRED`, `RIDER_ID_MISMATCH`,
+`IMPORTED_VALUES_REQUIRED`, `RIDER_CORRECTIONS_REQUIRED`,
+`INVALID_REMOVED_FIELDS`, `REMOVED_CONTROL_FIELD`,
+`REMOVED_FIELD_NOT_IMPORTED`, `REMOVED_FIELD_ALSO_CORRECTED`,
+`MISSING_GOAL_TYPE`, `EVENT_GOAL_HAS_DURATION`,
+`NON_EVENT_GOAL_HAS_EVENT_FIELDS`, `INVALID_MAPPED_NUMBER`,
+`NON_INTEGRAL_METER_VALUE`, `INCOMPLETE_FTP_PROVENANCE`,
+`ENGINE_INPUT_SCHEMA_INVALID`.
+
+| Non-fatal mapping diagnostic | Status | Classification | Blocks actionable | Rationale |
+|---|---|---|---|---|
+| `PROFILE_FIELDS_UNMAPPED` | `working-assumption` | `non-blocking` | No | `display_name`/`email` are profile fields intentionally excluded from `engine-input`; they do not change planning semantics. |
+| `AVAILABILITY_UNMAPPED` | `open` | `requires_product_decision` | Yes | Dated availability, plan-start-date, and timezone semantics are open product decisions; actionable planning cannot proceed without an approved mapping. See `AVAILABILITY_DECISIONS.md`. |
+| `SAFETY_SCREENING_OPEN` | `open` | `requires_product_decision` | Yes | Adult confirmation is eligibility only, not clinical clearance; screening wording/outcomes require qualified review and a product decision. |
+| `UNMAPPED_ONBOARDING_FIELDS` | `open` | `blocking` | Yes | Unknown/unsupported effective fields cannot be silently ignored for actionable planning; each must be mapped or explicitly resolved. |
+| `CRITICAL_POWER_NOT_SUBSTITUTED` | `proposed` | `blocking` | Yes | Critical power is not FTP; actionable planning requires resolved FTP semantics rather than an alternate metric. |
+
+Unclassified mapping diagnostics fail closed as `blocking` with a documented
+rationale. Additional safeguard blockers include `TEST_ONLY_OUTPUT`
+(`blocking`) for synthetic/test-only generated output, engine blocked-result
+diagnostics (`blocking`), unresolved generated engine diagnostics with status
+`open`/`proposed` (`requires_product_decision`), and
+`UNCLASSIFIED_UNMAPPED_FIELDS` (`blocking`) if unmapped fields lack an
+explanatory mapping diagnostic. A missing generated status also blocks. Unknown
+diagnostics cannot become actionable by omission.
+
+### Test-only mechanics proof quarantine
+
+`run_synthetic_mechanics_proof` is the only raw mechanics-proof API. It is
+explicitly named test-only, requires a synthetic `test_only_complete` rule file
+and engine output marked `synthetic: true` and `test_only: true`, and raises
+`TestOnlyMechanicsError` otherwise. It is used only in explicitly named
+synthetic/test-only tests for deterministic mechanics and fresh-process proof;
+it is never production or actionable output. The complete fixture is not
+modified or activated.
+
 ## Availability and safety open points
 
 - **Availability:** `engine-input.availability` currently expects dated
   `{date, duration_minutes}` entries. Onboarding collects weekday minutes,
   long-ride day, max sessions, preference, and notes. No approved plan-start
   date or timezone mapping exists. The adapter omits the field, reports
-  `AVAILABILITY_UNMAPPED`, and preserves the entire original submission; it does
-  not invent dates, add unapproved properties, or weaken the schema.
+  `AVAILABILITY_UNMAPPED`, preserves the entire original submission, and the
+  safeguard blocks actionable output; it does not invent dates, add unapproved
+  properties, or weaken the schema. All decisions are **open** in
+  `AVAILABILITY_DECISIONS.md`.
 - **Safety:** `adult_confirmed` is an eligibility confirmation, not clinical
   clearance. No screening questions, outcomes, restrictions, or clinical
   wording are invented. `safety_restrictions` is omitted with
-  `SAFETY_SCREENING_OPEN`. If execution later needs that field, it must use only
-  an explicitly reviewed pending behavior and remain labelled proposed/open;
-  no such behavior is activated here.
+  `SAFETY_SCREENING_OPEN`, and the safeguard blocks actionable output. If
+  execution later needs that field, it must use only an explicitly reviewed
+  pending behavior and remain labelled proposed/open; no such behavior is
+  activated here.
 - **Engine support:** The engine prototype accepts only the 8-week `raise_ftp`
   slice. Other supported onboarding goals/durations map without field rewriting
   and receive the engine's unsupported/open diagnostics and a blocked result.
@@ -216,10 +306,10 @@ environment with `PYTHONPATH` cleared:
 
 ```sh
 env -u PYTHONPATH /home/hermes/.hermes/cache/scratch/trainair-engine-venv/bin/python -m pytest tests/trainair_engine -q
-# 164 passed in 2.67s
+# 178 passed in 3.26s
 
 env -u PYTHONPATH /home/hermes/.hermes/cache/scratch/trainair-engine-venv/bin/python -m pytest docs/contracts/tests/test_contracts.py -q
-# 59 passed in 0.35s
+# 59 passed in 0.34s
 
 cd apps/web
 npm test
@@ -227,23 +317,30 @@ npm test
 # Tests       16 passed (16)
 
 npm run build
-# vite v7.3.8 production build succeeded (1.13s)
+# vite v7.3.8 production build succeeded (1.14s)
 ```
 
 The engine suite includes the adapter integration tests in
-`tests/trainair_engine/test_onboarding_adapter.py` (23 tests), including:
+`tests/trainair_engine/test_onboarding_adapter.py` (23 tests) and the
+application actionability tests in
+`tests/trainair_engine/test_onboarding_actionability.py` (14 tests), covering:
 
 - imported/corrected/removed values and removal-correction conflicts;
 - cleared FTP group and incomplete provenance rejection;
 - unconfirmed, missing/invalid timestamp, missing/failed adult confirmation,
   and rider mismatch failures;
-- critical-power non-substitution;
+- critical-power non-substitution and non-finite numeric rejection;
 - event/non-event duration and kilometer-to-meter conversion;
 - availability diagnostics and preserved original submission;
 - deterministic IDs, repeated output, and fresh-process equality;
 - schema validation of input/output and mapping-diagnostic separation;
 - blocked production draft and synthetic/test-only complete fixture behavior;
-- rule-loader hash verification and import-boundary checks.
+- rule-loader hash verification and import-boundary checks;
+- actionability classifications/blockers, open availability/safety/unknown
+  diagnostics blocking actionable output, test-only generated output withheld,
+  and production draft remaining blocked;
+- explicit synthetic/test-only mechanics proof quarantine and refusal of
+  non-test fixtures.
 
 CI runs the same two Python suites on Python 3.11/3.12 and the web test/build
 jobs. No production numeric progression, recovery, interval-dose,
@@ -253,9 +350,10 @@ changed.
 ## Adapter open points
 
 - Approved plan-start-date and timezone semantics for mapping weekly availability
-  into dated engine entries.
+  into dated engine entries; all availability decisions are **open** in
+  `AVAILABILITY_DECISIONS.md`. No weekly-to-dated mapping is implemented.
 - Reviewed safety screening behavior and wording; no clinical decision is made
-  by this adapter.
+  by this adapter, and `SAFETY_SCREENING_OPEN` blocks actionable output.
 - Broader engine support for `event`, `get_fit`, `ride_farther`, and 12-week
   plans; today they are preserved and blocked with explicit engine diagnostics.
 - Goal-creation timestamp semantics (currently documented working assumption:

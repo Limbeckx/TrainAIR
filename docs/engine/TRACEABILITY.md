@@ -10,6 +10,8 @@ Sources reviewed: `docs/requirements/Cycling_Training_App_Requirements_v2.docx`,
 | NFR-MOD-01 | US-045; #45 | Explicit module boundaries and independent tests |
 | D03, D12, Section 7 | US-004, US-008, US-009, US-010, US-011; #4, #8, #9, #10, #11 | `src/trainair_onboarding.py` maps confirmed submissions through contracts; field mapping, diagnostics, availability/safety open points and synthetic integration proof in `ONBOARDING_INTEGRATION.md` |
 | D05, D06 | US-012; #12 | Confirmed submission -> `engine-input` schema validation -> `ValidatedEngine`; production draft blocked, test-only fixture generated only in synthetic tests |
+| D03, D12, Section 7 | US-009, US-010, US-011; #8, #9, #10, #11 | Actionability safeguard classifies all mapping diagnostics; availability/safety/unknown-field open diagnostics block actionable output; test-only generated output withheld from application result |
+| NFR-MOD-01 | US-045; #45 | Review findings and issue #37/#45 closure recommendations in `REVIEW_PR51.md`; actionability module outside engine/contracts; availability decision document `AVAILABILITY_DECISIONS.md` remains open |
 | NFR-STUB-01 | US-044; #44 | Complete stub register |
 | ENG-D05 | Prototype decision | Start and week-8 placeholders with external-validation warning |
 | ENG-D11 | Prototype decision | Open numeric register and fail-closed behavior |
@@ -23,6 +25,7 @@ Sources reviewed: `docs/requirements/Cycling_Training_App_Requirements_v2.docx`,
 - US-018 feasibility is proposed; this PR returns explicit `open` diagnostics and invents no thresholds.
 - The general four-goal contract and non-event 8/12-week option remain unchanged. The onboarding adapter preserves those goals and durations; the engine prototype still blocks unsupported goal/duration combinations with explicit diagnostics instead of rewriting them.
 - `src/trainair_onboarding.py` is the only onboarding-to-engine application adapter. It validates against `onboarding-submission.schema.json`, computes effective values without mutating imports, separately maps supported fields, and omits weekly availability/safety screening with open/proposed diagnostics. See `ONBOARDING_INTEGRATION.md`.
+- `src/trainair_actionability.py` classifies every mapping diagnostic and blocks actionable use while `AVAILABILITY_UNMAPPED`, `SAFETY_SCREENING_OPEN`, `UNMAPPED_ONBOARDING_FIELDS`, or other required open diagnostics remain unresolved; generated synthetic/test-only output is withheld from the actionable result. Availability decisions remain open in `AVAILABILITY_DECISIONS.md`; no weekly-to-dated mapping is implemented.
 - The requirements document labels original periodization, intensity, recovery and FTP-testing material as proposed/open or requiring validation. This PR does not convert it into approved numeric rules.
 - The handoff’s research citations were treated as guardrails, not as independently re-reviewed evidence. No research-optimized 8-week claim is made.
 
