@@ -149,6 +149,14 @@ python -m pytest docs/contracts/tests/test_contracts.py -q
 
 The suite checks all schemas and synthetic valid/invalid fixtures, expected validation keywords and targeted negative branches, the four goal variants and 8/12-week constraint, rider ownership references plus explicit **test-only** relationship assertions, candidate versus confirmed matches and session eligibility, completion prerequisites, all proposal states, activity sources, Strava sync-request metadata, feedback variants, nested engine boundaries, timestamp validation, cross-fixture references, and the determinism requirement. Test-only relationship checks do not implement runtime authorization.
 
+## Unregistered proposals
+
+`docs/contracts/proposals/planning-request.schema.json` is the proposed AV-10
+versioned planning-request contract. It is deliberately **not** registered in
+the active contract list/tests or runtime until Eyup reviews and approves the
+AV-10 contract and migration proposal (`docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md`).
+The active 13-contract scope above is unchanged.
+
 ## Engine-foundation revisions
 
 This PR proposes `x-revision: blocked-result-support` for `engine-output.schema.json`, FTP provenance fields in `engine-input.schema.json`, explicit engine metadata in session/workout contracts, and `open_points`/synthetic metadata in `engine-rule-set.schema.json`. Canonical engine zones are the seven-zone Coggan model; the proposed five-zone presentation projection is documented in `docs/engine/ZONE_PRESENTATION.md`. See `docs/engine/TRACEABILITY.md` for the discrepancies and open points.

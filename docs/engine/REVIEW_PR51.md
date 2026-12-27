@@ -91,6 +91,18 @@
   broader goal/duration support is preserved but blocked with explicit engine
   diagnostics.
 
+## Addendum (2026-12-27)
+
+The availability statements in this historical PR #51 review — including the
+“Open product/contract decisions” bullet above that says availability decisions
+are open — describe the state at the time of that review and are preserved as
+historical findings. They are superseded by PR #53 and
+`docs/engine/AVAILABILITY_DECISIONS.md`: AV-01 and AV-06 are now **confirmed**;
+AV-02, AV-03, AV-04, AV-05, AV-07, AV-08, AV-09, and AV-10 are
+**confirmed-with-open-detail**, with the narrower remaining open details listed
+there. Weekly-to-dated scheduling remains unimplemented and the AV-10 contract/
+migration proposal remains pending review.
+
 ## Verified behaviors without findings
 
 - Submission schema validation includes `onboarding-submission.schema.json` in
