@@ -3,7 +3,6 @@ import { GOALS } from './ChooseGoal';
 import { PlanCalendar } from './PlanCalendar';
 
 export const DEFAULT_PLAN_START_DATE = '2027-01-04';
-export const DEFAULT_TIME_ZONE = 'Europe/Amsterdam';
 export const PLAN_REQUEST_CONFIRMED_AT = '2026-12-27T10:00:00Z';
 const PLAN_REQUEST_ID = '66666666-6666-4666-8666-666666666666';
 
@@ -109,9 +108,8 @@ function toNumber(value) {
 const STEP_TITLES = {
   profile: 'Profile & eligibility',
   goal: 'Choose your goal',
-  riding: 'Recent riding',
+  riding: 'Getting the basics in',
   effort: 'Effort & equipment',
-  availability: 'Availability',
   review: 'Review & confirm',
   complete: 'Onboarding complete',
   calendar: 'Scheduling calendar',
@@ -121,16 +119,6 @@ function isValidIsoDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
-function isValidIanaTimeZone(value) {
-  if (!value.trim()) return false;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: value.trim() });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function normalizeImported() {
@@ -205,7 +193,6 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   const [preference, setPreference] = useState(IMPORTED_VALUES.preference);
   const [availabilityNotes, setAvailabilityNotes] = useState(IMPORTED_VALUES.availability_notes);
   const [planStartDate, setPlanStartDate] = useState(DEFAULT_PLAN_START_DATE);
-  const [timeZone, setTimeZone] = useState(DEFAULT_TIME_ZONE);
   const [blockedDates, setBlockedDates] = useState([]);
   const [planRequest, setPlanRequest] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -224,7 +211,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     eventAmbition, dailyAvailability, ridesPerWeek, longestRide, structuredExperience,
     sensor, indoorSetup, ftpWatts, ftpSource, ftpMethod, ftpDate, heartRate, weight,
     terrain, longRideDay, maxSessions, preference, availabilityNotes,
-    planStartDate, timeZone, blockedDates, step,
+    planStartDate, blockedDates, step,
   ]);
 
   function handleProfileSubmit(event) {
@@ -277,6 +264,11 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }, 0);
   }
 
+  function longRideDayIsAvailable(day) {
+    const row = dailyAvailability[day];
+    return Boolean(row?.enabled) && dailyHoursToMinutes(row.hours) !== null;
+  }
+
   function handleRidingSubmit(event) {
     event.preventDefault();
     if (!DAYS.some(([day]) => dailyAvailability[day].enabled)) {
@@ -297,6 +289,27 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }
     if (!STRUCTURED_EXPERIENCE_OPTIONS.includes(structuredExperience)) {
       setError('Choose a structured training experience level.');
+      return;
+    }
+    if (!isValidIsoDate(planStartDate)) {
+      setError('Enter a valid plan start date as YYYY-MM-DD before continuing.');
+      return;
+    }
+    if (blockedDates.some((range) => (
+      !isValidIsoDate(range.start_date)
+      || !isValidIsoDate(range.end_date)
+      || range.start_date > range.end_date
+    ))) {
+      setError('Enter each blocked date range with valid start and end dates, with start on or before end.');
+      return;
+    }
+    const sessions = Number(maxSessions);
+    if (maxSessions === '' || !Number.isInteger(sessions) || sessions < 1 || sessions > 7) {
+      setError('Enter max sessions per week as a whole number from 1 to 7.');
+      return;
+    }
+    if (!longRideDayIsAvailable(longRideDay)) {
+      setError('Choose a long-ride day that is available with positive hours.');
       return;
     }
     setError('');
@@ -329,40 +342,6 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }
     if (weight !== '' && (!Number.isFinite(Number(weight)) || Number(weight) <= 0)) {
       setError('Enter weight as a positive number, or leave it blank.');
-      return;
-    }
-    setError('');
-    setStep('availability');
-  }
-
-  function handleAvailabilitySubmit(event) {
-    event.preventDefault();
-    if (!isValidIsoDate(planStartDate)) {
-      setError('Enter a valid plan start date as YYYY-MM-DD before continuing.');
-      return;
-    }
-    if (!isValidIanaTimeZone(timeZone)) {
-      setError('Enter a valid IANA time zone such as Europe/Amsterdam before continuing.');
-      return;
-    }
-    if (blockedDates.some((range) => (
-      !isValidIsoDate(range.start_date)
-      || !isValidIsoDate(range.end_date)
-      || range.start_date > range.end_date
-    ))) {
-      setError('Enter each blocked date range with valid start and end dates, with start on or before end.');
-      return;
-    }
-    const sessions = Number(maxSessions);
-    if (maxSessions === '' || !Number.isInteger(sessions) || sessions < 1 || sessions > 7) {
-      setError('Enter max sessions per week as a whole number from 1 to 7.');
-      return;
-    }
-    if (
-      !dailyAvailability[longRideDay].enabled
-      || dailyHoursToMinutes(dailyAvailability[longRideDay].hours) === null
-    ) {
-      setError('Choose a long-ride day that is available with positive hours.');
       return;
     }
     setError('');
@@ -452,17 +431,13 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   function buildPlanningRequest() {
     const preferenceValue = preference === 'either' ? 'no_preference' : preference;
     return {
-      contract_version: '0.3.0',
+      contract_version: '0.4.0',
       request_id: PLAN_REQUEST_ID,
       rider_id: SYNTHETIC_RIDER.rider_id,
       source_submission_id: SUBMISSION_CONSTANTS.submission_id,
       confirmed_at: PLAN_REQUEST_CONFIRMED_AT,
       confirmed_by_rider: true,
       plan_start_date: planStartDate,
-      time_zone: {
-        iana_id: timeZone.trim(),
-        rider_confirmed: true,
-      },
       structured_experience: structuredExperience,
       hard_constraints: {
         blocked_dates: blockedDates.map((range) => ({
@@ -513,7 +488,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   function handleAdjustCalendarInputs() {
     setError('');
     setPlanRequest(null);
-    setStep('availability');
+    setStep('riding');
   }
 
   return (
@@ -534,7 +509,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       <section className="goal-layout">
         {step === 'profile' && (
           <div className="goal-copy">
-            <p className="eyebrow">Step 1 of 6 · Synthetic rider</p>
+            <p className="eyebrow">Step 1 of 5 · Synthetic rider</p>
             <h1 ref={headingRef} tabIndex="-1">Profile &amp; eligibility</h1>
             <p className="lede">Imported synthetic sample — confirm or correct it before continuing.</p>
             <p className="synthetic-email">{IMPORTED_VALUES.email}</p>
@@ -571,7 +546,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
 
         {step === 'goal' && (
           <div className="goal-copy">
-            <p className="eyebrow">Step 2 of 6 · Synthetic rider</p>
+            <p className="eyebrow">Step 2 of 5 · Synthetic rider</p>
             <h1 ref={headingRef} tabIndex="-1">Choose your goal</h1>
             <p className="lede">Pick a target. Non-event goals also need a plan length.</p>
             <form onSubmit={handleGoalSubmit} noValidate>
@@ -656,9 +631,9 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
 
         {step === 'riding' && (
           <div className="goal-copy">
-            <p className="eyebrow">Step 3 of 6 · Synthetic rider</p>
-            <h1 ref={headingRef} tabIndex="-1">Recent riding</h1>
-            <p className="lede">Imported synthetic sample — confirm daily availability and recent riding.</p>
+            <p className="eyebrow">Step 3 of 5 · Synthetic rider</p>
+            <h1 ref={headingRef} tabIndex="-1">Getting the basics in</h1>
+            <p className="lede">Confirm your weekly availability, riding history and the day-level plan basics.</p>
             <form onSubmit={handleRidingSubmit} noValidate>
               <fieldset className="choice-group daily-availability" aria-label="Daily availability">
                 <legend>Daily availability</legend>
@@ -718,6 +693,103 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
                   </select>
                 </div>
               </div>
+              <fieldset className="choice-group" aria-label="Plan basics">
+                <legend>Plan basics</legend>
+                <div className="field-grid">
+                  <div className="field-group">
+                    <label htmlFor="long-ride-day">Preferred long-ride day</label>
+                    <select
+                      id="long-ride-day"
+                      value={longRideDay}
+                      aria-describedby={longRideDayIsAvailable(longRideDay) ? undefined : 'long-ride-day-hint'}
+                      onChange={(event) => setLongRideDay(event.target.value)}
+                    >
+                      {DAYS.map(([value, label]) => {
+                        const available = longRideDayIsAvailable(value);
+                        return (
+                          <option key={value} value={value} disabled={!available}>
+                            {available ? label : `${label} (unavailable)`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {!longRideDayIsAvailable(longRideDay) && (
+                      <p id="long-ride-day-hint" className="helper field-warning" role="status">
+                        Choose an available day with positive hours for your long ride.
+                      </p>
+                    )}
+                  </div>
+                  <div className="field-group">
+                    <label htmlFor="plan-start-date">Plan start date</label>
+                    <input
+                      id="plan-start-date"
+                      type="date"
+                      value={planStartDate}
+                      onChange={(event) => setPlanStartDate(event.target.value)}
+                    />
+                    <p className="helper">Civil date for week 1, day 1. Plans are scheduled by day, not clock time.</p>
+                  </div>
+                  <div className="field-group">
+                    <label htmlFor="max-sessions">Max sessions per week</label>
+                    <input id="max-sessions" type="number" min="1" max="7" value={maxSessions} onChange={(event) => setMaxSessions(event.target.value)} />
+                  </div>
+                  <div className="field-group">
+                    <label htmlFor="preference">Indoor or outdoor preference</label>
+                    <select id="preference" value={preference} onChange={(event) => setPreference(event.target.value)}>
+                      <option value="outdoor">Outdoor</option>
+                      <option value="indoor">Indoor</option>
+                      <option value="either">Either</option>
+                    </select>
+                  </div>
+                </div>
+              </fieldset>
+              <fieldset className="choice-group" aria-label="Calendar planning inputs">
+                <legend>Blocked dates</legend>
+                <p className="helper">Blocked dates are inclusive. Add a range only when dates are unavailable.</p>
+                <div className="blocked-dates-header">
+                  <span />
+                  <button type="button" className="secondary" onClick={addBlockedDateRange}>
+                    Add blocked date range
+                  </button>
+                </div>
+                {blockedDates.length === 0 && <p className="helper">No blocked dates.</p>}
+                {blockedDates.map((range, index) => (
+                  <fieldset key={index} className="blocked-range" aria-label={`Blocked date range ${index + 1}`}>
+                    <div className="field-grid">
+                      <div className="field-group">
+                        <label htmlFor={`blocked-start-${index}`}>Blocked start date {index + 1}</label>
+                        <input
+                          id={`blocked-start-${index}`}
+                          type="date"
+                          value={range.start_date}
+                          onChange={(event) => updateBlockedDate(index, 'start_date', event.target.value)}
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor={`blocked-end-${index}`}>Blocked end date {index + 1}</label>
+                        <input
+                          id={`blocked-end-${index}`}
+                          type="date"
+                          value={range.end_date}
+                          onChange={(event) => updateBlockedDate(index, 'end_date', event.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary"
+                      aria-label={`Remove blocked date ${index + 1}`}
+                      onClick={() => removeBlockedDateRange(index)}
+                    >
+                      Remove
+                    </button>
+                  </fieldset>
+                ))}
+              </fieldset>
+              <div className="field-group">
+                <label htmlFor="availability-notes">Rider-only notes (optional; not sent to scheduler)</label>
+                <textarea id="availability-notes" rows="2" value={availabilityNotes} onChange={(event) => setAvailabilityNotes(event.target.value)} />
+              </div>
               {error && <p role="alert" className="error">{error}</p>}
               <div className="form-footer">
                 <button type="button" className="secondary" onClick={() => { setError(''); setStep('goal'); }}>Back</button>
@@ -729,7 +801,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
 
         {step === 'effort' && (
           <div className="goal-copy">
-            <p className="eyebrow">Step 4 of 6 · Synthetic rider</p>
+            <p className="eyebrow">Step 4 of 5 · Synthetic rider</p>
             <h1 ref={headingRef} tabIndex="-1">Effort &amp; equipment</h1>
             <p className="lede">Imported synthetic sample — choose what you can measure and correct your metrics.</p>
             <form onSubmit={handleEffortSubmit} noValidate>
@@ -793,115 +865,9 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           </div>
         )}
 
-        {step === 'availability' && (
-          <div className="goal-copy">
-            <p className="eyebrow">Step 5 of 6 · Synthetic rider</p>
-            <h1 ref={headingRef} tabIndex="-1">Availability</h1>
-            <p className="lede">Confirm scheduling constraints for the daily availability entered on Recent riding.</p>
-            <form onSubmit={handleAvailabilitySubmit} noValidate>
-              <div className="field-grid">
-                <div className="field-group">
-                  <label htmlFor="long-ride-day">Preferred long-ride day</label>
-                  <select id="long-ride-day" value={longRideDay} onChange={(event) => setLongRideDay(event.target.value)}>
-                    {[
-                      ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'],
-                      ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday'],
-                    ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </div>
-                <div className="field-group">
-                  <label htmlFor="max-sessions">Max sessions per week</label>
-                  <input id="max-sessions" type="number" min="1" max="7" value={maxSessions} onChange={(event) => setMaxSessions(event.target.value)} />
-                </div>
-                <div className="field-group">
-                  <label htmlFor="preference">Indoor or outdoor preference</label>
-                  <select id="preference" value={preference} onChange={(event) => setPreference(event.target.value)}>
-                    <option value="outdoor">Outdoor</option>
-                    <option value="indoor">Indoor</option>
-                    <option value="either">Either</option>
-                  </select>
-                </div>
-              </div>
-              <fieldset className="choice-group" aria-label="Calendar planning inputs">
-                <legend>Plan start and blocked dates</legend>
-                <div className="field-grid">
-                  <div className="field-group">
-                    <label htmlFor="plan-start-date">Plan start date</label>
-                    <input
-                      id="plan-start-date"
-                      type="date"
-                      value={planStartDate}
-                      onChange={(event) => setPlanStartDate(event.target.value)}
-                    />
-                    <p className="helper">Civil date for week 1, day 1 in the confirmed time zone.</p>
-                  </div>
-                  <div className="field-group">
-                    <label htmlFor="time-zone">IANA time zone</label>
-                    <input
-                      id="time-zone"
-                      value={timeZone}
-                      onChange={(event) => setTimeZone(event.target.value)}
-                      placeholder="Europe/Amsterdam"
-                    />
-                    <p className="helper">Rider-confirmed time zone used for civil-date scheduling.</p>
-                  </div>
-                </div>
-                <div className="blocked-dates-header">
-                  <p className="helper">Blocked dates are inclusive hard constraints. Add a range only when dates are unavailable.</p>
-                  <button type="button" className="secondary" onClick={addBlockedDateRange}>
-                    Add blocked date range
-                  </button>
-                </div>
-                {blockedDates.length === 0 && <p className="helper">No blocked dates.</p>}
-                {blockedDates.map((range, index) => (
-                  <fieldset key={index} className="blocked-range" aria-label={`Blocked date range ${index + 1}`}>
-                    <div className="field-grid">
-                      <div className="field-group">
-                        <label htmlFor={`blocked-start-${index}`}>Blocked start date {index + 1}</label>
-                        <input
-                          id={`blocked-start-${index}`}
-                          type="date"
-                          value={range.start_date}
-                          onChange={(event) => updateBlockedDate(index, 'start_date', event.target.value)}
-                        />
-                      </div>
-                      <div className="field-group">
-                        <label htmlFor={`blocked-end-${index}`}>Blocked end date {index + 1}</label>
-                        <input
-                          id={`blocked-end-${index}`}
-                          type="date"
-                          value={range.end_date}
-                          onChange={(event) => updateBlockedDate(index, 'end_date', event.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-label={`Remove blocked date ${index + 1}`}
-                      onClick={() => removeBlockedDateRange(index)}
-                    >
-                      Remove
-                    </button>
-                  </fieldset>
-                ))}
-              </fieldset>
-              <div className="field-group">
-                <label htmlFor="availability-notes">Rider-only notes (optional; not sent to scheduler)</label>
-                <textarea id="availability-notes" rows="2" value={availabilityNotes} onChange={(event) => setAvailabilityNotes(event.target.value)} />
-              </div>
-              {error && <p role="alert" className="error">{error}</p>}
-              <div className="form-footer">
-                <button type="button" className="secondary" onClick={() => { setError(''); setStep('effort'); }}>Back</button>
-                <button type="submit">Continue</button>
-              </div>
-            </form>
-          </div>
-        )}
-
         {step === 'review' && (
           <div className="goal-copy">
-            <p className="eyebrow">Step 6 of 6 · Synthetic rider</p>
+            <p className="eyebrow">Step 5 of 5 · Synthetic rider</p>
             <h1 ref={headingRef} tabIndex="-1">Review &amp; confirm</h1>
             <p className="lede">Check the imported values and your corrections before confirming.</p>
             <p className="helper">
@@ -933,7 +899,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
             </section>
 
             <section className="review-section" aria-labelledby="review-riding">
-              <h2 id="review-riding">Recent riding</h2>
+              <h2 id="review-riding">Getting the basics in</h2>
               <dl className="review-grid">
                 <div><dt>Calculated weekly total</dt><dd>{formatHours(weeklyAvailabilityTotal())} hours</dd></div>
                 {DAYS.map(([day, label]) => (
@@ -949,6 +915,8 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
                 <div><dt>Rides per week</dt><dd>{ridesPerWeek}</dd></div>
                 <div><dt>Longest recent ride</dt><dd>{longestRide} km</dd></div>
                 <div><dt>Structured training experience</dt><dd>{structuredExperience}</dd></div>
+                <div><dt>Preferred long-ride day</dt><dd>{DAYS.find(([day]) => day === longRideDay)?.[1]}</dd></div>
+                <div><dt>Plan start date</dt><dd>{planStartDate}</dd></div>
               </dl>
             </section>
 
@@ -973,14 +941,11 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
               </dl>
             </section>
 
-            <section className="review-section" aria-labelledby="review-availability">
-              <h2 id="review-availability">Availability</h2>
+            <section className="review-section" aria-labelledby="review-scheduling">
+              <h2 id="review-scheduling">Scheduling basics</h2>
               <dl className="review-grid">
-                <div><dt>Preferred long-ride day</dt><dd>{DAYS.find(([day]) => day === longRideDay)?.[1]}</dd></div>
                 <div><dt>Max sessions per week</dt><dd>{maxSessions}</dd></div>
                 <div><dt>Indoor or outdoor preference</dt><dd>{preference}</dd></div>
-                <div><dt>Plan start date</dt><dd>{planStartDate}</dd></div>
-                <div><dt>IANA time zone</dt><dd>{timeZone}</dd></div>
                 <div>
                   <dt>Blocked dates</dt>
                   <dd>
@@ -1004,7 +969,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
             </label>
             {error && <p role="alert" className="error">{error}</p>}
             <div className="form-footer">
-              <button type="button" className="secondary" onClick={() => { setError(''); setStep('availability'); }}>Back</button>
+              <button type="button" className="secondary" onClick={() => { setError(''); setStep('effort'); }}>Back</button>
               <button type="button" onClick={handleConfirm}>Confirm onboarding</button>
             </div>
           </div>

@@ -7,21 +7,21 @@ Application contract validation and synthetic-only scheduling mechanics are
 implemented in `src/trainair_scheduling.py`. Production engine
 generation/scheduling is not integrated; runtime `ready_for_engine` is
 intentionally unreachable until a separate resolved-slot engine-input contract
-and production planned-session-duration approval exist. The follow-up daily
-availability / structured experience work updates `planning-request` to 0.3.0
-and `engine-input` to 0.2.0-draft, and both the engine and scheduling boundary
-select documented structured-experience profiles. Production numeric training
-rules remain unchanged and blocked.
+and production planned-session-duration approval exist. The follow-up daily availability / structured experience work updates
+`planning-request` to 0.4.0 (removing time_zone; day-level scheduling only)
+and `scheduling-result` to 0.2.0 (removing time_zone_iana), and both the engine
+and scheduling boundary select documented structured-experience profiles.
+Production numeric training rules remain unchanged and blocked.
 
 Related documents/files:
 
 - Decisions: `docs/engine/AVAILABILITY_DECISIONS.md`
 - Contract/migration record: `docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md`
-- Active planning request: `docs/contracts/planning-request.schema.json` (`0.3.0`)
+- Active planning request: `docs/contracts/planning-request.schema.json` (`0.4.0`)
 - Active engine input: `docs/contracts/engine-input.schema.json` (`0.2.0-draft`)
 - Structured-experience mapping: `docs/engine/STRUCTURED_EXPERIENCE.md`
 - Active conflict/result contract:
-  `docs/contracts/scheduling-result.schema.json` (`0.1.0`)
+  `docs/contracts/scheduling-result.schema.json` (`0.2.0`)
 - Application boundary: `src/trainair_scheduling.py`
 
 ## 1. Current behavior and the gap
@@ -38,7 +38,7 @@ sessions from fixed `synthetic_plan` dates:
   `duration_minutes` from `spec["duration_minutes"]` (`engine.py:136`), and
   workout step duration as `spec["duration_minutes"] * 60` (`engine.py:157`).
   It never reads `engine_input.get("availability")` or any weekly targets,
-  blocked dates, long-ride day, session cap, or timezone.
+  blocked dates, long-ride day, session cap, or structured experience.
 - The production-like draft `docs/engine/rules/raise-ftp-8w.draft.json` has
   `activation: blocked` and unresolved required numeric rules, including
   `session_duration_minutes` (`status: open`). It has no `synthetic_plan`, so
@@ -69,13 +69,14 @@ engine output.
 
 The application boundary owns the stateful and rider-facing planning workflow:
 
-- validating and reconfirming the active versioned planning request (`0.3.0`),
-  including explicit `plan_start_date`, confirmed IANA
-  timezone, all seven weekday keys with `0` meaning unavailable/no placement (positive minutes = available soft target), inclusive
+- validating and reconfirming the active versioned planning request (`0.4.0`),
+  including explicit `plan_start_date`, all seven weekday keys with `0` meaning
+  unavailable/no placement (positive minutes = available soft target), inclusive
   blocked ranges, hard long-ride/session-cap/equipment constraints, soft
-  preferences, and reconfirmation of existing submissions without silent
-  migration;
-- civil-date/weekday interpretation in the confirmed IANA timezone;
+  preferences, structured experience, and reconfirmation of existing submissions
+  without silent migration;
+- day-level civil-date/weekday interpretation (no clock time, hourly slots or
+  IANA timezone);
 - producing conflict/rider-confirmation results, collecting explicit rider
   decisions, and asking the rider to adjust hard conflicts or confirm soft
   conflict/outside-target cases without silent ranking;
@@ -86,7 +87,7 @@ The application boundary owns the stateful and rider-facing planning workflow:
   engine-generation step through an explicitly approved contract boundary.
 
 The pure engine remains the I/O-free deterministic core. It must not import
-onboarding, web, actionability, timezone-detection, persistence, or rider-UI
+onboarding, web, actionability, persistence, or rider-UI
 logic. After an approved contract/engine change, the pure engine should
 materialize sessions/workouts from approved rules and an **immutable resolved
 schedule/slot input**; it should not infer dates from weekly availability,
@@ -123,15 +124,15 @@ Why not post-process generated output or mutate approved plans?
 Scope implemented: input/result validation, deterministic synthetic-only
 candidate mechanics, and fail-closed gates.
 
-1. Validate the active `planning-request` 0.3.0 contract plus application
-   validation (IANA timezone, civil dates, `start_date <= end_date`, finite
+1. Validate the active `planning-request` 0.4.0 contract plus application
+   validation (civil dates, `start_date <= end_date`, finite
    values) and explicit preserved-source/rider-decision inputs; reject
    unresolved/invalid cases fail-closed.
 2. Obtain approved planned session intents and durations from an approved
    production source (section 3). If any required planned duration is
    unavailable/unapproved, fail closed.
-3. Build candidate local-date slots in the confirmed IANA timezone using the
-   explicit `plan_start_date`; apply hard constraints and return competing
+3. Build candidate day-level civil-date slots using the explicit
+   `plan_start_date`; apply hard constraints and return competing
    soft-placement alternatives for explicit rider choice without silent ranking.
 4. Emit the active versioned scheduling-result contract. Do not silently rank,
    shrink, lengthen, move, or drop sessions. Hard conflicts block and ask the
@@ -207,7 +208,7 @@ conflict; do not silently drop or move the long ride or exceed the cap.
 ## 4. Versioned conflict/rider-confirmation result boundary
 
 The active boundary is `docs/contracts/scheduling-result.schema.json`
-(`result_version: "0.1.0"`, final `$id`
+(`result_version: "0.2.0"`, final `$id`
 `https://schema.trainair.local/scheduling-result.schema.json`). It is an
 **application scheduling boundary result, not engine output** and never contains
 or modifies generated engine sessions/workouts/plan IDs/approved plans.
@@ -288,7 +289,7 @@ Implications implemented by the application scheduling boundary
   decisions changes the relevant IDs/hashes. Current `request_id` remains an
   explicit input; future ID derivation details remain tied to the future
   engine-input contract.
-- Changing any confirmed field—start date, confirmed IANA timezone, blocked
+- Changing any confirmed field—start date, blocked
   dates, weekday targets, long-ride day, cap, equipment capability, preferred
   environment, source submission/reconfirmation, or rule-set content—changes
   the canonical input/result identity. Produce a new versioned
@@ -306,27 +307,22 @@ Implications implemented by the application scheduling boundary
   decide placement. Exact placeholder representation remains external-validation
   and open-detail work.
 
-## 6. Timezone and date semantics
+## 6. Date semantics (day-level only)
 
-- `plan_start_date` is an explicit rider-confirmed ISO `YYYY-MM-DD` civil date
-  in the rider-confirmed IANA timezone; never derived from onboarding
-  `confirmed_at` or a UTC date stamp.
-- The app may detect timezone only as a suggestion; the rider must confirm the
-  IANA identifier (`time_zone.rider_confirmed: true`). Application validation
-  rejects unknown/missing IANA zones fail-closed via `zoneinfo`; unknown zone
-  fails with `INVALID_IANA_TIMEZONE`.
-- Weekday names and local dates are evaluated in the confirmed IANA timezone.
-  Dates are civil dates (`YYYY-MM-DD`), not UTC-shifted timestamps; DST does not
-  silently move an all-day blocked date. Timestamps (`confirmed_at`) are UTC ISO
-  values ending `Z`.
+- `plan_start_date` is an explicit rider-confirmed ISO `YYYY-MM-DD` civil date;
+  it is never derived from onboarding `confirmed_at` or a UTC date stamp.
+- Scheduling is day-level only: no clock times, hourly slots or IANA timezone
+  are required or stored. `planning-request` 0.4.0 removes `time_zone` and
+  `scheduling-result` 0.2.0 removes `time_zone_iana`; requests carrying
+  `time_zone` are rejected and must be reconfirmed.
+- Weekday names and dates are civil dates (`YYYY-MM-DD`) used as calendar days,
+  not UTC-shifted timestamps. Timestamps (`confirmed_at`) remain UTC ISO values
+  ending `Z`.
 - Blocked dates/ranges are all-day and **inclusive**; single-day blocks use
   `start_date == end_date`; application validation rejects
   `start_date > end_date`. Recurring commitments and timed blocks are deferred.
 - `weekday_targets` requires all seven keys `mon`–`sun`; positive minutes mean the day is available and is the soft target; `0` (an unchecked UI day) means unavailable and the scheduler places no session on that day. Entered UI hours convert to minutes and reach the scheduler; checked days require a positive whole-minute value.
-- **Structured experience:** `structured_experience` is a required planning-request 0.3.0 field with three canonical values. The scheduling boundary selects the same documented session-template profile as the pure engine (New = 3 week-1 templates, Some = 4, Experienced = 5 in the test-only complete fixture); see `STRUCTURED_EXPERIENCE.md`. Daily availability, caps, blocked dates, long-ride day, equipment and rider confirmations remain authoritative; an unavailable long-ride day yields `LONG_RIDE_DAY_UNAVAILABLE`, and all days unavailable yields `NO_AVAILABLE_DAYS`.
-- **Open:** timezone changes/travel and historical-plan timezone behavior. Do not
-  silently re-zone an existing plan; a future timezone change requires explicit
-  decision/reconfirmation and new version under approved semantics.
+- **Structured experience:** `structured_experience` is a required planning-request 0.4.0 field with three canonical values. The scheduling boundary selects the same documented session-template profile as the pure engine (New = 3 week-1 templates, Some = 4, Experienced = 5 in the test-only complete fixture); see `STRUCTURED_EXPERIENCE.md`. Daily availability, caps, blocked dates, long-ride day, equipment and rider confirmations remain authoritative; an unavailable long-ride day yields `LONG_RIDE_DAY_UNAVAILABLE`, and all days unavailable yields `NO_AVAILABLE_DAYS`.
 - No timed blocks, recurring commitments, weather automation, or travel
   automation are implemented.
 
@@ -341,7 +337,7 @@ fixtures are activated. Implemented coverage is in
 | Current-state evidence | Inspect/repeat engine mechanics with complete test-only fixture | Engine uses fixed `synthetic_plan` dates/durations; ignores availability; output remains test-only/quarantined and never actionable. |
 | Availability ignored today | Feed differing weekly availability into current engine input / mapping | `AVAILABILITY_UNMAPPED` remains; current engine does not schedule from availability; safeguard blocks actionable output. |
 | Explicit start date | Reconfirm planning request with explicit `plan_start_date`; omit it | Required explicit date accepted only when present; `confirmed_at` never substitutes; missing date rejected. |
-| Confirmed IANA timezone | Detected suggestion without `rider_confirmed`; unknown IANA zone | Rejected fail-closed; confirmed valid IANA zone stored with plan. |
+| Legacy timezone removed | Include `time_zone` in a 0.4.0 request or `time_zone_iana` in a 0.2.0 result | Rejected; scheduling is day-level only with no clock-time/hourly placement. |
 | Weekday keys | Omit one of `mon`..`sun`; set one to `0` | Omitted key rejected; `0` valid and means unavailable/no placement (receives no session); positive minutes are soft targets, never hard upper bounds. |
 | Inclusive blocked range | Range `2027-02-15..2027-02-19`; single-day `2027-03-02..2027-03-02`; reversed range | Inclusive endpoints blocked; single-day valid; reversed range rejected by application validation. |
 | Hard long ride/cap/equipment | Move long ride silently; exceed cap; set `indoor_setup: false` with indoor session | Hard conflict blocks and asks rider adjust; no silent move/cap overflow/indoor prescription. |

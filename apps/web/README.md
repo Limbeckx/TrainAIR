@@ -12,20 +12,20 @@ TrainAIR application.
 - No “get faster” goal.
 - 8 or 12 weeks for non-event goals; duration hidden for `event`.
 - Event details (date, distance, elevation, synthetic ambition) only for an event goal.
-- Recent riding history with rider corrections, seven Monday–Sunday daily-availability rows
-  (each with an availability checkbox and hours input, showing the calculated weekly total), and
-  a three-value structured-training-experience picklist. Unchecked days are unavailable; checked
-  days require positive hours convertible to whole minutes. Recent break and Other training are
-  removed from the UI and submitted data.
+- Recent riding step is now **Getting the basics in** (step 3 of 5): seven Monday–Sunday
+  daily-availability rows (each with an availability checkbox and hours input, showing the calculated
+  weekly total), rides per week, longest recent ride, the three-value structured-training-experience
+  picklist, Preferred long-ride day, Plan start date, max sessions per week, indoor/outdoor
+  preference, optional blocked date ranges, and rider-only notes. Unchecked days are unavailable;
+  checked days require positive hours convertible to whole minutes. Recent break and Other training
+  are removed from the UI and submitted data. The separate Availability screen and IANA timezone
+  input are removed; scheduling is day-level only (no clock-time/hourly placement).
 - Effort/equipment fields, including sensors, indoor setup, optional FTP with source/method/date
   provenance when FTP watts are entered, heart rate, weight and terrain.
-- Calendar planning inputs collect plan start date, rider-confirmed IANA time zone, long-ride day,
-  session cap, equipment, and structured inclusive blocked date ranges; daily availability comes
-  from the Recent riding rows and rider-only notes stay out of scheduling requests.
 - Full review screen with explicit confirmation.
 - Local JSON API on `127.0.0.1:8787` that delegates to the existing `src/trainair_scheduling.py`
-  boundary with the current `planning-request` 0.3.0, `engine-input` 0.2.0-draft, and
-  `scheduling-result` 0.1.0 contracts and checked-in synthetic fixtures. It stores nothing and
+  boundary with the current `planning-request` 0.4.0, `engine-input` 0.2.0-draft, and
+  `scheduling-result` 0.2.0 contracts and checked-in synthetic fixtures. It stores nothing and
   generates no engine plan. Structured experience changes actual engine/scheduling session
   template selection (New = 3 week-1 templates, Some = 4, Experienced = 5 in the test-only
   complete fixture) without bypassing availability, caps, blocked dates or confirmations.
@@ -35,9 +35,9 @@ TrainAIR application.
 - Eight-week calendar view with candidate, selected, confirmed, pending and declined states.
   Assessment placeholders count toward the weekly cap and are no longer given invented dates,
   durations or protocols.
-- Browser component tests for happy path, daily-availability rows/hour validation and weekly total,
-  structured-experience picklist and request payload, removed legacy fields, session-cap conflicts,
-  blocked long rides, invalid inputs, and pending/declined choices.
+- Browser component tests for the five-step flow, removed Availability screen/timezone, daily-availability
+  rows/hour validation and weekly total, structured-experience picklist and request payload, removed
+  legacy fields, session-cap conflicts, blocked long rides, invalid inputs, and pending/declined choices.
 - Contract-shaped local onboarding submission preview that keeps original imported values separate
   from rider corrections, lists cleared imported keys in `removed_fields`, and marks
   `submission_status: "confirmed"` with a fixed synthetic timestamp.
@@ -125,21 +125,25 @@ The web calendar calls the local scheduling API, which delegates to
 Availability product decisions are recorded in
 `docs/engine/AVAILABILITY_DECISIONS.md`: **AV-01, AV-05, AV-06, and AV-07
 confirmed**; **AV-02, AV-03, AV-04, AV-08, AV-09, and AV-10
-confirmed-with-open-detail**, with narrower open details listed there. Recorded
-choices include rider-confirmed plan start date, detected-but-rider-confirmed
-IANA timezone, separate hard constraints and soft preferences, rider review for
-hard and soft conflicts, explicit rider confirmation for sessions outside soft
-available-minute targets, too-short window conflicts without silent
-resizing/moving, and start/week-8 FTP assessment placeholders counting toward
-the session cap. AV-10 approved defaults set active request version `0.3.0`,
-inclusive blocked ranges, single-day `start_date == end_date`, rejection of
-`start_date > end_date`, required `structured_experience`, and all seven weekday
-keys required with positive minutes = available soft target and `0` =
-unavailable/no placement. Weekly-to-dated production mapping is not implemented;
-Pending confirmation/selection is returned as `confirmation_required` with
-competing alternatives and no planned slots. Active application contracts
-`planning-request` 0.3.0, `engine-input` 0.2.0-draft, and `scheduling-result`
-0.1.0 and synthetic-only mechanics are implemented; structured-experience
-profiles are documented in `docs/engine/STRUCTURED_EXPERIENCE.md`; production
-engine scheduling and runtime `ready_for_engine` remain unimplemented/gated. See
+confirmed-with-open-detail**, with narrower open details listed there. The
+day-level simplification follow-up removes the Availability screen and the
+IANA timezone field; Preferred long-ride day, Plan start date and the remaining
+scheduling basics moved to **Getting the basics in**. Recorded choices include
+a rider-confirmed plan start date (not derived from onboarding `confirmed_at`),
+separate hard constraints and soft preferences, rider review for hard and soft
+conflicts, explicit rider confirmation for sessions outside soft available-minute
+targets, too-short window conflicts without silent resizing/moving, and
+start/week-8 FTP assessment placeholders counting toward the session cap.
+AV-10 approved defaults set active request version `0.4.0`, inclusive blocked
+ranges, single-day `start_date == end_date`, rejection of `start_date > end_date`,
+required `structured_experience`, and all seven weekday keys required with
+positive minutes = available soft target and `0` = unavailable/no placement;
+`time_zone` is removed because planning is day-level only. Weekly-to-dated
+production mapping is not implemented; pending confirmation/selection is returned
+as `confirmation_required` with competing alternatives and no planned slots.
+Active application contracts `planning-request` 0.4.0, `engine-input`
+0.2.0-draft, and `scheduling-result` 0.2.0 and synthetic-only mechanics are
+implemented; structured-experience profiles are documented in
+`docs/engine/STRUCTURED_EXPERIENCE.md`; production engine scheduling and runtime
+`ready_for_engine` remain unimplemented/gated. See
 `docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md` and `src/trainair_scheduling.py`.

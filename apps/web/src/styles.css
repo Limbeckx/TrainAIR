@@ -111,6 +111,7 @@ h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
   border-radius: var(--radius); background: var(--card);
 }
 .daily-availability-row .check-row, .daily-availability-row .field-group { margin-top: 0; }
+.field-warning { color: var(--danger); margin-top: 0.35rem; }
 .weekly-total {
   margin: 1rem 0 0; padding: 0.75rem 0.9rem; border-left: 3px solid var(--primary);
   border-radius: var(--radius); background: var(--muted); font-weight: 600;

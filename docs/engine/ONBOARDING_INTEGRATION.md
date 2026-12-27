@@ -19,7 +19,7 @@ classifies mapping diagnostics and withholds generated test-only or otherwise
 non-actionable output; it does not modify the pure engine or contracted
 `engine-input`/`engine-output` objects.
 
-Related documents: `REVIEW_PR51.md` (historical review of merged PR #51), `AVAILABILITY_DECISIONS.md` (recorded decisions: AV-01/05/06/07 confirmed; AV-02/03/04/08/09/10 confirmed-with-open-detail for travel/privacy/future-engine details), `AV10_CONTRACT_MIGRATION_PROPOSAL.md` (active `planning-request` 0.3.0 and `scheduling-result` 0.1.0 contracts plus the 0.2.0 migration history), `AVAILABILITY_SCHEDULING_DESIGN.md` (application scheduling boundary, duration source, conflict/result invariants, ID/hash and date semantics), and `STRUCTURED_EXPERIENCE.md` (canonical picklist values and exact engine/scheduling behavior). Active engine input is `engine-input` 0.2.0-draft.
+Related documents: `REVIEW_PR51.md` (historical review of merged PR #51), `AVAILABILITY_DECISIONS.md` (recorded decisions: AV-01/05/06/07 confirmed; AV-02/03/04/08/09/10 confirmed-with-open-detail for travel/privacy/future-engine details), `AV10_CONTRACT_MIGRATION_PROPOSAL.md` (active `planning-request` 0.4.0 and `scheduling-result` 0.2.0 contracts plus the 0.2.0 migration history), `AVAILABILITY_SCHEDULING_DESIGN.md` (application scheduling boundary, duration source, conflict/result invariants, ID/hash and date semantics), and `STRUCTURED_EXPERIENCE.md` (canonical picklist values and exact engine/scheduling behavior). Active engine input is `engine-input` 0.2.0-draft.
 
 ## Dependency direction
 
@@ -237,7 +237,7 @@ produced. Codes: `ONBOARDING_SCHEMA_INVALID`, `SUBMISSION_NOT_OBJECT`,
 | Non-fatal mapping diagnostic | Status | Classification | Blocks actionable | Rationale |
 |---|---|---|---|---|
 | `PROFILE_FIELDS_UNMAPPED` | `working-assumption` | `non-blocking` | No | `display_name`/`email` are profile fields intentionally excluded from `engine-input`; they do not change planning semantics. |
-| `AVAILABILITY_UNMAPPED` | `open` | `requires_product_decision` | Yes | Weekly-to-dated engine availability mapping is not implemented. Daily availability is enforced by the active `planning-request` 0.3.0 scheduling boundary; exact behavior and structured-experience profiles are in `STRUCTURED_EXPERIENCE.md`. Active contracts: `planning-request` 0.3.0, `engine-input` 0.2.0-draft, `scheduling-result` 0.1.0; production engine scheduling remains unimplemented. |
+| `AVAILABILITY_UNMAPPED` | `open` | `requires_product_decision` | Yes | Weekly-to-dated engine availability mapping is not implemented. Daily availability is enforced by the active `planning-request` 0.4.0 scheduling boundary; exact behavior and structured-experience profiles are in `STRUCTURED_EXPERIENCE.md`. Active contracts: `planning-request` 0.4.0, `engine-input` 0.2.0-draft, `scheduling-result` 0.2.0; production engine scheduling remains unimplemented. |
 | `SAFETY_SCREENING_OPEN` | `open` | `requires_product_decision` | Yes | Adult confirmation is eligibility only, not clinical clearance; screening wording/outcomes require qualified review and a product decision. |
 | `UNMAPPED_ONBOARDING_FIELDS` | `open` | `blocking` | Yes | Unknown/unsupported effective fields cannot be silently ignored for actionable planning; each must be mapped or explicitly resolved. |
 | `CRITICAL_POWER_NOT_SUBSTITUTED` | `proposed` | `blocking` | Yes | Critical power is not FTP; actionable planning requires resolved FTP semantics rather than an alternate metric. |
@@ -299,7 +299,7 @@ modified or activated.
   **AV-01, AV-05, AV-06, and AV-07 confirmed**; **AV-02, AV-03, AV-04, AV-08,
   AV-09, and AV-10 confirmed-with-open-detail**. Recorded choices include a
   rider-confirmed plan start date (not derived from onboarding `confirmed_at`),
-  detected-but-rider-confirmed IANA timezone, separate hard constraints and soft
+  day-level date semantics (no timezone), separate hard constraints and soft
   preferences, rider review for both hard and soft conflicts, and explicit rider
   confirmation for any session outside soft available-minute targets (soft must
   not become silent overbooking). AV-05 defines “too short” as availability
@@ -307,18 +307,18 @@ modified or activated.
   minimum is introduced. AV-07 confirms start and week-8 FTP assessment
   placeholders count toward `max_sessions_per_week` (protocols remain
   external-validation placeholders). AV-10 approved defaults now set active
-  request version `0.3.0` (superseding 0.2.0 for the daily-availability and
-  structured-experience follow-up), inclusive blocked ranges with single-day
+  request version `0.4.0` (day-level scheduling, no timezone; superseding 0.3.0/
+  0.2.0), inclusive blocked ranges with single-day
   `start_date == end_date`, rejection of `start_date > end_date`, and all seven
   weekday keys required with positive minutes = available soft target and `0` =
   unavailable/no placement. Active application contracts are `planning-request`
-  0.3.0, `engine-input` 0.2.0-draft, and `scheduling-result` 0.1.0, with
+  0.4.0, `engine-input` 0.2.0-draft, and `scheduling-result` 0.2.0, with
   synthetic-only scheduling mechanics in `src/trainair_scheduling.py` and
   documented structured-experience template profiles in
   `STRUCTURED_EXPERIENCE.md`; `ready_for_engine` is gated/unreachable in
   runtime. Remaining narrow open details are future resolved-slot
   engine-input/production-duration approval, notes privacy/retention, and
-  timezone travel/history. No weekly-to-dated production engine mapping is
+  notes privacy/retention. No weekly-to-dated production engine mapping is
   implemented. The adapter omits the field, reports `AVAILABILITY_UNMAPPED`,
   preserves the entire original submission, and the safeguard blocks actionable
   output; it does not invent dates, add unapproved properties, or weaken the
@@ -408,7 +408,7 @@ changed.
   confirmed**; **AV-02, AV-03, AV-04, AV-08, AV-09, and AV-10
   confirmed-with-open-detail**, with narrower open details still listed there.
   Recorded semantics include rider-confirmed plan start date,
-  detected-but-rider-confirmed IANA timezone, separate hard constraints and soft
+  day-level date semantics (no timezone), separate hard constraints and soft
   preferences, rider review for hard and soft conflicts, explicit rider
   confirmation for sessions outside soft available-minute targets, and
   too-short window conflicts without silent session resizing/moving. Active

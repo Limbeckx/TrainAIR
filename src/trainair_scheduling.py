@@ -1,9 +1,11 @@
 """Application scheduling boundary for approved availability contracts.
 
 This module lives outside the pure engine core. It validates the active
-planning-request (0.3.0) and scheduling-result (0.1.0) contracts, evaluates
+planning-request (0.4.0) and scheduling-result (0.2.0) contracts, evaluates
 hard/soft scheduling constraints, returns competing soft-placement alternatives,
-and applies fail-closed duration and engine-contract gates.
+and applies fail-closed duration and engine-contract gates. Scheduling is
+day-level only (civil dates/weekdays); no clock time or IANA timezone is stored
+or evaluated.
 
 Only explicitly synthetic/test-only rule fixtures can exercise candidate-slot
 mechanics through :func:`run_synthetic_scheduling_mechanics`. Production
@@ -21,7 +23,6 @@ from datetime import date, datetime, timedelta
 import math
 import re
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from trainair_contracts import make_contract_validators, make_rule_set_validator
 from trainair_engine import deterministic_id
@@ -173,11 +174,6 @@ def _validate_planning_request(request: Any, validators: dict[str, Any]) -> None
                 f"blocked_dates[{index}] start_date {start.isoformat()} is after end_date {end.isoformat()}",
                 fields=[f"blocked_dates[{index}]"],
             )
-    iana_id = request["time_zone"]["iana_id"]
-    try:
-        ZoneInfo(iana_id)
-    except (ZoneInfoNotFoundError, ValueError):
-        _fail("INVALID_IANA_TIMEZONE", f"unknown IANA timezone: {iana_id!r}", fields=["time_zone.iana_id"])
     _parse_timestamp(request["confirmed_at"], "confirmed_at")
 
 
@@ -475,13 +471,12 @@ def _base_result(
     synthetic: bool,
 ) -> dict[str, Any]:
     return {
-        "result_version": "0.1.0",
+        "result_version": "0.2.0",
         "result_id": deterministic_id("scheduling-result", input_hash),
         "request_id": request["request_id"],
         "rider_id": request["rider_id"],
         "source_submission_id": request["source_submission_id"],
         "plan_start_date": request["plan_start_date"],
-        "time_zone_iana": request["time_zone"]["iana_id"],
         "input_hash": input_hash,
         "synthetic": synthetic,
         "test_only": synthetic,
@@ -1159,9 +1154,6 @@ def validate_scheduling_result(
         ):
             if result[field] != expected:
                 _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"result {field} does not match planning request")
-        iana = (planning_request.get("time_zone") or {}).get("iana_id")
-        if result["time_zone_iana"] != iana:
-            _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "result time_zone_iana does not match planning request")
         targets = (planning_request.get("soft_preferences") or {}).get("weekday_targets", {})
         for alternative in alternatives:
             if targets.get(alternative["weekday"], 0) <= 0:
