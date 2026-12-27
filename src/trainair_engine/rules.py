@@ -52,8 +52,11 @@ def _number(value: Any, label: str) -> None:
         not isinstance(value, bool) and isinstance(value, (int, float)),
         f"{label} must be a number, not a string or boolean",
     )
-    if isinstance(value, float):
-        _require(math.isfinite(value), f"{label} must be finite")
+    try:
+        numeric = float(value)
+    except OverflowError as error:
+        raise RuleSetError(f"{label} is outside the supported numeric range") from error
+    _require(math.isfinite(numeric), f"{label} must be finite")
 
 
 def _integer(value: Any, label: str, minimum: int) -> None:

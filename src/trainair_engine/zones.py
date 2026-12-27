@@ -6,6 +6,7 @@ ranges and overlaps are errors; the core never interpolates them.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -16,7 +17,13 @@ class ZoneBoundaryError(ValueError):
 def _number(value: Any, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ZoneBoundaryError(f"{label} must be a number")
-    return float(value)
+    try:
+        numeric = float(value)
+    except OverflowError as error:
+        raise ZoneBoundaryError(f"{label} is outside the supported numeric range") from error
+    if not math.isfinite(numeric):
+        raise ZoneBoundaryError(f"{label} must be finite")
+    return numeric
 
 
 def classify_power_fraction(fraction: float, policy: dict[str, Any]) -> dict[str, Any]:

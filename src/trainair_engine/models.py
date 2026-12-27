@@ -52,7 +52,11 @@ def validate_engine_input_shape(value: dict[str, Any]) -> None:
         if ftp_watts is not None:
             if isinstance(ftp_watts, bool) or not isinstance(ftp_watts, (int, float)):
                 raise InputContractError("fitness_metrics.ftp_watts must be a number")
-            if not math.isfinite(ftp_watts) or ftp_watts <= 0:
+            try:
+                ftp_numeric = float(ftp_watts)
+            except OverflowError as error:
+                raise InputContractError("fitness_metrics.ftp_watts is outside the supported numeric range") from error
+            if not math.isfinite(ftp_numeric) or ftp_numeric <= 0:
                 raise InputContractError("fitness_metrics.ftp_watts must be a positive finite number")
         for field in ("ftp_source", "ftp_method"):
             if field in metrics and (not isinstance(metrics[field], str) or not metrics[field]):

@@ -134,6 +134,13 @@ def test_core_rejects_non_finite_numeric_input(canonical_input, complete_rule_se
         generate_plan(invalid, complete_rule_set)
 
 
+def test_core_rejects_ftp_watts_too_large_for_numeric_range(canonical_input, complete_rule_set):
+    invalid = deepcopy(canonical_input)
+    invalid["fitness_metrics"]["ftp_watts"] = 10**400
+    with pytest.raises(InputContractError):
+        generate_plan(invalid, complete_rule_set)
+
+
 def test_assessment_placeholders_keep_external_validation_and_do_not_replace_ftp(canonical_input, complete_rule_set):
     result = generate_plan(canonical_input, complete_rule_set)
     assessments = result["assessments"]
