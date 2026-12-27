@@ -38,7 +38,11 @@ limited.
   sections.
 - Confirmation is an explicit checkbox required before completion, and it resets whenever the rider
   edits data or navigates back a step.
-- Completion shows a local contract-shaped JSON preview; no plan is generated or saved.
+- Completion shows a local contract-shaped JSON preview; no engine plan is generated or saved.
+- “Open scheduling calendar” posts the explicit planning request and rider decisions to the local
+  `127.0.0.1` JSON API. The calendar shows conflicts, returned alternatives, candidate/selected/
+  confirmed/pending/declined states, and explicit controls to choose, confirm, decline, or adjust
+  inputs; nothing is ranked or preselected.
 - Selected states use border and background in addition to the checked control.
 - Controls have explicit accessible names and visible focus outlines.
 - Status and validation are conveyed with text as well as color.

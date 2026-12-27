@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { GOALS } from './ChooseGoal';
+import { PlanCalendar } from './PlanCalendar';
+
+export const DEFAULT_PLAN_START_DATE = '2027-01-04';
+export const DEFAULT_TIME_ZONE = 'Europe/Amsterdam';
+export const PLAN_REQUEST_CONFIRMED_AT = '2026-12-27T10:00:00Z';
+const PLAN_REQUEST_ID = '66666666-6666-4666-8666-666666666666';
 
 export const SYNTHETIC_RIDER = {
   rider_id: '11111111-1111-4111-8111-111111111111',
@@ -74,7 +80,24 @@ const STEP_TITLES = {
   availability: 'Availability',
   review: 'Review & confirm',
   complete: 'Onboarding complete',
+  calendar: 'Scheduling calendar',
 };
+
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function isValidIanaTimeZone(value) {
+  if (!value.trim()) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value.trim() });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function normalizeImported() {
   const event = IMPORTED_VALUES.event_date === '' ? {} : {
@@ -153,6 +176,10 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   const [maxSessions, setMaxSessions] = useState(IMPORTED_VALUES.max_sessions_per_week);
   const [preference, setPreference] = useState(IMPORTED_VALUES.preference);
   const [availabilityNotes, setAvailabilityNotes] = useState(IMPORTED_VALUES.availability_notes);
+  const [planStartDate, setPlanStartDate] = useState(DEFAULT_PLAN_START_DATE);
+  const [timeZone, setTimeZone] = useState(DEFAULT_TIME_ZONE);
+  const [blockedDates, setBlockedDates] = useState([]);
+  const [planRequest, setPlanRequest] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [completed, setCompleted] = useState(null);
   const [error, setError] = useState('');
@@ -168,7 +195,8 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     displayName, isAdult, goalType, durationWeeks, eventDate, eventDistance, eventElevation,
     eventAmbition, weeklyHours, ridesPerWeek, longestRide, structuredExperience, recentBreak,
     otherTraining, sensor, indoorSetup, ftpWatts, ftpSource, ftpMethod, ftpDate, heartRate, weight,
-    terrain, availability, longRideDay, maxSessions, preference, availabilityNotes, step,
+    terrain, availability, longRideDay, maxSessions, preference, availabilityNotes,
+    planStartDate, timeZone, blockedDates, step,
   ]);
 
   function handleProfileSubmit(event) {
@@ -257,6 +285,22 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
 
   function handleAvailabilitySubmit(event) {
     event.preventDefault();
+    if (!isValidIsoDate(planStartDate)) {
+      setError('Enter a valid plan start date as YYYY-MM-DD before continuing.');
+      return;
+    }
+    if (!isValidIanaTimeZone(timeZone)) {
+      setError('Enter a valid IANA time zone such as Europe/Amsterdam before continuing.');
+      return;
+    }
+    if (blockedDates.some((range) => (
+      !isValidIsoDate(range.start_date)
+      || !isValidIsoDate(range.end_date)
+      || range.start_date > range.end_date
+    ))) {
+      setError('Enter each blocked date range with valid start and end dates, with start on or before end.');
+      return;
+    }
     if (Object.values(availability).some((value) => (
       !isNonNegativeNumber(value) || !Number.isInteger(Number(value))
     ))) {
@@ -278,6 +322,20 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }
     setError('');
     setStep('review');
+  }
+
+  function addBlockedDateRange() {
+    setBlockedDates((current) => [...current, { start_date: '', end_date: '' }]);
+  }
+
+  function updateBlockedDate(index, field, value) {
+    setBlockedDates((current) => current.map((range, rangeIndex) => (
+      rangeIndex === index ? { ...range, [field]: value } : range
+    )));
+  }
+
+  function removeBlockedDateRange(index) {
+    setBlockedDates((current) => current.filter((_, rangeIndex) => rangeIndex !== index));
   }
 
   function buildSubmission() {
@@ -346,6 +404,40 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     };
   }
 
+  function buildPlanningRequest() {
+    const preferenceValue = preference === 'either' ? 'no_preference' : preference;
+    return {
+      contract_version: '0.2.0',
+      request_id: PLAN_REQUEST_ID,
+      rider_id: SYNTHETIC_RIDER.rider_id,
+      source_submission_id: SUBMISSION_CONSTANTS.submission_id,
+      confirmed_at: PLAN_REQUEST_CONFIRMED_AT,
+      confirmed_by_rider: true,
+      plan_start_date: planStartDate,
+      time_zone: {
+        iana_id: timeZone.trim(),
+        rider_confirmed: true,
+      },
+      hard_constraints: {
+        blocked_dates: blockedDates.map((range) => ({
+          start_date: range.start_date,
+          end_date: range.end_date,
+        })),
+        long_ride_day: longRideDay,
+        max_sessions_per_week: toNumber(maxSessions),
+        equipment_capabilities: {
+          indoor_setup: indoorSetup,
+        },
+      },
+      soft_preferences: {
+        weekday_targets: Object.fromEntries(
+          DAYS.map(([day]) => [day, toNumber(availability[day])]),
+        ),
+        indoor_outdoor_preference: preferenceValue,
+      },
+    };
+  }
+
   function handleConfirm() {
     if (!confirmed) {
       setError('Confirm these onboarding details before completing.');
@@ -353,9 +445,26 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }
     const submission = buildSubmission();
     setError('');
+    setPlanRequest(null);
     setCompleted(submission);
     setStep('complete');
     onConfirm(submission);
+  }
+
+  function handleOpenCalendar() {
+    if (goalType !== 'raise_ftp' || toNumber(durationWeeks) !== 8) {
+      setError('The local scheduling calendar currently supports only the 8-week Raise FTP fixture.');
+      return;
+    }
+    setError('');
+    setPlanRequest(buildPlanningRequest());
+    setStep('calendar');
+  }
+
+  function handleAdjustCalendarInputs() {
+    setError('');
+    setPlanRequest(null);
+    setStep('availability');
   }
 
   return (
@@ -657,8 +766,72 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
                   </select>
                 </div>
               </div>
+              <fieldset className="choice-group" aria-label="Calendar planning inputs">
+                <legend>Plan start and blocked dates</legend>
+                <div className="field-grid">
+                  <div className="field-group">
+                    <label htmlFor="plan-start-date">Plan start date</label>
+                    <input
+                      id="plan-start-date"
+                      type="date"
+                      value={planStartDate}
+                      onChange={(event) => setPlanStartDate(event.target.value)}
+                    />
+                    <p className="helper">Civil date for week 1, day 1 in the confirmed time zone.</p>
+                  </div>
+                  <div className="field-group">
+                    <label htmlFor="time-zone">IANA time zone</label>
+                    <input
+                      id="time-zone"
+                      value={timeZone}
+                      onChange={(event) => setTimeZone(event.target.value)}
+                      placeholder="Europe/Amsterdam"
+                    />
+                    <p className="helper">Rider-confirmed time zone used for civil-date scheduling.</p>
+                  </div>
+                </div>
+                <div className="blocked-dates-header">
+                  <p className="helper">Blocked dates are inclusive hard constraints. Add a range only when dates are unavailable.</p>
+                  <button type="button" className="secondary" onClick={addBlockedDateRange}>
+                    Add blocked date range
+                  </button>
+                </div>
+                {blockedDates.length === 0 && <p className="helper">No blocked dates.</p>}
+                {blockedDates.map((range, index) => (
+                  <fieldset key={index} className="blocked-range" aria-label={`Blocked date range ${index + 1}`}>
+                    <div className="field-grid">
+                      <div className="field-group">
+                        <label htmlFor={`blocked-start-${index}`}>Blocked start date {index + 1}</label>
+                        <input
+                          id={`blocked-start-${index}`}
+                          type="date"
+                          value={range.start_date}
+                          onChange={(event) => updateBlockedDate(index, 'start_date', event.target.value)}
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor={`blocked-end-${index}`}>Blocked end date {index + 1}</label>
+                        <input
+                          id={`blocked-end-${index}`}
+                          type="date"
+                          value={range.end_date}
+                          onChange={(event) => updateBlockedDate(index, 'end_date', event.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary"
+                      aria-label={`Remove blocked date ${index + 1}`}
+                      onClick={() => removeBlockedDateRange(index)}
+                    >
+                      Remove
+                    </button>
+                  </fieldset>
+                ))}
+              </fieldset>
               <div className="field-group">
-                <label htmlFor="availability-notes">Fixed rides or blocked dates (optional)</label>
+                <label htmlFor="availability-notes">Rider-only notes (optional; not sent to scheduler)</label>
                 <textarea id="availability-notes" rows="2" value={availabilityNotes} onChange={(event) => setAvailabilityNotes(event.target.value)} />
               </div>
               {error && <p role="alert" className="error">{error}</p>}
@@ -744,8 +917,18 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
                 ))}
                 <div><dt>Preferred long-ride day</dt><dd>{DAYS.find(([day]) => day === longRideDay)?.[1]}</dd></div>
                 <div><dt>Max sessions per week</dt><dd>{maxSessions}</dd></div>
-                <div><dt>Preference</dt><dd>{preference}</dd></div>
-                <div><dt>Fixed rides or blocked dates</dt><dd>{availabilityNotes || 'None'}</dd></div>
+                <div><dt>Indoor or outdoor preference</dt><dd>{preference}</dd></div>
+                <div><dt>Plan start date</dt><dd>{planStartDate}</dd></div>
+                <div><dt>IANA time zone</dt><dd>{timeZone}</dd></div>
+                <div>
+                  <dt>Blocked dates</dt>
+                  <dd>
+                    {blockedDates.length === 0
+                      ? 'None'
+                      : blockedDates.map((range) => `${range.start_date} to ${range.end_date}`).join(', ')}
+                  </dd>
+                </div>
+                <div><dt>Rider-only notes</dt><dd>{availabilityNotes || 'None'}</dd></div>
               </dl>
             </section>
 
@@ -766,13 +949,13 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           </div>
         )}
 
-        {completed && (
+        {step === 'complete' && completed && (
           <div className="goal-copy">
             <p className="eyebrow">Onboarding confirmed · Synthetic rider</p>
             <h1 ref={headingRef} tabIndex="-1">Onboarding complete</h1>
             <p className="lede">
-              Your confirmation is represented as a contract-shaped onboarding submission. No plan has been
-              generated, saved, or sent to a server.
+              Your confirmation is represented as a contract-shaped onboarding submission. No engine plan has
+              been generated, saved, or sent to an external service.
             </p>
             <p className="helper">
               Goal: {GOALS.find((goal) => goal.id === goalType)?.label} ·{' '}
@@ -783,7 +966,23 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
               <summary>Onboarding submission preview</summary>
               <pre aria-label="Onboarding submission JSON">{JSON.stringify(completed, null, 2)}</pre>
             </details>
+            {error && <p role="alert" className="error">{error}</p>}
+            <div className="form-footer">
+              <button type="button" onClick={handleOpenCalendar}>Open scheduling calendar</button>
+            </div>
+            <p className="helper">
+              The calendar calls the local JSON API on 127.0.0.1 using the existing synthetic scheduling
+              fixture and contract boundary.
+            </p>
           </div>
+        )}
+
+        {step === 'calendar' && planRequest && (
+          <PlanCalendar
+            planRequest={planRequest}
+            headingRef={headingRef}
+            onAdjust={handleAdjustCalendarInputs}
+          />
         )}
       </section>
     </main>
