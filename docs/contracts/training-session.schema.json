@@ -7,7 +7,9 @@
   "x-status": "proposed",
   "x-open-points": [
     "Session fields, intensity representation, completion statuses, and plan-version behavior are open.",
-    "A session is separate from a canonical workout and a completed activity."
+    "A session is separate from a canonical workout and a completed activity.",
+    "Engine-only session intent, zone and synthetic metadata are proposed additions for the deterministic-engine foundation; they do not approve training doses.",
+    "Canonical engine metadata uses the Coggan seven-zone power model; a five-zone presentation mapping is a deferred presentation-layer view, not a canonical schema change."
   ],
   "properties": {
     "rider_id": {
@@ -97,6 +99,76 @@
       "type": "integer",
       "minimum": 1,
       "x-status": "proposed"
+    },
+    "session_intent": {
+      "type": "string",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Session intent must remain separate from intensity zone; exact families and variants are prototype decisions."
+      ]
+    },
+    "zone_model": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "x-status": "proposed"
+    },
+    "zone": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Coggan zone labels and boundary policy require review."
+      ]
+    },
+    "zone_label": {
+      "type": "string",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Zone 5 is VO2 max, Zone 6 is anaerobic capacity and Zone 7 is neuromuscular power; display-range gaps are not interpolated."
+      ]
+    },
+    "target_power_range": {
+      "type": "object",
+      "required": [
+        "low",
+        "high"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "high": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "x-status": "proposed",
+      "x-open-points": [
+        "Target ranges and boundary policy are unresolved for production."
+      ]
+    },
+    "synthetic": {
+      "type": "boolean",
+      "x-status": "working-assumption"
+    },
+    "test_only": {
+      "type": "boolean",
+      "x-status": "working-assumption"
     }
   },
   "required": [

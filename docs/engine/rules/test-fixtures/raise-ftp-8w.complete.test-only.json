@@ -1,0 +1,230 @@
+{
+  "synthetic": true,
+  "validation_status": "test_only_complete",
+  "description": "Synthetic planner-mechanics fixture only. Values are not approved training guidance and must never be used for a real rider.",
+  "rider_id": "11111111-1111-4111-8111-111111111111",
+  "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+  "version": "0.1.0-test",
+  "format": "json",
+  "content_hash": "sha256:b404ce31c765c4638277dac8d9608718eec886b2c24a2548aa98569a21f28567",
+  "ownership_type": "rider",
+  "rules": {
+    "prototype": {
+      "status": "test-only",
+      "source": "SYNTHETIC-FIXTURE",
+      "goal_type": "raise_ftp",
+      "duration_weeks": 8,
+      "activation": "test_only",
+      "zone_model": "coggan",
+      "zone_model_version": "synthetic-v2",
+      "boundary_policy": {
+        "id": "synthetic-display-ranges-v1",
+        "status": "test-only",
+        "source": "SYNTHETIC-FIXTURE",
+        "gap_policy": "reject",
+        "overlap_policy": "reject",
+        "ranges": [
+          {
+            "zone": 1,
+            "label": "active recovery",
+            "low": 0,
+            "high": 0.55
+          },
+          {
+            "zone": 2,
+            "label": "endurance",
+            "low": 0.56,
+            "high": 0.75
+          },
+          {
+            "zone": 3,
+            "label": "tempo",
+            "low": 0.76,
+            "high": 0.9
+          },
+          {
+            "zone": 4,
+            "label": "lactate threshold",
+            "low": 0.91,
+            "high": 1.05
+          },
+          {
+            "zone": 5,
+            "label": "VO2 max",
+            "low": 1.06,
+            "high": 1.2
+          },
+          {
+            "zone": 6,
+            "label": "anaerobic capacity",
+            "low": 1.21,
+            "high": 1.5
+          },
+          {
+            "zone": 7,
+            "label": "neuromuscular power",
+            "low": 1.51
+          }
+        ]
+      },
+      "required_numeric_rules": {
+        "weekly_progression_percent": {
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE",
+          "external_validation": false,
+          "open_point": "Synthetic fixture only.",
+          "value": 5
+        },
+        "recovery_week": {
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE",
+          "external_validation": false,
+          "open_point": "Synthetic fixture only.",
+          "value": 4,
+          "week": 4,
+          "volume_reduction_percent": 50
+        },
+        "interval_dose": {
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE",
+          "external_validation": false,
+          "open_point": "Synthetic fixture only.",
+          "value": 2,
+          "repeats": 2,
+          "work_seconds": 180,
+          "rest_seconds": 180
+        },
+        "session_duration_minutes": {
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE",
+          "external_validation": false,
+          "open_point": "Synthetic fixture only.",
+          "value": 45
+        },
+        "long_ride_progression": {
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE",
+          "external_validation": false,
+          "open_point": "Synthetic fixture only.",
+          "value": 1000,
+          "weekly_distance_increase_meters": 1000
+        }
+      },
+      "session_families": [
+        {
+          "family": "recovery",
+          "variants": [],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        },
+        {
+          "family": "endurance",
+          "variants": [],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        },
+        {
+          "family": "threshold_development",
+          "variants": [
+            "sweet_spot",
+            "threshold"
+          ],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        },
+        {
+          "family": "vo2_max",
+          "variants": [],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        },
+        {
+          "family": "long_endurance",
+          "variants": [],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        }
+      ],
+      "assessments": [
+        {
+          "timing": "start",
+          "status": "confirmed-with-open-detail+external-validation",
+          "source": "ENG-D05",
+          "placeholder": true
+        },
+        {
+          "timing": "week_8",
+          "status": "confirmed-with-open-detail+external-validation",
+          "source": "ENG-D05",
+          "placeholder": true
+        }
+      ],
+      "target_power_ranges": {
+        "endurance": {
+          "low": 0.56,
+          "high": 0.75
+        },
+        "threshold_development": {
+          "sweet_spot": {
+            "low": 0.88,
+            "high": 0.94
+          },
+          "threshold": {
+            "low": 0.96,
+            "high": 1.05
+          }
+        },
+        "vo2_max": {
+          "low": 1.06,
+          "high": 1.2
+        }
+      },
+      "synthetic_plan": [
+        {
+          "week": 1,
+          "date": "2027-01-04",
+          "family": "endurance",
+          "duration_minutes": 45,
+          "target_power_range": {
+            "low": 0.56,
+            "high": 0.75
+          }
+        },
+        {
+          "week": 1,
+          "date": "2027-01-06",
+          "family": "threshold_development",
+          "variant": "sweet_spot",
+          "duration_minutes": 45,
+          "target_power_range": {
+            "low": 0.88,
+            "high": 0.94
+          }
+        },
+        {
+          "week": 1,
+          "date": "2027-01-08",
+          "family": "vo2_max",
+          "duration_minutes": 45,
+          "target_power_range": {
+            "low": 1.06,
+            "high": 1.2
+          }
+        },
+        {
+          "week": 1,
+          "date": "2027-01-10",
+          "family": "long_endurance",
+          "duration_minutes": 45,
+          "target_power_range": {
+            "low": 0.56,
+            "high": 0.75
+          }
+        }
+      ]
+    }
+  },
+  "open_points": [
+    "Every numeric value in this fixture is synthetic and test-only; no production activation is allowed."
+  ]
+}

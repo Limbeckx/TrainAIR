@@ -99,7 +99,10 @@
         ]
       },
       "fitness_metrics": {
-        "ftp_watts": 250
+        "ftp_watts": 250,
+        "ftp_source": "synthetic_field_test",
+        "ftp_method": "synthetic_method",
+        "ftp_date": "2027-01-01"
       },
       "safety_restrictions": {
         "screening_status": "pending",
@@ -183,7 +186,8 @@
       "status": "generated",
       "input_reference": {
         "engine_input_id": "55555555-5555-4555-8555-555555555555"
-      }
+      },
+      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     },
     {
       "rider_id": "11111111-1111-4111-8111-111111111111",
@@ -220,7 +224,36 @@
       "status": "generated",
       "input_reference": {
         "engine_input_id": "55555555-5555-4555-8555-555555555555"
-      }
+      },
+      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "engine_output_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
+      "input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "rule_set_reference": {
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "version": "0.1.0",
+        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "diagnostics": [
+        {
+          "code": "UNRESOLVED_REQUIRED_RULE",
+          "message": "Synthetic unresolved rules block generation.",
+          "status": "open",
+          "source": "ENG-D11"
+        }
+      ],
+      "warnings": [
+        "Synthetic unresolved rules block generation."
+      ],
+      "feasibility": {
+        "status": "open",
+        "warnings": [
+          "Feasibility thresholds are not defined."
+        ]
+      },
+      "status": "blocked"
     }
   ],
   "training-session": [
@@ -557,7 +590,10 @@
       "editable_fields": [
         "scheduling"
       ],
-      "ownership_type": "rider"
+      "ownership_type": "rider",
+      "open_points": [
+        "Rule contents, activation, editing permissions, rollback and audit remain open."
+      ]
     },
     {
       "rule_set_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
@@ -571,7 +607,10 @@
       "editable_fields": [
         "scheduling"
       ],
-      "ownership_type": "shared"
+      "ownership_type": "shared",
+      "open_points": [
+        "Rule contents, activation, editing permissions, rollback and audit remain open."
+      ]
     },
     {
       "rule_set_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
@@ -585,7 +624,10 @@
       "editable_fields": [
         "scheduling"
       ],
-      "ownership_type": "shared"
+      "ownership_type": "shared",
+      "open_points": [
+        "Rule contents, activation, editing permissions, rollback and audit remain open."
+      ]
     }
   ]
 }

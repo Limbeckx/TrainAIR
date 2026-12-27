@@ -1,0 +1,113 @@
+{
+  "synthetic": true,
+  "validation_status": "test_only_blocked",
+  "description": "Synthetic unresolved production-like draft used to verify fail-closed behavior. It contains no approved numeric training rule.",
+  "rider_id": "11111111-1111-4111-8111-111111111111",
+  "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+  "version": "0.1.0-test",
+  "format": "json",
+  "content_hash": "sha256:047ac8fb6c93368efbb9ed2316a87c73349dbcd12d72025c08e303044df99641",
+  "ownership_type": "rider",
+  "rules": {
+    "prototype": {
+      "status": "open",
+      "source": "ENG-D11",
+      "goal_type": "raise_ftp",
+      "duration_weeks": 8,
+      "activation": "blocked",
+      "zone_model": "coggan",
+      "zone_model_version": "synthetic-v1",
+      "boundary_policy": {
+        "id": "synthetic-display-ranges-v1",
+        "status": "test-only",
+        "source": "SYNTHETIC-FIXTURE",
+        "gap_policy": "reject",
+        "overlap_policy": "reject"
+      },
+      "required_numeric_rules": {
+        "weekly_progression_percent": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed value is available."
+        },
+        "recovery_week": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed value is available."
+        },
+        "interval_dose": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed value is available."
+        },
+        "session_duration_minutes": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed value is available."
+        },
+        "long_ride_progression": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed value is available."
+        }
+      },
+      "session_families": [
+        {
+          "family": "recovery",
+          "variants": [],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        },
+        {
+          "family": "endurance",
+          "variants": [],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        },
+        {
+          "family": "threshold_development",
+          "variants": [
+            "sweet_spot",
+            "threshold"
+          ],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        },
+        {
+          "family": "vo2_max",
+          "variants": [],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        },
+        {
+          "family": "long_endurance",
+          "variants": [],
+          "status": "test-only",
+          "source": "SYNTHETIC-FIXTURE"
+        }
+      ],
+      "assessments": [
+        {
+          "timing": "start",
+          "status": "confirmed-with-open-detail+external-validation",
+          "source": "ENG-D05",
+          "placeholder": true
+        },
+        {
+          "timing": "week_8",
+          "status": "confirmed-with-open-detail+external-validation",
+          "source": "ENG-D05",
+          "placeholder": true
+        }
+      ]
+    }
+  },
+  "open_points": [
+    "Unresolved rules must block generation; this fixture is synthetic and test-only."
+  ]
+}

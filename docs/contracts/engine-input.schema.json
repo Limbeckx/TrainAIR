@@ -7,7 +7,8 @@
   "x-status": "proposed",
   "x-open-points": [
     "Detailed engine inputs, progression rules, fitness metrics, availability semantics, and safety screening remain open.",
-    "No UI or device-export fields belong to this contract."
+    "No UI or device-export fields belong to this contract.",
+    "FTP source, method and date must be supplied when FTP watts are used; critical power is a separate concept and is not substituted."
   ],
   "properties": {
     "rider_id": {
@@ -133,9 +134,42 @@
         "terrain": {
           "type": "string",
           "x-status": "open"
+        },
+        "ftp_source": {
+          "type": "string",
+          "minLength": 1,
+          "x-status": "proposed",
+          "x-open-points": [
+            "FTP source is required when FTP is used; source semantics remain open."
+          ]
+        },
+        "ftp_method": {
+          "type": "string",
+          "minLength": 1,
+          "x-status": "proposed",
+          "x-open-points": [
+            "FTP method is required when FTP is used; estimation methods remain open."
+          ]
+        },
+        "ftp_date": {
+          "$ref": "#/$defs/date",
+          "x-status": "proposed",
+          "x-open-points": [
+            "FTP date is required when FTP is used; history behavior remains open."
+          ]
         }
       },
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": ["ftp_watts"]
+          },
+          "then": {
+            "required": ["ftp_source", "ftp_method", "ftp_date"]
+          }
+        }
+      ],
       "x-status": "proposed",
       "x-open-points": [
         "FTP/heart-rate source, weight, terrain, and fallback behavior are open."

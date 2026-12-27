@@ -1,6 +1,6 @@
 # TrainAIR V1 data contracts
 
-Draft V1 data contracts for the cycling training app. These are **schema and documentation drafts only**, not an application implementation.
+Draft V1 data contracts for the cycling training app. These remain **schema and documentation drafts**. The deterministic-engine foundation PR adds a pure Python implementation and proposed contract revisions; it is not a production application.
 
 - Contract version: `0.1.0-draft`
 - Schema dialect: JSON Schema 2020-12
@@ -80,7 +80,7 @@ Cross-cutting modular and security boundaries also trace to US-041–US-045 / #4
 
 ### Engine and workouts
 
-The engine contracts contain no UI or Karoo-export fields. `engine-output.schema.json` states the determinism requirement: **identical engine input and rule-set version produce identical engine output**. No engine is implemented here.
+The engine contracts contain no UI or Karoo-export fields. `engine-output.schema.json` states the determinism requirement: **identical engine input and rule-set version produce identical engine output**. The deterministic-engine foundation PR implements the pure engine separately; no production training rules are activated.
 
 `structured-workout.schema.json` is canonical and device-independent. It contains no Karoo export result or error. Official Karoo/FIT/ZWO capabilities, conversion rules, and transfer behavior require external validation.
 
@@ -126,7 +126,7 @@ Ownership and authorization metadata do not constitute a completed security desi
 
 ## Stubs
 
-No executable adapter or engine stub is included. The rule-set `rules` object and several source-specific metadata objects are intentionally **schema-only placeholders**. Their purpose is to preserve boundaries without inventing behavior.
+The deterministic-engine foundation PR adds the in-memory synthetic adapter and placeholder behaviors registered in `docs/engine/STUB_REGISTRY.md`. The rule-set `rules` object and several source-specific metadata objects are intentionally **schema-only placeholders**. Their purpose is to preserve boundaries without inventing behavior.
 
 - **Purpose:** allow contract review before detailed rules and integrations are decided.
 - **Limitations:** they impose no training, clinical, device, or provider behavior; cross-record ownership is not enforced by JSON Schema.
@@ -136,7 +136,7 @@ This register corresponds to US-044 / issue #44. Future executable stubs must ad
 
 ## Out of scope for this PR
 
-No UI, mobile client, training engine, progression rules, clinical rules, authentication provider, database technology, real Strava integration, real Karoo integration, export adapter, or plan mutation is implemented. Do not treat this PR as an application release.
+No UI, mobile client, production training rules, clinical rules, authentication provider, real database, real Strava integration, real Karoo integration, export adapter, or automatic plan mutation is implemented. Do not treat this PR as an application release.
 
 ## Run the contract tests
 
@@ -148,3 +148,7 @@ python -m pytest docs/contracts/tests/test_contracts.py -q
 ```
 
 The suite checks all schemas and synthetic valid/invalid fixtures, expected validation keywords and targeted negative branches, the four goal variants and 8/12-week constraint, rider ownership references plus explicit **test-only** relationship assertions, candidate versus confirmed matches and session eligibility, completion prerequisites, all proposal states, activity sources, Strava sync-request metadata, feedback variants, nested engine boundaries, timestamp validation, cross-fixture references, and the determinism requirement. Test-only relationship checks do not implement runtime authorization.
+
+## Engine-foundation revisions
+
+This PR proposes `x-revision: blocked-result-support` for `engine-output.schema.json`, FTP provenance fields in `engine-input.schema.json`, explicit engine metadata in session/workout contracts, and `open_points`/synthetic metadata in `engine-rule-set.schema.json`. Canonical engine zones are the seven-zone Coggan model; the proposed five-zone presentation projection is documented in `docs/engine/ZONE_PRESENTATION.md`. See `docs/engine/TRACEABILITY.md` for the discrepancies and open points.

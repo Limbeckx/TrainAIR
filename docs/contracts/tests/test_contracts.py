@@ -232,7 +232,7 @@ def test_engine_contract_rejects_nested_ui_and_karoo_fields(validators):
         assert not validators[contract].is_valid(instance)
     output_schema = load_schema("engine-output")
     assert output_schema["x-determinism"]["requirement"] == "Identical engine input and rule-set version produce identical engine output."
-    assert output_schema["x-determinism"]["implementation"] == "Not implemented in this contracts-only PR."
+    assert output_schema["x-determinism"]["implementation"] == "Implemented by the deterministic engine foundation PR; synthetic fixtures only."
 
 
 def test_feedback_variants_and_activity_sources_are_covered(validators):
@@ -315,3 +315,67 @@ def test_timestamp_format_is_enforced(validators):
     assert not validators["rider"].is_valid(rider)
     rider["created_at"] = "2026-99-99T99:99:99Z"
     assert not validators["rider"].is_valid(rider)
+
+
+def test_ftp_provenance_is_required_only_with_ftp_watts(validators):
+    example = deepcopy(load_examples("valid")["engine-input"][0])
+    assert validators["engine-input"].is_valid(example)
+    for field in ("ftp_source", "ftp_method", "ftp_date"):
+        invalid = deepcopy(example)
+        del invalid["fitness_metrics"][field]
+        assert not validators["engine-input"].is_valid(invalid), field
+    without_ftp = deepcopy(example)
+    without_ftp["fitness_metrics"] = {"heart_rate_bpm": 130}
+    assert validators["engine-input"].is_valid(without_ftp)
+    critical_power = deepcopy(example)
+    critical_power["fitness_metrics"] = {"critical_power_watts": 260}
+    assert not validators["engine-input"].is_valid(critical_power)
+    empty_source = deepcopy(example)
+    empty_source["fitness_metrics"]["ftp_source"] = ""
+    assert not validators["engine-input"].is_valid(empty_source)
+    empty_method = deepcopy(example)
+    empty_method["fitness_metrics"]["ftp_method"] = ""
+    assert not validators["engine-input"].is_valid(empty_method)
+
+
+def test_engine_output_requires_input_hash_even_with_input_reference(validators):
+    generated = deepcopy(load_examples("valid")["engine-output"][0])
+    generated["input_reference"] = {"engine_input_id": "55555555-5555-4555-8555-555555555555"}
+    assert validators["engine-output"].is_valid(generated)
+    reference_only = deepcopy(generated)
+    del reference_only["input_hash"]
+    assert not validators["engine-output"].is_valid(reference_only)
+
+
+def test_rule_set_open_points_may_be_empty_unless_draft_unresolved(validators):
+    resolved = deepcopy(load_examples("valid")["engine-rule-set"][0])
+    resolved["open_points"] = []
+    assert validators["engine-rule-set"].is_valid(resolved)
+    unresolved = deepcopy(resolved)
+    unresolved["validation_status"] = "draft_unresolved"
+    assert not validators["engine-rule-set"].is_valid(unresolved)
+    unresolved["open_points"] = ["Synthetic unresolved rule must block generation."]
+    assert validators["engine-rule-set"].is_valid(unresolved)
+
+
+def test_engine_output_status_cannot_bypass_result_shape(validators):
+    generated = deepcopy(load_examples("valid")["engine-output"][0])
+    blocked = deepcopy(load_examples("valid")["engine-output"][-1])
+    assert validators["engine-output"].is_valid(generated)
+    assert validators["engine-output"].is_valid(blocked)
+
+    missing_status = deepcopy(generated)
+    del missing_status["status"]
+    assert not validators["engine-output"].is_valid(missing_status)
+    unknown_status = deepcopy(generated)
+    unknown_status["status"] = "unknown"
+    assert not validators["engine-output"].is_valid(unknown_status)
+
+    for field in ("plan_id", "plan_version"):
+        generated_without_identity = deepcopy(generated)
+        del generated_without_identity[field]
+        assert not validators["engine-output"].is_valid(generated_without_identity), field
+    for field in ("plan_id", "plan_version", "sessions", "workouts"):
+        blocked_with_field = deepcopy(blocked)
+        blocked_with_field[field] = [] if field in {"sessions", "workouts"} else "77777777-7777-4777-8777-777777777777"
+        assert not validators["engine-output"].is_valid(blocked_with_field), field

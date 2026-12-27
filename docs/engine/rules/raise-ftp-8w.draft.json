@@ -1,0 +1,116 @@
+{
+  "rider_id": "11111111-1111-4111-8111-111111111111",
+  "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+  "version": "0.1.0-draft",
+  "format": "json",
+  "content_hash": "sha256:094f06096a4562e9cae6648cda6c71f34ebaa7e78745467b6e4af38c3d163ede",
+  "validation_status": "draft_unresolved",
+  "synthetic": true,
+  "ownership_type": "rider",
+  "rules": {
+    "prototype": {
+      "status": "open",
+      "source": "ENG-D11",
+      "goal_type": "raise_ftp",
+      "duration_weeks": 8,
+      "activation": "blocked",
+      "zone_model": "coggan",
+      "zone_model_version": "synthetic-v1",
+      "boundary_policy": {
+        "id": "synthetic-display-ranges-v1",
+        "status": "confirmed-with-open-detail",
+        "source": "prototype discussion",
+        "gap_policy": "reject",
+        "overlap_policy": "reject"
+      },
+      "required_numeric_rules": {
+        "weekly_progression_percent": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed weekly progression value is available."
+        },
+        "recovery_week": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed recovery-week rule is available."
+        },
+        "interval_dose": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed interval repetitions or work-rest ratio is available."
+        },
+        "session_duration_minutes": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed session-duration rule is available."
+        },
+        "long_ride_progression": {
+          "status": "open",
+          "source": "ENG-D11",
+          "external_validation": true,
+          "open_point": "No reviewed long-ride progression rule is available."
+        }
+      },
+      "session_families": [
+        {
+          "family": "recovery",
+          "variants": [],
+          "status": "confirmed-with-open-detail",
+          "source": "ENG-D04"
+        },
+        {
+          "family": "endurance",
+          "variants": [],
+          "status": "confirmed-with-open-detail",
+          "source": "ENG-D04"
+        },
+        {
+          "family": "threshold_development",
+          "variants": [
+            "sweet_spot",
+            "threshold"
+          ],
+          "status": "confirmed-with-open-detail",
+          "source": "ENG-D04"
+        },
+        {
+          "family": "vo2_max",
+          "variants": [],
+          "status": "confirmed-with-open-detail",
+          "source": "ENG-D04"
+        },
+        {
+          "family": "long_endurance",
+          "variants": [],
+          "status": "confirmed-with-open-detail",
+          "source": "ENG-D04"
+        }
+      ],
+      "assessments": [
+        {
+          "timing": "start",
+          "status": "confirmed-with-open-detail+external-validation",
+          "source": "ENG-D05",
+          "placeholder": true
+        },
+        {
+          "timing": "week_8",
+          "status": "confirmed-with-open-detail+external-validation",
+          "source": "ENG-D05",
+          "placeholder": true
+        }
+      ]
+    }
+  },
+  "open_points": [
+    "ENG-D11: weekly progression, recovery-week frequency and volume reduction, interval repetitions and work-rest ratio, session durations, and long-ride progression are unresolved.",
+    "ENG-D05: FTP assessment protocol, screening, safety wording and FTP-history behavior require qualified external validation.",
+    "Zone display ranges have gaps and overlaps; an explicit versioned boundary policy is required before production use.",
+    "Feasibility thresholds and goal-specific planning behavior are open.",
+    "Rule-set ownership, sharing, editing permissions, activation approval, rollback and audit are open."
+  ]
+}

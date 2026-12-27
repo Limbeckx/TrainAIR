@@ -1,0 +1,29 @@
+"""Canonical JSON and content hashing for the pure engine core."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+
+def canonical_bytes(value: Any) -> bytes:
+    """Return deterministic UTF-8 JSON with sorted keys and no insignificant whitespace."""
+    return json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def canonical_hash(value: Any) -> str:
+    """Return SHA-256 over canonical JSON, excluding the envelope's own hash.
+
+    This working assumption avoids a self-referential hash field. Only the
+    top-level ``content_hash`` member is excluded; nested references are content.
+    """
+    if isinstance(value, dict) and "content_hash" in value:
+        value = {key: item for key, item in value.items() if key != "content_hash"}
+    return "sha256:" + hashlib.sha256(canonical_bytes(value)).hexdigest()
