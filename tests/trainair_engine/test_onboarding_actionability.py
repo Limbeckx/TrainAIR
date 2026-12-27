@@ -14,6 +14,7 @@ import pytest
 
 from trainair_actionability import (
     BLOCKING,
+    ENGINE_DIAGNOSTIC_POLICY,
     FATAL_MAPPING_DIAGNOSTIC_CODES,
     MAPPING_DIAGNOSTIC_POLICY,
     NON_BLOCKING,
@@ -50,13 +51,16 @@ def codes(items: list[dict]) -> list[str]:
     return [item["code"] for item in items]
 
 
-def diagnostic(code: str, message: str = "synthetic diagnostic") -> dict:
-    return {
+def diagnostic(code: str, message: str = "synthetic diagnostic", *, status: str = "open", fields=None) -> dict:
+    item = {
         "code": code,
         "message": message,
-        "status": "open",
+        "status": status,
         "source": "synthetic-source",
     }
+    if fields is not None:
+        item["fields"] = list(fields)
+    return item
 
 
 def non_test_generated_output(**overrides) -> dict:
@@ -121,36 +125,190 @@ def test_open_availability_safety_and_unknown_field_diagnostics_block_actionabil
     assert blocker["rationale"]
 
 
-def test_profile_unmapped_is_non_blocking_but_unclassified_or_open_engine_diagnostic_blocks():
+def test_profile_unmapped_is_classified_non_blocking_and_does_not_account_unrelated_fields():
     profile = assess_actionability(
-        [diagnostic("PROFILE_FIELDS_UNMAPPED")],
+        [diagnostic("PROFILE_FIELDS_UNMAPPED", fields=["display_name", "email"])],
         ["display_name", "email"],
         non_test_generated_output(),
     )
-    assert profile.actionable is True
-    assert profile.blockers == []
+    assert profile.actionable is False  # no production approval state exists
+    assert "PROFILE_FIELDS_UNMAPPED" not in codes(profile.blockers)
+    assert "UNCLASSIFIED_UNMAPPED_FIELDS" not in codes(profile.blockers)
     assert profile.diagnostic_classifications[0]["classification"] == NON_BLOCKING
+    assert {
+        "RULE_VALIDATION_STATE_MISSING",
+        "PRODUCTION_ACTIVATION_STATE_MISSING",
+        "FEASIBILITY_STATE_MISSING",
+    } <= set(codes(profile.blockers))
 
-    unknown = assess_actionability(
-        [diagnostic("SOME_FUTURE_DIAGNOSTIC")],
-        [],
+    # A field list missing one field must not let the diagnostic account for both.
+    partial = assess_actionability(
+        [diagnostic("PROFILE_FIELDS_UNMAPPED", fields=["display_name"])],
+        ["display_name", "email"],
         non_test_generated_output(),
     )
-    assert unknown.actionable is False
-    assert "SOME_FUTURE_DIAGNOSTIC" in codes(unknown.blockers)
+    assert partial.actionable is False
+    unaccounted = next(item for item in partial.blockers if item["code"] == "UNCLASSIFIED_UNMAPPED_FIELDS")
+    assert "email" in unaccounted["message"]
+    assert "display_name" not in unaccounted["message"]
 
-    feasibility = assess_actionability(
+    # A profile diagnostic claiming an unrelated field does not account for it.
+    unrelated = assess_actionability(
+        [diagnostic("PROFILE_FIELDS_UNMAPPED", fields=["mystery_field"])],
+        ["mystery_field"],
+        non_test_generated_output(),
+    )
+    assert unrelated.actionable is False
+    assert "mystery_field" in next(
+        item["message"] for item in unrelated.blockers if item["code"] == "UNCLASSIFIED_UNMAPPED_FIELDS"
+    )
+
+    # No structured field metadata means no implicit accounting.
+    no_fields = assess_actionability(
+        [diagnostic("PROFILE_FIELDS_UNMAPPED")],
+        ["display_name"],
+        non_test_generated_output(),
+    )
+    assert "display_name" in next(
+        item["message"] for item in no_fields.blockers if item["code"] == "UNCLASSIFIED_UNMAPPED_FIELDS"
+    )
+
+
+def test_engine_diagnostics_block_for_external_validation_working_assumption_and_unknown_statuses():
+    assert ENGINE_DIAGNOSTIC_POLICY
+    assert all(policy.blocks_actionable for policy in ENGINE_DIAGNOSTIC_POLICY.values())
+
+    for status in ("external-validation", "working-assumption", "future-unknown-status"):
+        output = non_test_generated_output(diagnostics=[{
+            "code": "UNRESOLVED_REQUIRED_RULE",
+            "message": f"status {status}",
+            "status": status,
+            "source": "ENGINE-D11",
+        }])
+        assessment = assess_actionability([], [], output)
+        assert assessment.actionable is False
+        blocker = next(item for item in assessment.blockers if item["code"] == "UNRESOLVED_REQUIRED_RULE")
+        assert blocker["blocks_actionable"] is True
+        assert blocker["status"] == status
+        if status == "future-unknown-status":
+            assert blocker["classification"] == BLOCKING
+            assert "unknown" in blocker["rationale"].lower() and "fails closed" in blocker["rationale"].lower()
+
+    missing_status = non_test_generated_output(diagnostics=[{
+        "code": "FEASIBILITY_OPEN",
+        "message": "missing status",
+        "source": "engine-output.schema.json",
+    }])
+    assessment = assess_actionability([], [], missing_status)
+    assert assessment.actionable is False
+    blocker = next(item for item in assessment.blockers if item["code"] == "FEASIBILITY_OPEN")
+    assert blocker["classification"] == BLOCKING
+    assert "missing or unknown" in blocker["rationale"].lower()
+
+    unknown_code = non_test_generated_output(diagnostics=[{
+        "code": "SOME_NEW_ENGINE_DIAGNOSTIC",
+        "message": "unknown code",
+        "status": "confirmed",
+        "source": "future-engine",
+    }])
+    assessment = assess_actionability([], [], unknown_code)
+    assert assessment.actionable is False
+    blocker = next(item for item in assessment.blockers if item["code"] == "SOME_NEW_ENGINE_DIAGNOSTIC")
+    assert blocker["classification"] == BLOCKING
+    assert "unknown engine diagnostic code" in blocker["rationale"].lower()
+
+
+def test_assessment_requiring_external_validation_or_unknown_marker_blocks():
+    required = assess_actionability(
         [],
         [],
-        non_test_generated_output(diagnostics=[{
-            "code": "FEASIBILITY_OPEN",
-            "message": "Feasibility thresholds are open.",
-            "status": "open",
-            "source": "engine-output.schema.json",
+        non_test_generated_output(assessments=[{
+            "timing": "start",
+            "status": "confirmed-with-open-detail+external-validation",
+            "warning": "Protocol requires qualified external validation.",
+            "source": "ENG-D05",
+            "external_validation": True,
         }]),
     )
-    assert feasibility.actionable is False
-    assert "FEASIBILITY_OPEN" in codes(feasibility.blockers)
+    assert required.actionable is False
+    blocker = next(
+        item for item in required.blockers if item["code"] == "ASSESSMENT_REQUIRES_EXTERNAL_VALIDATION"
+    )
+    assert blocker["classification"] == REQUIRES_PRODUCT_DECISION
+    assert blocker["blocks_actionable"] is True
+
+    unknown = assess_actionability(
+        [],
+        [],
+        non_test_generated_output(assessments=[{
+            "timing": "start",
+            "status": "confirmed",
+            "warning": "marker missing",
+            "source": "ENG-D05",
+        }]),
+    )
+    assert unknown.actionable is False
+    assert "ASSESSMENT_EXTERNAL_VALIDATION_UNKNOWN" in codes(unknown.blockers)
+
+
+@pytest.mark.parametrize(
+    ("feasibility", "expected_code"),
+    [
+        (None, "FEASIBILITY_STATE_MISSING"),
+        ({"status": "open"}, "FEASIBILITY_UNRESOLVED"),
+        ({"status": "working-assumption"}, "FEASIBILITY_UNRESOLVED"),
+        ({"status": "some-future-feasibility"}, "FEASIBILITY_STATE_UNKNOWN"),
+        ({"status": "feasible"}, "FEASIBILITY_STATE_NOT_APPROVED"),
+    ],
+)
+def test_unresolved_unknown_or_missing_feasibility_blocks(feasibility, expected_code):
+    output = non_test_generated_output()
+    if feasibility is not None:
+        output["feasibility"] = feasibility
+    assessment = assess_actionability([], [], output)
+    assert assessment.actionable is False
+    assert expected_code in codes(assessment.blockers)
+
+
+def test_missing_or_unknown_production_approval_markers_never_infer_approval():
+    missing = assess_actionability(
+        [],
+        [],
+        non_test_generated_output(synthetic=False, test_only=False),
+    )
+    assert missing.actionable is False
+    assert {"RULE_VALIDATION_STATE_MISSING", "PRODUCTION_ACTIVATION_STATE_MISSING"} <= set(
+        codes(missing.blockers)
+    )
+
+    known_non_production = assess_actionability(
+        [],
+        [],
+        non_test_generated_output(
+            synthetic=False,
+            test_only=False,
+            rule_set_validation_status="test_only_complete",
+        ),
+        rule_validation_status="test_only_complete",
+        production_activation_status="test_only",
+    )
+    assert known_non_production.actionable is False
+    assert {
+        "RULE_VALIDATION_STATE_NOT_APPROVED",
+        "PRODUCTION_ACTIVATION_STATE_NOT_APPROVED",
+    } <= set(codes(known_non_production.blockers))
+
+    unknown = assess_actionability(
+        [],
+        [],
+        non_test_generated_output(synthetic=False, test_only=False),
+        rule_validation_status="future-validation-status",
+        production_activation_status="future-activation-status",
+    )
+    assert unknown.actionable is False
+    assert {"RULE_VALIDATION_STATE_UNKNOWN", "PRODUCTION_ACTIVATION_STATE_UNKNOWN"} <= set(
+        codes(unknown.blockers)
+    )
 
 
 def test_application_endpoint_hides_test_only_generated_sessions_and_workouts(validators):
@@ -162,6 +320,13 @@ def test_application_endpoint_hides_test_only_generated_sessions_and_workouts(va
     assert {"AVAILABILITY_UNMAPPED", "SAFETY_SCREENING_OPEN", "TEST_ONLY_OUTPUT"} <= set(
         codes(result.actionability.blockers)
     )
+    assert {
+        "ASSESSMENT_REQUIRES_EXTERNAL_VALIDATION",
+        "FEASIBILITY_UNRESOLVED",
+        "RULE_VALIDATION_STATE_NOT_APPROVED",
+        "PRODUCTION_ACTIVATION_STATE_NOT_APPROVED",
+    } <= set(codes(result.actionability.blockers))
+    assert "UNCLASSIFIED_UNMAPPED_FIELDS" not in codes(result.actionability.blockers)
     assert result.mapping_diagnostics  # mapping diagnostics remain separate and available
     assert result.preserved_submission["rider_id"] == base_submission()["rider_id"]
 
@@ -181,6 +346,7 @@ def test_unknown_field_diagnostic_blocks_actionable_output_and_preserves_submiss
     assert result.actionability_status == "blocked"
     assert result.engine_output is None
     assert "UNMAPPED_ONBOARDING_FIELDS" in codes(result.actionability.blockers)
+    assert "UNCLASSIFIED_UNMAPPED_FIELDS" not in codes(result.actionability.blockers)
     assert "mystery_field" in result.unmapped_fields
     assert result.preserved_submission["imported_values"]["mystery_field"] == "synthetic-extra"
 
@@ -199,6 +365,11 @@ def test_production_draft_remains_blocked_and_safeguard_never_produces_actionabl
     assert {"AVAILABILITY_UNMAPPED", "SAFETY_SCREENING_OPEN"} <= set(
         codes(result.actionability.blockers)
     )
+    assert {
+        "FEASIBILITY_UNRESOLVED",
+        "RULE_VALIDATION_STATE_NOT_APPROVED",
+        "PRODUCTION_ACTIVATION_STATE_NOT_APPROVED",
+    } <= set(codes(result.actionability.blockers))
     assert not list(validators["engine-output"].iter_errors(result.engine_output))
 
 

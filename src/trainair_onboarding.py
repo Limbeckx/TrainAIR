@@ -65,15 +65,19 @@ def diagnostic(
     *,
     status: str = "proposed",
     source: str = ADAPTER_SOURCE,
-) -> dict[str, str]:
+    fields: list[str] | None = None,
+) -> dict[str, Any]:
     """Return a plain mapping diagnostic kept outside engine-contract objects."""
-    return {"code": code, "message": message, "status": status, "source": source}
+    item: dict[str, Any] = {"code": code, "message": message, "status": status, "source": source}
+    if fields is not None:
+        item["fields"] = list(fields)
+    return item
 
 
 class OnboardingMappingError(ValueError):
     """Raised when a submission cannot be mapped without silent repair."""
 
-    def __init__(self, diagnostics: list[dict[str, str]]):
+    def __init__(self, diagnostics: list[dict[str, Any]]):
         self.diagnostics = sorted(diagnostics, key=lambda item: (item["code"], item["message"]))
         details = "; ".join(f"{item['code']}: {item['message']}" for item in self.diagnostics)
         super().__init__(details)
@@ -84,7 +88,7 @@ class OnboardingMapping:
     """Validated engine input plus separate mapping diagnostics and preserved input."""
 
     engine_input: dict[str, Any]
-    mapping_diagnostics: list[dict[str, str]]
+    mapping_diagnostics: list[dict[str, Any]]
     unmapped_fields: list[str]
     preserved_submission: dict[str, Any]
 
@@ -105,7 +109,7 @@ class OnboardingEngineResult:
         return self.mapping.engine_input
 
     @property
-    def mapping_diagnostics(self) -> list[dict[str, str]]:
+    def mapping_diagnostics(self) -> list[dict[str, Any]]:
         return self.mapping.mapping_diagnostics
 
     @property
@@ -142,7 +146,7 @@ class ActionableOnboardingResult:
         return self.mapping.engine_input
 
     @property
-    def mapping_diagnostics(self) -> list[dict[str, str]]:
+    def mapping_diagnostics(self) -> list[dict[str, Any]]:
         return self.mapping.mapping_diagnostics
 
     @property
@@ -187,7 +191,7 @@ def _validate_submission(
     validators: dict[str, Any],
     rule_set: dict[str, Any],
 ) -> None:
-    failures: list[dict[str, str]] = []
+    failures: list[dict[str, Any]] = []
     schema_messages = _schema_messages(validators["onboarding-submission"], submission)
     if schema_messages:
         failures.append(diagnostic(
@@ -363,11 +367,11 @@ def _map_fields(
     submission: dict[str, Any],
     effective: dict[str, Any],
     rule_set: dict[str, Any],
-) -> tuple[dict[str, Any], list[dict[str, str]], list[str]]:
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
     rider_id = submission["rider_id"]
     submission_id = submission["submission_id"]
     confirmed_at = submission["confirmed_at"]
-    diagnostics: list[dict[str, str]] = []
+    diagnostics: list[dict[str, Any]] = []
     unmapped: set[str] = set()
 
     for field in (
@@ -409,6 +413,7 @@ def _map_fields(
             + ", ".join(profile_seen),
             status="working-assumption",
             source="US-004",
+            fields=profile_seen,
         ))
     if availability_seen:
         diagnostics.append(diagnostic(
@@ -418,6 +423,7 @@ def _map_fields(
             + ", ".join(availability_seen),
             status="open",
             source="US-010",
+            fields=availability_seen,
         ))
     if critical_power_seen:
         diagnostics.append(diagnostic(
@@ -426,6 +432,7 @@ def _map_fields(
             + ", ".join(critical_power_seen),
             status="proposed",
             source="US-015",
+            fields=critical_power_seen,
         ))
     if unknown_seen:
         diagnostics.append(diagnostic(
@@ -434,6 +441,7 @@ def _map_fields(
             + ", ".join(unknown_seen),
             status="open",
             source="engine-input.schema.json",
+            fields=unknown_seen,
         ))
     diagnostics.append(diagnostic(
         "SAFETY_SCREENING_OPEN",
@@ -619,7 +627,15 @@ def run_onboarding_engine(
     mapping = _build_mapping(submission, rule_set, validators=validators)
     engine = ValidatedEngine(validators=validators) if validators is not None else ValidatedEngine()
     output = engine.generate_plan(mapping.engine_input, rule_set)
-    assessment = assess_actionability(mapping.mapping_diagnostics, mapping.unmapped_fields, output)
+    prototype = rule_set.get("rules", {}).get("prototype", {})
+    activation_status = prototype.get("activation") if isinstance(prototype, dict) else None
+    assessment = assess_actionability(
+        mapping.mapping_diagnostics,
+        mapping.unmapped_fields,
+        output,
+        rule_validation_status=output.get("rule_set_validation_status"),
+        production_activation_status=activation_status,
+    )
     if output.get("status") != "generated":
         exposed_output: dict[str, Any] | None = output
     elif assessment.actionable:

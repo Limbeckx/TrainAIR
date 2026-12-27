@@ -32,7 +32,7 @@
 
 **Affected files/tests:** `src/trainair_onboarding.py`, `tests/trainair_engine/test_onboarding_adapter.py`, `docs/engine/ONBOARDING_INTEGRATION.md`.
 
-**Follow-up in this PR:** `src/trainair_actionability.py` adds the classification/actionability safeguard outside the pure engine and contracted objects; `run_onboarding_engine` now returns a safeguarded `ActionableOnboardingResult` whose generated test-only or otherwise non-actionable output is withheld (`engine_output is None`, `actionable_output is None`). The explicit `run_synthetic_mechanics_proof` retains deterministic mechanics proof only for synthetic `test_only_complete` fixtures and refuses production/non-test fixtures. See `ONBOARDING_INTEGRATION.md`.
+**Follow-up in this PR:** `src/trainair_actionability.py` adds the classification/actionability safeguard outside the pure engine and contracted objects; `run_onboarding_engine` now returns a safeguarded `ActionableOnboardingResult` whose generated test-only or otherwise non-actionable output is withheld (`engine_output is None`, `actionable_output is None`). The safeguard fails closed on every engine diagnostic, unresolved/unknown feasibility, external-validation assessments, missing/unknown/unapproved rule-validation and production-activation states (no generated output is currently actionable), and per-field unmapped accounting. The explicit `run_synthetic_mechanics_proof` retains deterministic mechanics proof only for synthetic `test_only_complete` fixtures and refuses production/non-test fixtures. See `ONBOARDING_INTEGRATION.md`.
 
 ### F-02 — Confirmed defect (Medium, input boundary): mapping accepts non-finite numbers for directly copied numeric fields
 
@@ -142,7 +142,7 @@ rule activation remains an intentionally open broader decision.
 | Onboarding contains no prescription logic | Met for current implementation | `apps/web/src/OnboardingFlow.jsx` only builds a confirmed submission; adapter maps fields and delegates to `ValidatedEngine`; no progression/clinical/dose rules in adapter; tests/source scans and boundary tests. |
 | The engine does not own UI or device integrations | Met | `src/trainair_engine/` has no web/UI/Strava/Karoo imports; boundary test checks no onboarding/actionability imports; rule fixtures are synthetic only. |
 | Modules communicate through explicit interfaces | Met | JSON contracts for onboarding/engine input/output/rules, `ValidatedEngine` facade, `load_rule_set`, and adapter dataclasses; mapping diagnostics kept outside contracted objects. |
-| Modules have independent tests and boundary contract tests | Met | Engine/adapter tests (`tests/trainair_engine/`, 178 passing after this PR), contract tests (59 passing), web tests (16 passing) and build; explicit boundary tests and synthetic fixture proof. |
+| Modules have independent tests and boundary contract tests | Met | Engine/adapter tests (`tests/trainair_engine/`, 186 passing after this PR), contract tests (59 passing), web tests (16 passing) and build; explicit boundary tests and synthetic fixture proof. |
 | Allowed dependency directions are documented | Met | `docs/engine/ONBOARDING_INTEGRATION.md` dependency diagram, `docs/engine/README.md` architecture section, architecture-doc assertion test; this PR adds actionability module outside engine/contracts. |
 
 Other issues #4, #8–#12 remain open because not every acceptance criterion is

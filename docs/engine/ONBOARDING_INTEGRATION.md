@@ -246,13 +246,41 @@ produced. Codes: `ONBOARDING_SCHEMA_INVALID`, `SUBMISSION_NOT_OBJECT`,
 | `CRITICAL_POWER_NOT_SUBSTITUTED` | `proposed` | `blocking` | Yes | Critical power is not FTP; actionable planning requires resolved FTP semantics rather than an alternate metric. |
 
 Unclassified mapping diagnostics fail closed as `blocking` with a documented
-rationale. Additional safeguard blockers include `TEST_ONLY_OUTPUT`
-(`blocking`) for synthetic/test-only generated output, engine blocked-result
-diagnostics (`blocking`), unresolved generated engine diagnostics with status
-`open`/`proposed` (`requires_product_decision`), and
-`UNCLASSIFIED_UNMAPPED_FIELDS` (`blocking`) if unmapped fields lack an
-explanatory mapping diagnostic. A missing generated status also blocks. Unknown
-diagnostics cannot become actionable by omission.
+rationale. Mapping diagnostics for omitted fields include a `fields` array;
+each unmapped field must be explicitly listed in matching field metadata
+(`PROFILE_FIELDS_UNMAPPED` only `display_name`/`email`, `AVAILABILITY_UNMAPPED`
+only the five availability/scheduling fields,
+`CRITICAL_POWER_NOT_SUBSTITUTED` only `critical_power*`, and
+`UNMAPPED_ONBOARDING_FIELDS` only its listed unknown fields). One diagnostic
+cannot account for an unrelated unmapped field; unaccounted fields produce a
+`blocking` `UNCLASSIFIED_UNMAPPED_FIELDS` blocker.
+
+Engine handling is fail-closed:
+
+- Every engine diagnostic blocks actionable use unless explicitly classified
+  non-blocking with documented rationale. All current engine diagnostic codes
+  in `ENGINE_DIAGNOSTIC_POLICY` are `blocking`; unknown diagnostic codes and
+  missing/unknown diagnostic statuses (including `external-validation` and
+  `working-assumption` statuses) block. `TEST_ONLY_OUTPUT` is `blocking` for
+  synthetic/test-only generated output.
+- Every non-generated engine result blocks (`ENGINE_OUTPUT_NOT_GENERATED`).
+- Feasibility must be present with an explicitly approved state; no feasibility
+  state is currently approved, so `open`, `working-assumption`, known-but-
+  unapproved, missing, and unknown feasibility states all block
+  (`FEASIBILITY_UNRESOLVED`, `FEASIBILITY_STATE_NOT_APPROVED`,
+  `FEASIBILITY_STATE_MISSING`, `FEASIBILITY_STATE_UNKNOWN`).
+- Any assessment with `external_validation: true` or an external-validation
+  status blocks (`ASSESSMENT_REQUIRES_EXTERNAL_VALIDATION`); missing/unknown
+  external-validation markers block (`ASSESSMENT_EXTERNAL_VALIDATION_UNKNOWN`).
+- Rule-validation and production-activation states must be explicitly present,
+  known, and approved. No approved production validation/activation state
+  exists in current contracts, so missing/unknown/not-approved states block
+  (`RULE_VALIDATION_STATE_*` / `PRODUCTION_ACTIVATION_STATE_*`).
+  `synthetic=false`, `test_only=false`, or absent markers never imply approval;
+  until explicit production activation approval exists, no generated output is
+  actionable.
+- Unknown diagnostic codes/statuses and malformed diagnostic/assessment/
+  feasibility structures fail closed.
 
 ### Test-only mechanics proof quarantine
 
@@ -306,7 +334,7 @@ environment with `PYTHONPATH` cleared:
 
 ```sh
 env -u PYTHONPATH /home/hermes/.hermes/cache/scratch/trainair-engine-venv/bin/python -m pytest tests/trainair_engine -q
-# 178 passed in 3.26s
+# 186 passed in 3.28s
 
 env -u PYTHONPATH /home/hermes/.hermes/cache/scratch/trainair-engine-venv/bin/python -m pytest docs/contracts/tests/test_contracts.py -q
 # 59 passed in 0.34s
@@ -317,13 +345,13 @@ npm test
 # Tests       16 passed (16)
 
 npm run build
-# vite v7.3.8 production build succeeded (1.14s)
+# vite v7.3.8 production build succeeded (1.19s)
 ```
 
 The engine suite includes the adapter integration tests in
 `tests/trainair_engine/test_onboarding_adapter.py` (23 tests) and the
 application actionability tests in
-`tests/trainair_engine/test_onboarding_actionability.py` (14 tests), covering:
+`tests/trainair_engine/test_onboarding_actionability.py` (22 tests), covering:
 
 - imported/corrected/removed values and removal-correction conflicts;
 - cleared FTP group and incomplete provenance rejection;
@@ -339,6 +367,11 @@ application actionability tests in
 - actionability classifications/blockers, open availability/safety/unknown
   diagnostics blocking actionable output, test-only generated output withheld,
   and production draft remaining blocked;
+- fail-closed handling of every engine diagnostic, external-validation and
+  working-assumption/unknown statuses, unresolved/missing/unknown feasibility,
+  external-validation assessments, missing/unknown/unapproved production
+  rule-validation and activation states, and partially accounted unmapped
+  fields;
 - explicit synthetic/test-only mechanics proof quarantine and refusal of
   non-test fixtures.
 
