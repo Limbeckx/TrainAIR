@@ -1,26 +1,27 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schema.trainair.local/proposals/planning-request.schema.json",
-  "title": "Proposed versioned planning request for availability decisions",
+  "title": "Final-candidate proposed versioned planning request (0.2.0, unregistered)",
   "type": "object",
-  "x-contract-version": "0.2.0-proposed",
+  "x-contract-version": "0.2.0",
   "x-status": "proposed",
   "x-open-points": [
-    "This schema is an unregistered proposal under docs/contracts/proposals; it is not active in make_contract_validators, active contract tests, the onboarding adapter, or the engine until approved.",
-    "Exact field names, schema/contract version string, whether contract_version is a top-level required field, and the final schema ID require review.",
-    "Whether blocked-date end_date is inclusive and whether single-day blocks use start_date == end_date remains open.",
-    "Whether assessments count toward max_sessions_per_week remains open; recorded recommendation: they count. No assessment-count field is implemented here.",
-    "Ownership and value of any numeric minimum session duration remain open. No minimum is encoded; too-short windows must produce a conflict for rider review, never silent session movement or resizing.",
+    "Final-candidate schema version 0.2.0 for design review. It is an unregistered proposal under docs/contracts/proposals and is not active in make_contract_validators, active contract tests, the onboarding adapter, scheduling, or the engine until design approval and registration.",
+    "AV-10 remains confirmed-with-open-detail for remaining exact field names, final schema ID, and conflict-result/rider-confirmation details; the conflict/result boundary proposal is docs/contracts/proposals/scheduling-result.schema.json.",
+    "Blocked-date end_date is inclusive; single-day blocks use start_date == end_date; JSON Schema cannot enforce ordering, so application validation rejects start_date > end_date.",
+    "All seven weekday keys (mon..sun) are required; 0 means no target. Weekday minutes remain soft targets; any session outside targets requires explicit rider confirmation and soft must not become silent overbooking.",
+    "Start and week-8 FTP assessment placeholders count toward max_sessions_per_week; their protocols remain external-validation placeholders. Upper bound 7 mirrors the prototype and final exact constraint details are part of AV-10 field review.",
+    "AV-05: a too-short availability window means the availability window is shorter than the planned session duration. It produces a conflict for rider review; never silently shorten, lengthen, or move a session; no separate numeric training minimum is introduced or encoded.",
     "IANA timezone validation against the IANA database, travel behavior, and historical-plan timezone behavior remain open implementation details.",
-    "Raw availability notes are rider-only and deliberately absent; retention, encryption, support access, and deletion remain open and must be decided before real rider data is collected.",
-    "Hard/soft conflict handling is confirmed behavior but is not enforceable by JSON Schema; the application/scheduling boundary must block hard conflicts and ask the rider for both hard and soft conflicts without silent ranking."
+    "Raw availability notes are rider-only and deliberately absent from this contract and deterministic scheduling hashes/IDs; retention, encryption, support access, and deletion remain open and must be decided before real rider data is collected.",
+    "Hard conflicts block scheduling and ask the rider to adjust; soft conflicts ask the rider without silent ranking; sessions outside soft weekday targets require explicit rider confirmation; planned durations must come from an approved source or scheduling fails closed. No scheduling is implemented by this schema."
   ],
   "properties": {
     "contract_version": {
-      "const": "0.2.0-proposed",
-      "x-status": "proposed",
+      "const": "0.2.0",
+      "x-status": "confirmed",
       "x-open-points": [
-        "Final version string and versioning scheme are proposed pending review."
+        "Final-candidate version 0.2.0 is an approved default; schema registration and final schema ID remain pending design approval."
       ]
     },
     "request_id": {
@@ -33,21 +34,21 @@
       "$ref": "#/$defs/identifier",
       "x-status": "confirmed-with-open-detail",
       "x-open-points": [
-        "Traceability reference to the onboarding submission being reconfirmed; exact migration field naming remains proposed."
+        "Traceability reference to the onboarding submission being reconfirmed; exact migration field naming remains open under AV-10."
       ]
     },
     "confirmed_at": {
       "$ref": "#/$defs/timestamp",
       "x-status": "confirmed-with-open-detail",
       "x-open-points": [
-        "Timestamp of explicit reconfirmation of this planning request; it is not the plan start date. Exact field naming remains proposed."
+        "Timestamp of explicit reconfirmation of this planning request; it is not the plan start date. Exact field naming remains open under AV-10."
       ]
     },
     "confirmed_by_rider": {
       "const": true,
       "x-status": "confirmed-with-open-detail",
       "x-open-points": [
-        "Explicit rider reconfirmation marker for migration; exact representation remains proposed."
+        "Explicit rider reconfirmation marker for migration; no silent migration. Exact representation remains open under AV-10."
       ]
     },
     "plan_start_date": {
@@ -65,7 +66,7 @@
           "minLength": 1,
           "x-status": "confirmed-with-open-detail",
           "x-open-points": [
-            "Application-boundary validation against the IANA timezone database is proposed; exact validation mechanism remains open."
+            "IANA timezone is confirmed by the rider; application-boundary validation against the IANA timezone database is proposed, validation mechanism and exact field naming remain open."
           ]
         },
         "rider_confirmed": {
@@ -93,6 +94,7 @@
           "type": "array",
           "items": {
             "type": "object",
+            "description": "All-day inclusive blocked range; single-day blocks use start_date == end_date; application validation rejects start_date > end_date. Recurring commitments and timed blocks are deferred.",
             "properties": {
               "start_date": {
                 "$ref": "#/$defs/date"
@@ -108,13 +110,12 @@
             "additionalProperties": false,
             "x-status": "confirmed-with-open-detail",
             "x-open-points": [
-              "All-day blocked dates/ranges are supported; recurrence and timed blocks are deferred.",
-              "Inclusive versus exclusive end_date, ordering enforcement, and single-day representation remain open schema details."
+              "Approved defaults: end_date inclusive; single-day blocks use start_date == end_date; application validation rejects start_date > end_date. Recurring commitments and timed blocks are deferred; exact field naming remains under AV-10."
             ]
           },
           "x-status": "confirmed-with-open-detail",
           "x-open-points": [
-            "All-day blocked dates and date ranges are supported; recurring commitments and timed blocks are deferred."
+            "All-day blocked dates and inclusive date ranges are supported; recurring commitments and timed blocks are deferred."
           ]
         },
         "long_ride_day": {
@@ -128,7 +129,7 @@
             "sat",
             "sun"
           ],
-          "x-status": "confirmed-with-open-detail",
+          "x-status": "confirmed",
           "x-open-points": [
             "Hard constraint: the long ride cannot be moved silently; rider confirmation is required for any change."
           ]
@@ -137,10 +138,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 7,
-          "x-status": "confirmed-with-open-detail",
+          "x-status": "confirmed",
           "x-open-points": [
-            "Hard cap: sessions cannot exceed this value; the upper bound (7) mirrors the current prototype validation and final range is open.",
-            "Whether FTP assessments count toward this hard cap remains open; recorded recommendation: they count."
+            "Hard cap: sessions cannot exceed this value. Start and week-8 FTP assessment placeholders count toward this cap; their protocols remain external-validation placeholders.",
+            "Upper bound (7) mirrors the current prototype validation; final exact constraint details remain part of AV-10 field review."
           ]
         },
         "equipment_capabilities": {
@@ -171,7 +172,7 @@
       "x-status": "confirmed-with-open-detail",
       "x-open-points": [
         "Hard-constraint conflicts block scheduling and ask the rider to adjust; hard constraints are never silently relaxed.",
-        "Exact conflict response representation belongs to a separate application/result boundary proposal."
+        "Exact conflict response representation belongs to the proposed versioned scheduling-result boundary in docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md."
       ]
     },
     "soft_preferences": {
@@ -179,6 +180,7 @@
       "properties": {
         "weekday_targets": {
           "type": "object",
+          "description": "Soft weekday scheduling targets. All seven keys mon..sun are required; 0 means no target. Any session outside stated minutes requires explicit rider confirmation; soft must not become silent overbooking.",
           "properties": {
             "mon": {
               "type": "integer",
@@ -222,8 +224,9 @@
           "x-status": "confirmed-with-open-detail",
           "x-open-points": [
             "Weekday available minutes are soft scheduling targets, not hard upper bounds.",
+            "All seven keys mon..sun are required; 0 means no target (approved AV-10 default).",
             "Any session outside stated available minutes must be shown for explicit rider confirmation; soft must not become silent overbooking.",
-            "Whether all seven keys must be present or omitted days imply zero remains an exact schema detail for review."
+            "Exact soft-conflict/confirmation result fields remain open under AV-10 conflict-result details."
           ]
         },
         "indoor_outdoor_preference": {
@@ -248,7 +251,8 @@
       "x-open-points": [
         "Soft-preference conflicts ask the rider rather than applying a silent ranking.",
         "Sessions outside soft weekday targets require explicit rider confirmation; no silent overbooking.",
-        "A too-short availability window produces a conflict for rider review and must not silently shorten, lengthen, or move a session. No numeric minimum or conflict field is encoded here."
+        "AV-05 confirmed: a too-short availability window is shorter than the planned session duration; it produces a conflict for rider review and must not silently shorten, lengthen, or move a session. No separate numeric training minimum is introduced or encoded.",
+        "Planned session durations come from an approved source; if duration is unavailable/unapproved, scheduling fails closed and produces no scheduled sessions."
       ]
     }
   },
@@ -258,7 +262,7 @@
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
       "x-status": "proposed",
       "x-open-points": [
-        "Identifier format and generation remain proposed; synthetic UUID-like examples only."
+        "Identifier format/generation remain proposed; deterministic UUIDv5 and canonical hash implications are documented in docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md. Synthetic UUID-like examples only."
       ]
     },
     "rider_id": {
@@ -282,9 +286,9 @@
     "date": {
       "type": "string",
       "format": "date",
-      "x-status": "proposed",
+      "x-status": "confirmed-with-open-detail",
       "x-open-points": [
-        "Dates use ISO 8601 YYYY-MM-DD in the confirmed rider timezone context; exact scheduling boundary semantics remain proposed."
+        "Dates are ISO 8601 YYYY-MM-DD civil dates in the confirmed rider IANA timezone (not UTC-truncated); blocked-range end dates are inclusive and application validation rejects start_date > end_date. Timezone travel/historical behavior remains open; exact date/schema-ID details remain under AV-10."
       ]
     }
   },

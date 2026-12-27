@@ -151,11 +151,14 @@ The suite checks all schemas and synthetic valid/invalid fixtures, expected vali
 
 ## Unregistered proposals
 
-`docs/contracts/proposals/planning-request.schema.json` is the proposed AV-10
-versioned planning-request contract. It is deliberately **not** registered in
-the active contract list/tests or runtime until Eyup reviews and approves the
-AV-10 contract and migration proposal (`docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md`).
-The active 13-contract scope above is unchanged.
+`docs/contracts/proposals/planning-request.schema.json` is the final-candidate
+(version `0.2.0`) AV-10 versioned planning-request schema for design review.
+`docs/contracts/proposals/scheduling-result.schema.json` is the proposed
+conflict/rider-confirmation result boundary. Neither is registered in the active
+contract list/tests or runtime until Eyup approves the design proposals
+(`docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md` and
+`docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md`). The active 13-contract scope
+above is unchanged.
 
 ## Engine-foundation revisions
 

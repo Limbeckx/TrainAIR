@@ -72,8 +72,9 @@ MAPPING_DIAGNOSTIC_POLICY.update({
     "AVAILABILITY_UNMAPPED": DiagnosticPolicy(
         REQUIRES_PRODUCT_DECISION,
         True,
-        "Dated availability, plan-start-date, and timezone semantics are open product decisions; "
-        "actionable planning cannot proceed without an approved mapping.",
+        "Weekly availability scheduling is not mapped to dated engine input yet; recorded product "
+        "decisions exist, but weekly-to-dated scheduling is not implemented, so actionable planning "
+        "cannot proceed without an approved mapping.",
     ),
     "SAFETY_SCREENING_OPEN": DiagnosticPolicy(
         REQUIRES_PRODUCT_DECISION,

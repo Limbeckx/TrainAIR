@@ -75,13 +75,19 @@ The web prototype still only emits the local submission; it does not import or
 execute engine code.
 
 Availability product decisions are recorded in
-`docs/engine/AVAILABILITY_DECISIONS.md`: **AV-01 and AV-06 confirmed**;
-**AV-02, AV-03, AV-04, AV-05, AV-07, AV-08, AV-09, and AV-10
+`docs/engine/AVAILABILITY_DECISIONS.md`: **AV-01, AV-05, AV-06, and AV-07
+confirmed**; **AV-02, AV-03, AV-04, AV-08, AV-09, and AV-10
 confirmed-with-open-detail**, with narrower open details listed there. Recorded
 choices include rider-confirmed plan start date, detected-but-rider-confirmed
 IANA timezone, separate hard constraints and soft preferences, rider review for
-hard and soft conflicts, and explicit rider confirmation for sessions outside
-soft available-minute targets. Weekly-to-dated mapping is not implemented;
-`docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md` and the unregistered
-`docs/contracts/proposals/planning-request.schema.json` remain proposed pending
-review.
+hard and soft conflicts, explicit rider confirmation for sessions outside soft
+available-minute targets, too-short window conflicts without silent
+resizing/moving, and start/week-8 FTP assessment placeholders counting toward
+the session cap. AV-10 approved defaults set final-candidate version `0.2.0`,
+inclusive blocked ranges, single-day `start_date == end_date`, rejection of
+`start_date > end_date`, and all seven weekday keys required with `0` meaning no
+target. Weekly-to-dated mapping is not implemented;
+`docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md`,
+`docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md`, and the unregistered
+`docs/contracts/proposals/planning-request.schema.json` remain design proposals
+pending approval.

@@ -121,7 +121,7 @@ def test_maps_imported_values_deterministically_without_mutating_submission(vali
     } <= set(codes(mapping.mapping_diagnostics))
     availability_diag = next(item for item in mapping.mapping_diagnostics if item["code"] == "AVAILABILITY_UNMAPPED")
     assert availability_diag["status"] == "open"
-    assert "no approved plan-start-date or timezone mapping exists" in availability_diag["message"]
+    assert "recorded availability decisions do not yet have an approved weekly-to-dated scheduling implementation" in availability_diag["message"]
 
     repeated = map_confirmed_onboarding(deepcopy(original), PRODUCTION_DRAFT)
     assert repeated.engine_input == mapping.engine_input

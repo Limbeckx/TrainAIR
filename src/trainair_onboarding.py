@@ -418,8 +418,9 @@ def _map_fields(
     if availability_seen:
         diagnostics.append(diagnostic(
             "AVAILABILITY_UNMAPPED",
-            "weekly availability and scheduling preferences were omitted from engine-input because no "
-            "approved plan-start-date or timezone mapping exists; fields: "
+            "weekly availability and scheduling preferences were omitted from engine-input because "
+            "the recorded availability decisions do not yet have an approved weekly-to-dated "
+            "scheduling implementation; fields: "
             + ", ".join(availability_seen),
             status="open",
             source="US-010",

@@ -36,7 +36,7 @@ The core is `src/trainair_engine/`:
 - `in_memory.py`: the only executable storage adapter, scoped to one synthetic rider.
 - `adaptation.py`: pending-only placeholder proposal behavior; no approved-plan mutation.
 
-**No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, and `AV10_CONTRACT_MIGRATION_PROPOSAL.md` for review findings, recorded availability decisions, and the proposed unregistered planning-request contract/migration plan.
+**No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, and `AVAILABILITY_SCHEDULING_DESIGN.md` for review findings, recorded availability decisions, the final-candidate unregistered 0.2.0 planning-request contract/migration proposal, and the proposed application scheduling/conflict-result boundary.
 
 ## Deterministic identifiers and hashes
 
