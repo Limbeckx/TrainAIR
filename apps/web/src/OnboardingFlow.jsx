@@ -264,6 +264,11 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }, 0);
   }
 
+  function longRideDayIsAvailable(day) {
+    const row = dailyAvailability[day];
+    return Boolean(row?.enabled) && dailyHoursToMinutes(row.hours) !== null;
+  }
+
   function handleRidingSubmit(event) {
     event.preventDefault();
     if (!DAYS.some(([day]) => dailyAvailability[day].enabled)) {
@@ -303,10 +308,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       setError('Enter max sessions per week as a whole number from 1 to 7.');
       return;
     }
-    if (
-      !dailyAvailability[longRideDay].enabled
-      || dailyHoursToMinutes(dailyAvailability[longRideDay].hours) === null
-    ) {
+    if (!longRideDayIsAvailable(longRideDay)) {
       setError('Choose a long-ride day that is available with positive hours.');
       return;
     }
@@ -696,12 +698,26 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
                 <div className="field-grid">
                   <div className="field-group">
                     <label htmlFor="long-ride-day">Preferred long-ride day</label>
-                    <select id="long-ride-day" value={longRideDay} onChange={(event) => setLongRideDay(event.target.value)}>
-                      {[
-                        ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'],
-                        ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday'],
-                      ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    <select
+                      id="long-ride-day"
+                      value={longRideDay}
+                      aria-describedby={longRideDayIsAvailable(longRideDay) ? undefined : 'long-ride-day-hint'}
+                      onChange={(event) => setLongRideDay(event.target.value)}
+                    >
+                      {DAYS.map(([value, label]) => {
+                        const available = longRideDayIsAvailable(value);
+                        return (
+                          <option key={value} value={value} disabled={!available}>
+                            {available ? label : `${label} (unavailable)`}
+                          </option>
+                        );
+                      })}
                     </select>
+                    {!longRideDayIsAvailable(longRideDay) && (
+                      <p id="long-ride-day-hint" className="helper field-warning" role="status">
+                        Choose an available day with positive hours for your long ride.
+                      </p>
+                    )}
                   </div>
                   <div className="field-group">
                     <label htmlFor="plan-start-date">Plan start date</label>

@@ -95,6 +95,8 @@ describe('OnboardingFlow', () => {
     expect(experience).toHaveValue('Some structured rides');
     expect(screen.getByLabelText(/preferred long-ride day/i)).toHaveValue('sat');
     expect(screen.getByLabelText(/plan start date/i)).toHaveValue('2027-01-04');
+    expect(screen.getByRole('option', { name: /tuesday \(unavailable\)/i })).toBeDisabled();
+    expect(screen.getByRole('option', { name: /saturday/i })).toBeEnabled();
     expect(screen.getByLabelText(/max sessions/i)).toHaveValue(4);
     expect(screen.getByLabelText(/indoor or outdoor preference/i)).toHaveValue('outdoor');
     expect(screen.queryByLabelText(/iana time zone/i)).not.toBeInTheDocument();
@@ -194,10 +196,13 @@ describe('OnboardingFlow', () => {
 
     await user.type(screen.getByLabelText(/max sessions/i), '4');
     await user.click(screen.getByRole('checkbox', { name: /saturday available/i }));
+    expect(screen.getByText(/choose an available day with positive hours/i)).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /saturday \(unavailable\)/i })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/long-ride day/i);
 
     await user.selectOptions(screen.getByLabelText(/preferred long-ride day/i), 'sun');
+    expect(screen.queryByText(/choose an available day with positive hours/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('heading', { name: /effort/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /continue/i }));
