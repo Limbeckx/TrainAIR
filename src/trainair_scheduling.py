@@ -281,6 +281,24 @@ def _rule_reference(rule_set: Any) -> dict[str, str]:
     return {"rule_set_id": rule_set_id, "rule_set_version": version, "content_hash": content_hash}
 
 
+def _duration_value(value: Any) -> tuple[int | None, str | None, str | None]:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None, "DURATION_VALUE_MISSING", "session_duration_minutes value is missing or non-numeric."
+    if isinstance(value, int):
+        if abs(value) > 2**53:
+            return None, "DURATION_VALUE_INVALID", "session_duration_minutes value is outside the finite supported range."
+        number = float(value)
+    else:
+        number = value
+    if not math.isfinite(number):
+        return None, "DURATION_VALUE_NON_FINITE", "session_duration_minutes value is non-finite."
+    if number <= 0:
+        return None, "DURATION_VALUE_NON_POSITIVE", "session_duration_minutes value must be positive."
+    if not number.is_integer():
+        return None, "DURATION_VALUE_INVALID", "session_duration_minutes must be a whole number of minutes."
+    return int(number), None, None
+
+
 def _duration_info(rule_set: dict[str, Any], *, allow_test_only: bool) -> _DurationInfo:
     rules = rule_set.get("rules") if isinstance(rule_set.get("rules"), dict) else {}
     prototype = rules.get("prototype") if isinstance(rules.get("prototype"), dict) else {}
@@ -314,27 +332,21 @@ def _duration_info(rule_set: dict[str, Any], *, allow_test_only: bool) -> _Durat
             f"session_duration_minutes status {duration_rule.get('status')!r} is not usable ({expected_status} required).",
         )
     value = duration_rule.get("value")
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        return _DurationInfo(actual, None, None, None, "DURATION_VALUE_MISSING", "session_duration_minutes value is missing or non-numeric.")
-    if not math.isfinite(float(value)):
-        return _DurationInfo(actual, None, None, None, "DURATION_VALUE_NON_FINITE", "session_duration_minutes value is non-finite.")
-    if value <= 0:
-        return _DurationInfo(actual, None, None, None, "DURATION_VALUE_NON_POSITIVE", "session_duration_minutes value must be positive.")
-    if not float(value).is_integer():
-        return _DurationInfo(actual, None, None, None, "DURATION_VALUE_INVALID", "session_duration_minutes must be a whole number of minutes.")
-    duration_minutes = int(value)
+    duration_minutes, value_error, value_message = _duration_value(value)
+    if value_error is not None:
+        return _DurationInfo(actual, None, None, None, value_error, value_message)
+    assert duration_minutes is not None
     specs = prototype.get("synthetic_plan")
     if not isinstance(specs, list) or not specs:
         return _DurationInfo(actual, None, None, None, "PLANNED_SESSIONS_UNAVAILABLE", "No planned session prescription source is available.")
     for index, spec in enumerate(specs):
         if not isinstance(spec, dict):
             return _DurationInfo(actual, None, None, None, "PLANNED_SESSION_DURATION_MISSING", f"planned session {index} is not an object.")
-        spec_duration = spec.get("duration_minutes")
-        if not isinstance(spec_duration, (int, float)) or isinstance(spec_duration, bool) or not math.isfinite(float(spec_duration)):
-            return _DurationInfo(actual, None, None, None, "PLANNED_SESSION_DURATION_MISSING", f"planned session {index} duration is missing or non-finite.")
-        if spec_duration <= 0 or not float(spec_duration).is_integer():
-            return _DurationInfo(actual, None, None, None, "PLANNED_SESSION_DURATION_INVALID", f"planned session {index} duration must be a positive whole number.")
-        if int(spec_duration) != duration_minutes:
+        spec_duration, spec_error, spec_message = _duration_value(spec.get("duration_minutes"))
+        if spec_error is not None:
+            reason = "PLANNED_SESSION_DURATION_MISSING" if spec_error == "DURATION_VALUE_MISSING" else "PLANNED_SESSION_DURATION_INVALID"
+            return _DurationInfo(actual, None, None, None, reason, f"planned session {index}: {spec_message}")
+        if spec_duration != duration_minutes:
             return _DurationInfo(actual, None, None, None, "PLANNED_SESSION_DURATION_MISMATCH", f"planned session {index} duration does not match session_duration_minutes.")
     return _DurationInfo(actual, actual, duration_minutes, expected_status)
 
@@ -374,6 +386,7 @@ def _make_conflict(
     date_value: str | None = None,
     weekday: str | None = None,
     alternative_id: str | None = None,
+    week: int | None = None,
 ) -> dict[str, Any]:
     conflict_id = deterministic_id(
         "scheduling-conflict",
@@ -383,6 +396,7 @@ def _make_conflict(
         planned_session_key or "",
         date_value or "",
         alternative_id or "",
+        str(week) if week is not None else "",
     )
     conflict: dict[str, Any] = {
         "conflict_id": conflict_id,
@@ -402,6 +416,8 @@ def _make_conflict(
         conflict["weekday"] = weekday
     if alternative_id is not None:
         conflict["alternative_id"] = alternative_id
+    if week is not None:
+        conflict["week"] = week
     return conflict
 
 
@@ -635,11 +651,12 @@ def _evaluate_scheduling(
                 request_id,
                 KIND_HARD,
                 "SESSION_CAP_EXCEEDED",
-                f"Week {week} needs {total} sessions including {placeholder_counts[week]} assessment placeholder(s), exceeding max_sessions_per_week={max_sessions}.",
+                f"Week {week} needs {total} sessions including {max(0, placeholder_counts[week])} assessment placeholder(s), exceeding max_sessions_per_week={max_sessions}.",
                 blocks_scheduling=True,
                 rider_action=ACTION_ADJUST,
                 requires_explicit_rider_confirmation=False,
                 requires_alternative_selection=False,
+                week=week,
             ))
 
     long_weeks = Counter(item["week"] for item in planned_sessions if item["family"] == "long_endurance")
@@ -654,6 +671,7 @@ def _evaluate_scheduling(
                 rider_action=ACTION_ADJUST,
                 requires_explicit_rider_confirmation=False,
                 requires_alternative_selection=False,
+                week=week,
             ))
 
     plan_start = date.fromisoformat(planning_request["plan_start_date"])
@@ -967,6 +985,8 @@ def validate_scheduling_result(
         confirmation_by_conflict[item["conflict_id"]] = item
         _parse_timestamp(item["confirmed_at"], "confirmation.confirmed_at") if "confirmed_at" in item else None
         conflict = conflict_by_id[item["conflict_id"]]
+        if not (conflict["requires_explicit_rider_confirmation"] or conflict["requires_alternative_selection"]):
+            _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "confirmation attached to a conflict that does not require rider confirmation")
         if item["status"] == "confirmed":
             if item["explicit_rider_confirmation"] is not True or "confirmed_at" not in item:
                 _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "confirmed confirmation requires explicit confirmation and timestamp")
@@ -979,13 +999,24 @@ def validate_scheduling_result(
                 ]
                 if selected is None or len(matching) != 1:
                     _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "selected_alternative_id does not reference an alternative for the conflict session")
+            elif "selected_alternative_id" in item:
+                _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "selected_alternative_id only belongs to an alternative-selection conflict")
         elif item["explicit_rider_confirmation"] is not False:
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "pending/declined confirmation must not be explicit")
+        elif "selected_alternative_id" in item:
+            _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "selected_alternative_id requires a confirmed selection")
     alternative_by_id = {}
     for item in alternatives:
         aid = item["alternative_id"]
         if aid in alternative_by_id:
             _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"duplicate alternative_id {aid}")
+        try:
+            scheduled_day = date.fromisoformat(item["scheduled_date"])
+        except ValueError:
+            _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"alternative {aid} has an invalid scheduled_date")
+            raise AssertionError("unreachable")
+        if _weekday_label(scheduled_day) != item["weekday"]:
+            _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"alternative {aid} weekday does not match scheduled_date")
         alternative_by_id[aid] = item
     slot_ids: set[str] = set()
     slot_alternative_ids: set[str] = set()
@@ -1002,12 +1033,32 @@ def validate_scheduling_result(
                 _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"conflict {conflict['conflict_id']} is missing confirmation state")
         if conflict["blocks_scheduling"] and result["status"] != STATUS_BLOCKED:
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocking conflict requires blocked status")
-        if conflict.get("alternative_id") is not None and conflict["alternative_id"] not in alternative_by_id:
-            _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"conflict references unknown alternative {conflict['alternative_id']}")
+        if conflict.get("planned_session_key") is not None:
+            if not (result["status"] == STATUS_BLOCKED and conflict["blocks_scheduling"]):
+                if conflict["planned_session_key"] not in {alt["session_key"] for alt in alternatives}:
+                    _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "conflict planned_session_key does not reference a session with alternatives")
+        if conflict.get("alternative_id") is not None:
+            alternative = alternative_by_id.get(conflict["alternative_id"])
+            if alternative is None:
+                _fail("SCHEDULING_RESULT_REFERENCE_INVALID", f"conflict references unknown alternative {conflict['alternative_id']}")
+            if conflict.get("planned_session_key") != alternative["session_key"]:
+                _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "conflict planned_session_key does not match referenced alternative")
+            if conflict.get("date") != alternative["scheduled_date"] or conflict.get("weekday") != alternative["weekday"]:
+                _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "conflict date/weekday does not match referenced alternative")
+        if conflict.get("date") is not None and conflict.get("weekday") is not None:
+            try:
+                conflict_day = date.fromisoformat(conflict["date"])
+            except ValueError:
+                _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "conflict date is invalid")
+                raise AssertionError("unreachable")
+            if _weekday_label(conflict_day) != conflict["weekday"]:
+                _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "conflict weekday does not match conflict date")
 
     if result["status"] == STATUS_BLOCKED:
         if not any(item["blocks_scheduling"] for item in conflicts):
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result requires at least one blocking conflict")
+        if confirmations:
+            _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result must not contain rider confirmations")
         if slots:
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result must have empty planned_slots")
         if alternatives:

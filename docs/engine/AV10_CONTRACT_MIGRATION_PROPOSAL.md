@@ -98,7 +98,7 @@ duration approval. No production numeric training rule is activated.
 
 | Field | Type / constraint (active 0.2.0) | Decision source and notes |
 |---|---|---|
-| `contract_version` | const `"0.2.0"` | AV-10 approved default: final-candidate version 0.2.0. |
+| `contract_version` | const `"0.2.0"` | AV-10 approved default: active request version 0.2.0. |
 | `request_id` | UUID pattern | Synthetic/proposed identifier convention; deterministic derivation documented in scheduling design. |
 | `rider_id` | UUID pattern | Ownership working assumption. |
 | `source_submission_id` | UUID pattern | Traceability to the onboarding submission being reconfirmed. |

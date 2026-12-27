@@ -264,6 +264,10 @@
         },
         "alternative_id": {
           "$ref": "#/$defs/identifier"
+        },
+        "week": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
@@ -652,6 +656,9 @@
       },
       "then": {
         "properties": {
+          "confirmations": {
+            "maxItems": 0
+          },
           "placement_alternatives": {
             "maxItems": 0
           },

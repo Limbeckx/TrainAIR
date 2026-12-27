@@ -83,7 +83,7 @@ IANA timezone, separate hard constraints and soft preferences, rider review for
 hard and soft conflicts, explicit rider confirmation for sessions outside soft
 available-minute targets, too-short window conflicts without silent
 resizing/moving, and start/week-8 FTP assessment placeholders counting toward
-the session cap. AV-10 approved defaults set final-candidate version `0.2.0`,
+the session cap. AV-10 approved defaults set active version `0.2.0`,
 inclusive blocked ranges, single-day `start_date == end_date`, rejection of
 `start_date > end_date`, and all seven weekday keys required with `0` meaning no
 target. Weekly-to-dated mapping is not implemented;

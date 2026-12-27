@@ -277,6 +277,65 @@ def test_hard_constraints_blocked_dates_long_ride_equipment_and_assessment_cap()
     assert "sessions" not in result and "workouts" not in result and "plan_id" not in result
 
 
+def test_multi_week_conflicts_have_distinct_conflict_ids_and_return_blocked():
+    plan = plan_request(**{"hard_constraints.max_sessions_per_week": 3})
+    submission = load(SUBMISSION_FIXTURE)
+    base = load(COMPLETE_FIXTURE)
+    spec = base["rules"]["prototype"]["synthetic_plan"][0]
+    families = ["endurance", "threshold_development", "vo2_max", "long_endurance"]
+    sessions = []
+    for week in (1, 2):
+        for family in families:
+            item = deepcopy(spec)
+            item["week"] = week
+            item["family"] = family
+            item["date"] = f"2027-01-{4 + 7 * (week - 1):02d}"
+            sessions.append(item)
+    cap_rule = deepcopy(base)
+    cap_rule["rules"]["prototype"]["synthetic_plan"] = sessions
+    cap_rule["content_hash"] = canonical_hash(cap_rule)
+    cap_result = run_synthetic_scheduling_mechanics(plan, submission, cap_rule, {"confirmations": []})
+    assert cap_result["status"] == "blocked"
+    cap_conflicts = [item for item in cap_result["conflicts"] if item["reason_code"] == "SESSION_CAP_EXCEEDED"]
+    assert len(cap_conflicts) == 2
+    assert {item["week"] for item in cap_conflicts} == {1, 2}
+    assert len({item["conflict_id"] for item in cap_conflicts}) == 2
+
+    long_sessions = []
+    for week in (1, 2):
+        for index in range(2):
+            item = deepcopy(spec)
+            item["week"] = week
+            item["family"] = "long_endurance"
+            item["date"] = f"2027-01-{4 + 7 * (week - 1) + index:02d}"
+            long_sessions.append(item)
+    long_rule = deepcopy(base)
+    long_rule["rules"]["prototype"]["synthetic_plan"] = long_sessions
+    long_rule["content_hash"] = canonical_hash(long_rule)
+    long_plan = plan_request(**{"hard_constraints.max_sessions_per_week": 5})
+    long_result = run_synthetic_scheduling_mechanics(long_plan, submission, long_rule, {"confirmations": []})
+    assert long_result["status"] == "blocked"
+    long_conflicts = [item for item in long_result["conflicts"] if item["reason_code"] == "LONG_RIDE_DAY_CONFLICT"]
+    assert len(long_conflicts) == 2
+    assert {item["week"] for item in long_conflicts} == {1, 2}
+    assert len({item["conflict_id"] for item in long_conflicts}) == 2
+
+
+def test_huge_integer_duration_fails_closed_without_overflow():
+    rule = load(COMPLETE_FIXTURE)
+    huge = 10**400
+    rule["rules"]["prototype"]["required_numeric_rules"]["session_duration_minutes"]["value"] = huge
+    for spec in rule["rules"]["prototype"]["synthetic_plan"]:
+        spec["duration_minutes"] = huge
+    rule["content_hash"] = canonical_hash(rule)
+    result = run_synthetic_scheduling_mechanics(plan_request(), load(SUBMISSION_FIXTURE), rule, {"confirmations": []})
+    assert result["status"] == "blocked"
+    assert result["conflicts"][0]["kind"] == "planned_session_duration_unavailable"
+    assert result["conflicts"][0]["reason_code"] == "DURATION_VALUE_INVALID"
+    assert result["conflicts"][0]["blocks_scheduling"] is True
+    assert result["planned_slots"] == [] and result["placement_alternatives"] == []
+
+
 def test_long_ride_day_and_weekday_target_alternatives_without_silent_selection():
     result = run_synthetic_scheduling_mechanics(
         plan_request(), load(SUBMISSION_FIXTURE), load(COMPLETE_FIXTURE), {"confirmations": []}
@@ -476,6 +535,70 @@ def test_result_schema_conditional_invariants_and_application_cross_references()
             rider_decisions={"confirmations": []},
         )
     assert error.value.diagnostics[0]["code"] == "SCHEDULING_RESULT_REFERENCE_INVALID"
+
+
+def test_validation_rejects_dangling_session_and_conflict_alternative_mismatches():
+    pending = load(PENDING_EXAMPLE)
+
+    dangling_session = deepcopy(pending)
+    dangling_session["conflicts"][0]["planned_session_key"] = "***"
+    with pytest.raises(SchedulingValidationError) as error:
+        validate_scheduling_result(dangling_session)
+    assert error.value.diagnostics[0]["code"] == "SCHEDULING_RESULT_REFERENCE_INVALID"
+
+    bad_weekday = deepcopy(pending)
+    bad_weekday["placement_alternatives"][0]["weekday"] = "fri"
+    with pytest.raises(SchedulingValidationError) as error:
+        validate_scheduling_result(bad_weekday)
+    assert error.value.diagnostics[0]["code"] == "SCHEDULING_RESULT_REFERENCE_INVALID"
+
+    mismatch = deepcopy(pending)
+    alternative = mismatch["placement_alternatives"][0]
+    mismatch["conflicts"].append({
+        "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "kind": "outside_weekday_target",
+        "blocks_scheduling": False,
+        "rider_action": "explicit_confirmation",
+        "requires_explicit_rider_confirmation": True,
+        "requires_alternative_selection": False,
+        "reason_code": "NO_WEEKDAY_TARGET",
+        "message": "synthetic tampered date/weekday",
+        "planned_session_key": alternative["session_key"],
+        "date": "2027-01-05",
+        "weekday": "tue",
+        "alternative_id": alternative["alternative_id"],
+    })
+    mismatch["confirmations"].append({
+        "confirmation_id": "12121212-1212-4212-8212-121212121212",
+        "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "status": "pending",
+        "explicit_rider_confirmation": False,
+    })
+    with pytest.raises(SchedulingValidationError) as error:
+        validate_scheduling_result(mismatch)
+    assert error.value.diagnostics[0]["code"] == "SCHEDULING_RESULT_REFERENCE_INVALID"
+
+    blocked_confirmation = deepcopy(load(READY_EXAMPLE))
+    blocked_confirmation["status"] = "blocked"
+    blocked_confirmation["conflicts"] = [{
+        "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "kind": "hard_constraint",
+        "blocks_scheduling": True,
+        "rider_action": "adjust_schedule",
+        "requires_explicit_rider_confirmation": False,
+        "requires_alternative_selection": False,
+        "reason_code": "SYNTHETIC_BLOCK",
+        "message": "hard block must reject confirmations",
+    }]
+    blocked_confirmation["confirmations"] = [{
+        "confirmation_id": "99999999-9999-4999-8999-999999999999",
+        "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "status": "confirmed",
+        "explicit_rider_confirmation": True,
+        "confirmed_at": CONFIRM_TIME,
+    }]
+    with pytest.raises(SchedulingValidationError):
+        validate_scheduling_result(blocked_confirmation)
 
 
 def test_ready_for_engine_example_validates_but_runtime_never_returns_ready():

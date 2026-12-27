@@ -353,10 +353,13 @@ fixtures are activated. Implemented coverage is in
 
 ## 8. Explicit non-goals
 
-- No weekly-to-dated scheduling implementation, scheduler code, runtime
-  behavior change, or active contract registration.
+- No production engine generation integration, resolved-slot `engine-input`
+  contract, weekly-to-dated production scheduler, or runtime-reachable
+  `ready_for_engine`; the active application contracts and synthetic-only
+  mechanics do not generate sessions/workouts/plan IDs or actionable output.
 - No changes to production numeric training rules, rule activation, fixtures,
-  engine/adapter/actionability blocking behavior, or real rider data.
+  pure engine, onboarding adapter, or actionability blocking behavior; no real
+  rider data.
 - No post-processing of generated engine output; no silent mutation of approved
   plans; no plan version overwrites.
 - No invented planned-session duration, numeric training minimum, assessment
@@ -364,5 +367,7 @@ fixtures are activated. Implemented coverage is in
 - No recurrence, timed blocks, weather automation, travel/history automation,
   notes retention/encryption/support/deletion implementation, UI redesign,
   database/auth, or issue closure.
-- No decision-closure or implementation claim for open AV-10 exact field/
-  schema-ID/conflict-result details; those remain for Eyup's design approval.
+- No claim that remaining open AV-02/AV-03/AV-04/AV-08/AV-09/AV-10 details
+  (travel/history, notes privacy, future engine-contract/production-duration
+  approval) are decided; only the PR #54 approved design and explicitly scoped
+  application contracts/synthetic mechanics are implemented.
