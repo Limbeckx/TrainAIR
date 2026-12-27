@@ -22,7 +22,7 @@
       }
     ],
     "long_ride_day": "sat",
-    "max_sessions_per_week": 4,
+    "max_sessions_per_week": 5,
     "equipment_capabilities": {
       "indoor_setup": true
     }

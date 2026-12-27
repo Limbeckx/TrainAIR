@@ -1,33 +1,36 @@
 # Availability decision document
 
-**Status:** decisions recorded from Eyup's consolidated record and follow-up
-decisions. These are **product choices**, not implemented scheduling behavior.
-**AV-01, AV-05, AV-06, and AV-07 are confirmed.** **AV-02, AV-03, AV-04, AV-08,
-AV-09, and AV-10 are confirmed-with-open-detail**, with the remaining open
-details narrowed below. **AV-10 approved defaults:** final-candidate version
-`0.2.0`; inclusive blocked-date ranges; single-day blocks use
-`start_date == end_date`; application validation rejects
-`start_date > end_date`; all seven weekday keys are required, with `0` meaning
-no target. AV-10 remains **confirmed-with-open-detail** for remaining exact
-field, schema-ID, and conflict-result details. Timezone travel/history and notes
-privacy remain open.
+**Status:** Eyup approved the PR #54 design
+(https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge
+commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`).
+The approved application contracts are active: `planning-request` **0.2.0** and
+`scheduling-result` **0.1.0** with final schema IDs. Application validation and
+synthetic-only scheduling mechanics are implemented; production engine
+generation/scheduling is not integrated, and runtime `ready_for_engine` remains
+unreachable until a separate resolved-slot engine-input contract is approved.
 
-No weekly-to-dated availability mapping is implemented, no active
-`engine-input` contract is changed, and no production training rule is
+**AV-01, AV-05, AV-06, and AV-07 are confirmed.** **AV-02, AV-03, AV-04, AV-08,
+AV-09, and AV-10 are confirmed-with-open-detail**, retaining genuinely open
+travel/history, notes privacy, and future engine-contract/production-duration
+details. **AV-10 approved defaults:** version `0.2.0`; inclusive blocked-date
+ranges; single-day blocks use `start_date == end_date`; application validation
+rejects `start_date > end_date`; all seven weekday keys are required, with `0`
+meaning no target.
+
+No production weekly-to-dated engine integration is implemented, no
+`engine-input` active contract is changed, and no production training rule is
 activated.
 
-Related design-review documents:
+Related approved design and active contract files:
 
 - `AV10_CONTRACT_MIGRATION_PROPOSAL.md`
-- `AVAILABILITY_SCHEDULING_DESIGN.md`
-- Unregistered final-candidate schema:
-  `docs/contracts/proposals/planning-request.schema.json` (`0.2.0`)
-- Unregistered conflict/result boundary proposal:
-  `docs/contracts/proposals/scheduling-result.schema.json`
-
-The final-candidate schema, conflict/result boundary, migration plan, and
-scheduling design remain **unmerged review proposals pending design approval and
-registration**.
+- `AV10` scheduling design: `AVAILABILITY_SCHEDULING_DESIGN.md`
+- Active schema: `docs/contracts/planning-request.schema.json` (`0.2.0`)
+- Active schema: `docs/contracts/scheduling-result.schema.json` (`0.1.0`)
+- Synthetic examples: `docs/contracts/examples/planning-request.synthetic-example.json`,
+  `scheduling-result.synthetic-example.json`,
+  `scheduling-result.ready-for-engine.synthetic-example.json`
+- Application boundary: `src/trainair_scheduling.py`
 
 ## Current state (unchanged by this decision record)
 
@@ -59,7 +62,7 @@ registration**.
 | AV-07 | Long-ride day and maximum sessions | **confirmed** | Long-ride day and maximum sessions are both hard. The long ride cannot be moved silently, and the session cap cannot be exceeded. Start and week-8 FTP assessment placeholders count toward `max_sessions_per_week`; their protocols remain external-validation placeholders. |
 | AV-08 | Indoor/outdoor preference | **confirmed-with-open-detail** | Equipment capability is hard: if no indoor setup exists, indoor sessions cannot be prescribed. Indoor/outdoor preference is otherwise soft. Weather automation is deferred. |
 | AV-09 | Availability notes: necessity and privacy | **confirmed-with-open-detail** | Raw notes are rider-only and never sent to the engine or actionable output. Retention, encryption, support access, and deletion behavior remain open and must be decided before real rider data is collected. |
-| AV-10 | Versioned request contract and migration | **confirmed-with-open-detail** | Introduce a versioned application/request contract. Approved defaults: final-candidate version `0.2.0`, inclusive blocked ranges, single-day `start_date == end_date`, application rejection of `start_date > end_date`, and all seven weekday keys required with `0` meaning no target. Existing submissions must be reconfirmed rather than silently migrated. Exact field, schema-ID, and conflict-result details remain open. |
+| AV-10 | Versioned request contract and migration | **confirmed-with-open-detail** | Introduce a versioned application/request contract. Approved defaults: active version `0.2.0`, inclusive blocked ranges, single-day `start_date == end_date`, application rejection of `start_date > end_date`, and all seven weekday keys required with `0` meaning no target. Existing submissions must be reconfirmed rather than silently migrated. Active contracts: `planning-request` 0.2.0 and `scheduling-result` 0.1.0. Remaining open details are travel/history, notes privacy, and future resolved-slot engine-input/production-duration approval. |
 
 ## Combined rule
 
@@ -79,10 +82,10 @@ used as the plan start date. No automatic date derivation is approved.
 
 The application may detect a timezone suggestion, but the rider must confirm
 it. The confirmed **IANA timezone** identifier is stored with the plan (for
-example `Europe/Amsterdam`). The proposed schema uses a `time_zone` object with
+example `Europe/Amsterdam`). The active schema uses a `time_zone` object with
 `iana_id` and `rider_confirmed: true`, with application-boundary validation
 against the IANA database. **Open:** travel behavior and historical-plan
-timezone behavior; exact field naming is part of AV-10.
+timezone behavior.
 
 ### AV-03 — Hard availability versus soft preferences (confirmed-with-open-detail)
 
@@ -90,20 +93,19 @@ Hard constraints and soft preferences are separate. Weekday available minutes
 are **soft scheduling targets**, not hard upper bounds. All seven weekday keys
 (`mon`–`sun`) are required; `0` means no target. This combines with the combined
 rule above: any session outside stated minutes requires explicit rider
-confirmation; it is never silently scheduled. Exact soft-conflict result fields
-remain part of the AV-10 conflict-result details.
+confirmation; it is never silently scheduled. Result invariants are finalized in
+the active `scheduling-result` 0.1.0 contract; remaining open details are limited
+to future engine/travel/privacy work.
 
 ### AV-04 — Blocked dates and fixed commitments (confirmed-with-open-detail)
 
-All-day blocked dates and date ranges are supported. The approved candidate
+All-day blocked dates and date ranges are supported. The approved active
 semantics are:
 
 - `end_date` is **inclusive**;
 - a single-day block uses `start_date == end_date`;
 - application validation rejects `start_date > end_date`;
 - recurring commitments and timed blocks are deferred.
-
-Exact field naming and schema ID remain under AV-10 review.
 
 ### AV-05 — Too-short availability window (confirmed)
 
@@ -119,11 +121,10 @@ block scheduling rather than inventing a duration.
 
 Hard-constraint conflicts **block scheduling** and ask the rider to adjust.
 Soft-preference conflicts also **ask the rider** rather than applying a silent
-ranking. No silent priority/ranking is approved. The proposed versioned
+ranking. No silent priority/ranking is approved. The active versioned
 conflict/rider-confirmation result boundary is in
 `AVAILABILITY_SCHEDULING_DESIGN.md` and
-`docs/contracts/proposals/scheduling-result.schema.json`; exact result fields and
-schema ID remain open under AV-10.
+`docs/contracts/scheduling-result.schema.json` (version 0.1.0).
 
 ### AV-07 — Preferred long-ride day and maximum sessions (confirmed)
 
@@ -146,52 +147,46 @@ otherwise **soft**. Weather automation is **deferred**.
 Raw availability notes are **rider-only** and are never sent to the engine or
 actionable output. Retention, encryption, support access, and deletion behavior
 remain **open** and must be decided before real rider data is collected. Notes
-are deliberately omitted from the proposed planning-request contract and from
+are deliberately omitted from the active planning-request contract and from
 deterministic scheduling hashes/IDs.
 
 ### AV-10 — Versioned request contract and migration (confirmed-with-open-detail)
 
 Introduce a versioned application/request contract. Existing confirmed
 submissions must be **reconfirmed** by the rider rather than silently migrated.
-**Approved defaults:** final-candidate version `0.2.0`; inclusive blocked-date
-ranges; single-day blocks use `start_date == end_date`; application validation
-rejects `start_date > end_date`; all seven weekday keys are required, with `0`
-meaning no target. The final-candidate unregistered schema uses
-`contract_version: "0.2.0"` and `x-contract-version: "0.2.0"`, explicit
-`plan_start_date`, confirmed `time_zone`, separated `hard_constraints` and
-`soft_preferences`, and no raw notes. **Remaining AV-10 open details:** exact
-field names, final schema ID, conflict-result details, and migration-test
-implementation/approval. The schema remains unregistered until design approval;
-no runtime or active-contract behavior is changed.
+**Approved defaults:** version `0.2.0`; inclusive blocked-date ranges; single-day
+blocks use `start_date == end_date`; application validation rejects
+`start_date > end_date`; all seven weekday keys are required, with `0` meaning
+no target. The approved active contract is
+`docs/contracts/planning-request.schema.json` (`$id`
+`https://schema.trainair.local/planning-request.schema.json`,
+`contract_version: "0.2.0"`), with explicit `plan_start_date`, confirmed
+`time_zone`, separated `hard_constraints` and `soft_preferences`, and no raw
+notes. The companion active result contract is
+`docs/contracts/scheduling-result.schema.json` (`$id`
+`https://schema.trainair.local/scheduling-result.schema.json`, version `0.1.0`).
+**Remaining open details:** timezone travel/history, notes privacy/retention,
+future resolved-slot engine-input contract, and production planned-session-
+duration approval (the current production draft remains unresolved/blocked; only
+synthetic test-only mechanics are implemented).
 
 See `AV10_CONTRACT_MIGRATION_PROPOSAL.md`,
-`AVAILABILITY_SCHEDULING_DESIGN.md`, and
-`docs/contracts/proposals/planning-request.schema.json`.
+`AVAILABILITY_SCHEDULING_DESIGN.md`, and `src/trainair_scheduling.py`.
 
 ## Details still needing specification
 
-- Exact AV-10 field names, final schema ID, conflict-result details, and
-  migration-test implementation/approval.
+- Future resolved-slot engine-input contract and production planned-session
+  duration approval (runtime `ready_for_engine` is intentionally unreachable).
 - Timezone changes, travel, and historical-plan behavior.
 - Notes retention, encryption, support access, and deletion.
-
-Resolved and no longer open:
-
-- “Too short” is defined as availability window shorter than planned session
-  duration (AV-05 confirmed).
-- Start and week-8 FTP assessment placeholders count toward
-  `max_sessions_per_week`; protocols stay external-validation placeholders
-  (AV-07 confirmed).
-- Final-candidate request version `0.2.0`, inclusive blocked-date ranges,
-  single-day `start_date == end_date`, `start_date > end_date` rejection, and
-  seven required weekday keys with `0` meaning no target (AV-10 defaults).
 
 ## Approval status
 
 | Item | Status |
 |---|---|
 | AV-01, AV-05, AV-06, AV-07 | Confirmed |
-| AV-02, AV-03, AV-04, AV-08, AV-09, AV-10 | Confirmed-with-open-detail |
-| Final-candidate planning-request version `0.2.0` | Approved default; schema unregistered/pending design approval |
-| Weekly-to-dated scheduling implementation | Not started; design proposal pending approval |
-| Active contract/engine/actionability behavior | Unchanged; `AVAILABILITY_UNMAPPED` remains unresolved and blocks actionable output |
+| AV-02, AV-03, AV-04, AV-08, AV-09, AV-10 | Confirmed-with-open-detail (only travel/history, privacy, future engine-contract/production-duration details remain) |
+| Approved active application contracts | `planning-request` 0.2.0 and `scheduling-result` 0.1.0 registered with final schema IDs |
+| Application validation and synthetic-only scheduling mechanics | Implemented outside the pure engine; `ready_for_engine` gated/unreachable |
+| Production weekly-to-dated engine integration | Not implemented; no production duration/rule activation |
+| Existing engine/onboarding/actionability behavior | Pure engine/contracts unchanged; `AVAILABILITY_UNMAPPED` still blocks actionable output |

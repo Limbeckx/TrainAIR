@@ -19,7 +19,7 @@ classifies mapping diagnostics and withholds generated test-only or otherwise
 non-actionable output; it does not modify the pure engine or contracted
 `engine-input`/`engine-output` objects.
 
-Related documents: `REVIEW_PR51.md` (historical review of merged PR #51), `AVAILABILITY_DECISIONS.md` (recorded decisions: AV-01/05/06/07 confirmed; remaining confirmed-with-open-detail), `AV10_CONTRACT_MIGRATION_PROPOSAL.md` (final-candidate 0.2.0 unregistered request schema/migration plan pending design approval), and `AVAILABILITY_SCHEDULING_DESIGN.md` (application scheduling boundary, duration source, conflict/result boundary, ID/hash and date semantics).
+Related documents: `REVIEW_PR51.md` (historical review of merged PR #51), `AVAILABILITY_DECISIONS.md` (recorded decisions: AV-01/05/06/07 confirmed; AV-02/03/04/08/09/10 confirmed-with-open-detail for travel/privacy/future-engine details), `AV10_CONTRACT_MIGRATION_PROPOSAL.md` (active 0.2.0 request and 0.1.0 result contracts from approved PR #54 design), and `AVAILABILITY_SCHEDULING_DESIGN.md` (application scheduling boundary, duration source, conflict/result invariants, ID/hash and date semantics).
 
 ## Dependency direction
 
@@ -239,7 +239,7 @@ produced. Codes: `ONBOARDING_SCHEMA_INVALID`, `SUBMISSION_NOT_OBJECT`,
 | Non-fatal mapping diagnostic | Status | Classification | Blocks actionable | Rationale |
 |---|---|---|---|---|
 | `PROFILE_FIELDS_UNMAPPED` | `working-assumption` | `non-blocking` | No | `display_name`/`email` are profile fields intentionally excluded from `engine-input`; they do not change planning semantics. |
-| `AVAILABILITY_UNMAPPED` | `open` | `requires_product_decision` | Yes | Weekly-to-dated availability mapping is not implemented. Recorded decisions: AV-01/05/06/07 confirmed; AV-02/03/04/08/09/10 confirmed-with-open-detail, with narrower open details in `AVAILABILITY_DECISIONS.md`. AV-10 final-candidate 0.2.0 schema remains unregistered; scheduling design in `AVAILABILITY_SCHEDULING_DESIGN.md`. Actionable planning cannot proceed without approved implementation. |
+| `AVAILABILITY_UNMAPPED` | `open` | `requires_product_decision` | Yes | Weekly-to-dated availability mapping is not implemented. Recorded decisions: AV-01/05/06/07 confirmed; AV-02/03/04/08/09/10 confirmed-with-open-detail, with narrower open details in `AVAILABILITY_DECISIONS.md`. Active application contracts `planning-request` 0.2.0 and `scheduling-result` 0.1.0 plus synthetic-only mechanics are in `AVAILABILITY_SCHEDULING_DESIGN.md`/`src/trainair_scheduling.py`; production engine scheduling remains unimplemented. |
 | `SAFETY_SCREENING_OPEN` | `open` | `requires_product_decision` | Yes | Adult confirmation is eligibility only, not clinical clearance; screening wording/outcomes require qualified review and a product decision. |
 | `UNMAPPED_ONBOARDING_FIELDS` | `open` | `blocking` | Yes | Unknown/unsupported effective fields cannot be silently ignored for actionable planning; each must be mapped or explicitly resolved. |
 | `CRITICAL_POWER_NOT_SUBSTITUTED` | `proposed` | `blocking` | Yes | Critical power is not FTP; actionable planning requires resolved FTP semantics rather than an alternate metric. |
@@ -308,16 +308,19 @@ modified or activated.
   window shorter than planned session duration; no separate numeric training
   minimum is introduced. AV-07 confirms start and week-8 FTP assessment
   placeholders count toward `max_sessions_per_week` (protocols remain
-  external-validation placeholders). AV-10 approved defaults set final-candidate
+  external-validation placeholders). AV-10 approved defaults set active request
   version `0.2.0`, inclusive blocked ranges with single-day
   `start_date == end_date`, rejection of `start_date > end_date`, and all seven
-  weekday keys required with `0` meaning no target. Remaining narrow open details
-  are exact AV-10 field/schema-ID/conflict-result details, notes
-  privacy/retention, and timezone travel/history. No weekly-to-dated mapping is
-  implemented. The adapter omits the field, reports `AVAILABILITY_UNMAPPED`,
-  preserves the entire original submission, and the safeguard blocks actionable
-  output; it does not invent dates, add unapproved properties, or weaken the
-  schema.
+  weekday keys required with `0` meaning no target. Active application
+  contracts are `planning-request` 0.2.0 and `scheduling-result` 0.1.0, with
+  synthetic-only scheduling mechanics in `src/trainair_scheduling.py`;
+  `ready_for_engine` is gated/unreachable in runtime. Remaining narrow open
+  details are future resolved-slot engine-input/production-duration approval,
+  notes privacy/retention, and timezone travel/history. No weekly-to-dated
+  production engine mapping is implemented. The adapter omits the field,
+  reports `AVAILABILITY_UNMAPPED`, preserves the entire original submission,
+  and the safeguard blocks actionable output; it does not invent dates, add
+  unapproved properties, or weaken the schema.
 - **Safety:** `adult_confirmed` is an eligibility confirmation, not clinical
   clearance. No screening questions, outcomes, restrictions, or clinical
   wording are invented. `safety_restrictions` is omitted with
@@ -406,10 +409,11 @@ changed.
   detected-but-rider-confirmed IANA timezone, separate hard constraints and soft
   preferences, rider review for hard and soft conflicts, explicit rider
   confirmation for sessions outside soft available-minute targets, and
-  too-short window conflicts without silent session resizing/moving. The AV-10
-  final-candidate 0.2.0 contract/migration remains pending design approval in
-  `AV10_CONTRACT_MIGRATION_PROPOSAL.md`; scheduling boundary and conflict/result
-  proposal are in `AVAILABILITY_SCHEDULING_DESIGN.md`.
+  too-short window conflicts without silent session resizing/moving. Active
+  application contracts (PR #54 design approved, `fcf7cb9`) and synthetic-only
+  mechanics are in `AV10_CONTRACT_MIGRATION_PROPOSAL.md` and
+  `AVAILABILITY_SCHEDULING_DESIGN.md`; production engine scheduling and runtime
+  `ready_for_engine` remain unimplemented/gated.
 - Reviewed safety screening behavior and wording; no clinical decision is made
   by this adapter, and `SAFETY_SCREENING_OPEN` blocks actionable output.
 - Broader engine support for `event`, `get_fit`, `ride_farther`, and 12-week

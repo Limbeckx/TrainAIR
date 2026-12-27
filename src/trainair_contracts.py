@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = (
     "onboarding-submission", "goal", "engine-input", "engine-output", "engine-rule-set",
     "training-session", "structured-workout", "rider-feedback", "plan-change-proposal",
+    "planning-request", "scheduling-result",
 )
 
 

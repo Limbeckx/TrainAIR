@@ -629,5 +629,173 @@
         "Rule contents, activation, editing permissions, rollback and audit remain open."
       ]
     }
+  ],
+  "planning-request": [
+    {
+      "contract_version": "0.2.0",
+      "request_id": "66666666-6666-4666-8666-666666666666",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "source_submission_id": "44444444-4444-4444-8444-444444444444",
+      "confirmed_at": "2026-12-27T10:00:00Z",
+      "confirmed_by_rider": true,
+      "plan_start_date": "2027-01-04",
+      "time_zone": {
+        "iana_id": "Europe/Amsterdam",
+        "rider_confirmed": true
+      },
+      "hard_constraints": {
+        "blocked_dates": [
+          {
+            "start_date": "2027-02-15",
+            "end_date": "2027-02-19"
+          },
+          {
+            "start_date": "2027-03-02",
+            "end_date": "2027-03-02"
+          }
+        ],
+        "long_ride_day": "sat",
+        "max_sessions_per_week": 5,
+        "equipment_capabilities": {
+          "indoor_setup": true
+        }
+      },
+      "soft_preferences": {
+        "weekday_targets": {
+          "mon": 60,
+          "tue": 0,
+          "wed": 60,
+          "thu": 0,
+          "fri": 0,
+          "sat": 120,
+          "sun": 60
+        },
+        "indoor_outdoor_preference": "outdoor"
+      }
+    }
+  ],
+  "scheduling-result": [
+    {
+      "result_version": "0.1.0",
+      "result_id": "77777777-7777-4777-8777-777777777777",
+      "request_id": "66666666-6666-4666-8666-666666666666",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "source_submission_id": "44444444-4444-4444-8444-444444444444",
+      "plan_start_date": "2027-01-04",
+      "time_zone_iana": "Europe/Amsterdam",
+      "input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "synthetic": true,
+      "test_only": true,
+      "status": "confirmation_required",
+      "rule_set_reference": {
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "rule_set_version": "0.1.0-test",
+        "content_hash": "sha256:b404ce31c765c4638277dac8d9608718eec886b2c24a2548aa98569a21f28567",
+        "approval_status": "test-only"
+      },
+      "conflicts": [
+        {
+          "conflict_id": "88888888-8888-4888-8888-888888888888",
+          "kind": "soft_conflict",
+          "blocks_scheduling": false,
+          "rider_action": "select_alternative",
+          "requires_explicit_rider_confirmation": true,
+          "requires_alternative_selection": true,
+          "reason_code": "MULTIPLE_SOFT_PLACEMENT_ALTERNATIVES",
+          "message": "Multiple soft placement alternatives exist; explicit rider selection is required without silent ranking.",
+          "planned_session_key": "synthetic-session-1"
+        }
+      ],
+      "confirmations": [
+        {
+          "confirmation_id": "99999999-9999-4999-8999-999999999999",
+          "conflict_id": "88888888-8888-4888-8888-888888888888",
+          "status": "pending",
+          "explicit_rider_confirmation": false
+        }
+      ],
+      "placement_alternatives": [
+        {
+          "alternative_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "session_key": "synthetic-session-1",
+          "week": 1,
+          "scheduled_date": "2027-01-04",
+          "weekday": "mon",
+          "duration_minutes": 45,
+          "duration_source": {
+            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "rule_set_version": "0.1.0-test",
+            "content_hash": "sha256:b404ce31c765c4638277dac8d9608718eec886b2c24a2548aa98569a21f28567",
+            "approval_status": "test-only",
+            "duration_rule": "session_duration_minutes",
+            "duration_rule_status": "test-only"
+          },
+          "environment": "outdoor",
+          "requires_explicit_rider_confirmation": false
+        },
+        {
+          "alternative_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "session_key": "synthetic-session-1",
+          "week": 1,
+          "scheduled_date": "2027-01-05",
+          "weekday": "tue",
+          "duration_minutes": 45,
+          "duration_source": {
+            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "rule_set_version": "0.1.0-test",
+            "content_hash": "sha256:b404ce31c765c4638277dac8d9608718eec886b2c24a2548aa98569a21f28567",
+            "approval_status": "test-only",
+            "duration_rule": "session_duration_minutes",
+            "duration_rule_status": "test-only"
+          },
+          "environment": "outdoor",
+          "requires_explicit_rider_confirmation": true
+        }
+      ],
+      "planned_slots": []
+    },
+    {
+      "result_version": "0.1.0",
+      "result_id": "77777777-7777-4777-8777-777777777778",
+      "request_id": "66666666-6666-4666-8666-666666666666",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "source_submission_id": "44444444-4444-4444-8444-444444444444",
+      "plan_start_date": "2027-01-04",
+      "time_zone_iana": "Europe/Amsterdam",
+      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "synthetic": false,
+      "test_only": false,
+      "status": "ready_for_engine",
+      "rule_set_reference": {
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "rule_set_version": "1.0.0-synthetic-example",
+        "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "approval_status": "approved"
+      },
+      "conflicts": [],
+      "confirmations": [],
+      "placement_alternatives": [],
+      "planned_slots": [
+        {
+          "slot_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "alternative_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "session_key": "synthetic-session-1",
+          "week": 1,
+          "scheduled_date": "2027-01-04",
+          "weekday": "mon",
+          "duration_minutes": 45,
+          "duration_source": {
+            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "rule_set_version": "1.0.0-synthetic-example",
+            "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "approval_status": "approved",
+            "duration_rule": "session_duration_minutes",
+            "duration_rule_status": "confirmed"
+          },
+          "environment": "outdoor",
+          "requires_explicit_rider_confirmation": false
+        }
+      ]
+    }
   ]
 }

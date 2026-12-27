@@ -83,11 +83,13 @@ IANA timezone, separate hard constraints and soft preferences, rider review for
 hard and soft conflicts, explicit rider confirmation for sessions outside soft
 available-minute targets, too-short window conflicts without silent
 resizing/moving, and start/week-8 FTP assessment placeholders counting toward
-the session cap. AV-10 approved defaults set final-candidate version `0.2.0`,
+the session cap. AV-10 approved defaults set active version `0.2.0`,
 inclusive blocked ranges, single-day `start_date == end_date`, rejection of
 `start_date > end_date`, and all seven weekday keys required with `0` meaning no
 target. Weekly-to-dated mapping is not implemented;
-`docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md`,
-`docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md`, and the unregistered
-`docs/contracts/proposals/planning-request.schema.json` remain design proposals
-pending approval.
+Pending confirmation/selection is returned as `confirmation_required` with
+competing alternatives and no planned slots. Active application contracts
+`planning-request` 0.2.0 and `scheduling-result` 0.1.0 and synthetic-only
+mechanics are implemented; production engine scheduling and runtime
+`ready_for_engine` remain unimplemented/gated. See
+`docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md` and `src/trainair_scheduling.py`.

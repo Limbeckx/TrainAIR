@@ -96,15 +96,20 @@
 The availability statements in this historical PR #51 review — including the
 “Open product/contract decisions” bullet above that says availability decisions
 are open — describe the state at the time of that review and are preserved as
-historical findings. They are superseded by PR #53 and
-`docs/engine/AVAILABILITY_DECISIONS.md`: AV-01 and AV-06 are now **confirmed**;
-AV-02, AV-03, AV-04, AV-05, AV-07, AV-08, AV-09, and AV-10 are
-**confirmed-with-open-detail**, with the narrower remaining open details listed
-there. Weekly-to-dated scheduling remains unimplemented and the AV-10 contract/
-migration proposal remains pending review. Follow-up design-review decisions
-(AV-05 and AV-07 **confirmed**; AV-10 final-candidate version `0.2.0`) are
-recorded in `AVAILABILITY_DECISIONS.md` and the scheduling design in
-`AVAILABILITY_SCHEDULING_DESIGN.md`.
+historical findings. They were superseded first by PR #53 and
+`docs/engine/AVAILABILITY_DECISIONS.md`: at that PR #53 stage AV-01 and AV-06
+were **confirmed**, and AV-02, AV-03, AV-04, AV-05, AV-07, AV-08, AV-09, and
+AV-10 were **confirmed-with-open-detail**. Follow-up design review approved in
+PR #54 confirmed AV-05 and AV-07 and recorded AV-10 approved defaults
+(`0.2.0`), at
+https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656 (merge
+commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`);
+active application contracts and synthetic-only mechanics are documented in
+`AVAILABILITY_SCHEDULING_DESIGN.md`. Current status: AV-01, AV-05, AV-06, and
+AV-07 **confirmed**; AV-02, AV-03, AV-04, AV-08, AV-09, and AV-10
+**confirmed-with-open-detail** for travel/history, notes privacy, and future
+engine-contract/production-duration details. Weekly-to-dated production
+scheduling remains unimplemented.
 
 ## Verified behaviors without findings
 

@@ -1,0 +1,773 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/scheduling-result.schema.json",
+  "title": "Versioned scheduling conflict and rider-confirmation result (0.1.0)",
+  "type": "object",
+  "x-contract-version": "0.1.0",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "Finalized version 0.1.0 for review from Eyup's PR #54 design approval (https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge commit fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1).",
+    "This is an application scheduling-boundary result, not engine-output. It never carries generated engine sessions/workouts/plan IDs and must not post-process or mutate approved plans.",
+    "ready_for_engine is unreachable in runtime until a separate resolved-slot engine-input contract and production duration approval exist; only schema/application validation currently exercises its conditional shape.",
+    "Exact future resolved-slot engine-input shape and production planned-session-duration approval remain open; no production numeric training rule is approved by this schema.",
+    "Assessment placeholders count toward max_sessions_per_week without inventing protocols or durations; their protocols remain external-validation placeholders.",
+    "Raw availability notes are excluded; retention, encryption, support access, and deletion remain open until decided before real rider data."
+  ],
+  "properties": {
+    "result_version": {
+      "const": "0.1.0",
+      "x-status": "confirmed"
+    },
+    "result_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "request_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "source_submission_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "plan_start_date": {
+      "$ref": "#/$defs/date"
+    },
+    "time_zone_iana": {
+      "type": "string",
+      "minLength": 1,
+      "x-status": "confirmed-with-open-detail"
+    },
+    "input_hash": {
+      "$ref": "#/$defs/sha256"
+    },
+    "synthetic": {
+      "type": "boolean",
+      "x-status": "confirmed"
+    },
+    "test_only": {
+      "type": "boolean",
+      "x-status": "confirmed"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "blocked",
+        "confirmation_required",
+        "ready_for_engine"
+      ],
+      "x-status": "confirmed"
+    },
+    "rule_set_reference": {
+      "type": "object",
+      "properties": {
+        "rule_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "rule_set_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "approval_status": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "test-only",
+            "unapproved"
+          ]
+        }
+      },
+      "required": [
+        "rule_set_id",
+        "rule_set_version",
+        "content_hash",
+        "approval_status"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed"
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/conflict"
+      }
+    },
+    "confirmations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/confirmation"
+      }
+    },
+    "placement_alternatives": {
+      "type": "array",
+      "description": "Competing candidate placements returned for explicit rider choice; deterministic stable order is not a preference ranking. Never an engine session/workout or approved plan.",
+      "items": {
+        "$ref": "#/$defs/placement_alternative"
+      }
+    },
+    "planned_slots": {
+      "type": "array",
+      "description": "Resolved immutable schedule slots for a future approved engine-input boundary. Empty for blocked and confirmation_required results; no post-generation mutation.",
+      "items": {
+        "$ref": "#/$defs/planned_slot"
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "confirmed"
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "x-status": "confirmed"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "x-status": "confirmed-with-open-detail"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "confirmed"
+    },
+    "weekday": {
+      "type": "string",
+      "enum": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun"
+      ],
+      "x-status": "confirmed"
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "indoor",
+        "outdoor",
+        "unspecified"
+      ],
+      "x-status": "confirmed-with-open-detail"
+    },
+    "duration_source": {
+      "type": "object",
+      "description": "Structured, verifiable rule-set and duration provenance; free-text duration_source is not accepted.",
+      "properties": {
+        "rule_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "rule_set_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "approval_status": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "test-only"
+          ]
+        },
+        "duration_rule": {
+          "const": "session_duration_minutes"
+        },
+        "duration_rule_status": {
+          "type": "string",
+          "enum": [
+            "confirmed",
+            "test-only"
+          ]
+        }
+      },
+      "required": [
+        "rule_set_id",
+        "rule_set_version",
+        "content_hash",
+        "approval_status",
+        "duration_rule",
+        "duration_rule_status"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed"
+    },
+    "conflict": {
+      "type": "object",
+      "properties": {
+        "conflict_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "hard_constraint",
+            "soft_conflict",
+            "outside_weekday_target",
+            "outside_weekday_target_and_too_short_window",
+            "planned_session_duration_unavailable",
+            "assessment_placeholder_unavailable",
+            "resolved_slot_engine_contract_unavailable"
+          ]
+        },
+        "blocks_scheduling": {
+          "type": "boolean"
+        },
+        "rider_action": {
+          "type": "string",
+          "enum": [
+            "adjust_schedule",
+            "explicit_confirmation",
+            "select_alternative",
+            "resolve_blocking_condition"
+          ]
+        },
+        "requires_explicit_rider_confirmation": {
+          "type": "boolean"
+        },
+        "requires_alternative_selection": {
+          "type": "boolean"
+        },
+        "reason_code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "planned_session_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "date": {
+          "$ref": "#/$defs/date"
+        },
+        "weekday": {
+          "$ref": "#/$defs/weekday"
+        },
+        "alternative_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "week": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "conflict_id",
+        "kind",
+        "blocks_scheduling",
+        "rider_action",
+        "requires_explicit_rider_confirmation",
+        "requires_alternative_selection",
+        "reason_code",
+        "message"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "hard_constraint"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "blocks_scheduling": {
+                "const": true
+              },
+              "rider_action": {
+                "const": "adjust_schedule"
+              },
+              "requires_explicit_rider_confirmation": {
+                "const": false
+              },
+              "requires_alternative_selection": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "planned_session_duration_unavailable",
+                  "assessment_placeholder_unavailable",
+                  "resolved_slot_engine_contract_unavailable"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "blocks_scheduling": {
+                "const": true
+              },
+              "rider_action": {
+                "const": "resolve_blocking_condition"
+              },
+              "requires_explicit_rider_confirmation": {
+                "const": false
+              },
+              "requires_alternative_selection": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "soft_conflict"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "blocks_scheduling": {
+                "const": false
+              },
+              "rider_action": {
+                "const": "select_alternative"
+              },
+              "requires_explicit_rider_confirmation": {
+                "const": true
+              },
+              "requires_alternative_selection": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "outside_weekday_target",
+                  "outside_weekday_target_and_too_short_window"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "blocks_scheduling": {
+                "const": false
+              },
+              "rider_action": {
+                "const": "explicit_confirmation"
+              },
+              "requires_explicit_rider_confirmation": {
+                "const": true
+              },
+              "requires_alternative_selection": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "confirmation": {
+      "type": "object",
+      "properties": {
+        "confirmation_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "conflict_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "confirmed",
+            "declined"
+          ]
+        },
+        "explicit_rider_confirmation": {
+          "type": "boolean"
+        },
+        "confirmed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "selected_alternative_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      },
+      "required": [
+        "confirmation_id",
+        "conflict_id",
+        "status",
+        "explicit_rider_confirmation"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "confirmed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "confirmed_at"
+            ],
+            "properties": {
+              "explicit_rider_confirmation": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "pending",
+                  "declined"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "explicit_rider_confirmation": {
+                "const": false
+              },
+              "confirmed_at": false,
+              "selected_alternative_id": false
+            }
+          }
+        }
+      ]
+    },
+    "placement_alternative": {
+      "type": "object",
+      "properties": {
+        "alternative_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "session_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "week": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scheduled_date": {
+          "$ref": "#/$defs/date"
+        },
+        "weekday": {
+          "$ref": "#/$defs/weekday"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_source": {
+          "$ref": "#/$defs/duration_source"
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        },
+        "requires_explicit_rider_confirmation": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "alternative_id",
+        "session_key",
+        "week",
+        "scheduled_date",
+        "weekday",
+        "duration_minutes",
+        "duration_source",
+        "environment",
+        "requires_explicit_rider_confirmation"
+      ],
+      "additionalProperties": false
+    },
+    "planned_slot": {
+      "type": "object",
+      "properties": {
+        "slot_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "alternative_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "session_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "week": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scheduled_date": {
+          "$ref": "#/$defs/date"
+        },
+        "weekday": {
+          "$ref": "#/$defs/weekday"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_source": {
+          "$ref": "#/$defs/duration_source"
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        },
+        "requires_explicit_rider_confirmation": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "slot_id",
+        "alternative_id",
+        "session_key",
+        "week",
+        "scheduled_date",
+        "weekday",
+        "duration_minutes",
+        "duration_source",
+        "environment",
+        "requires_explicit_rider_confirmation"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "result_version",
+    "result_id",
+    "request_id",
+    "rider_id",
+    "source_submission_id",
+    "plan_start_date",
+    "time_zone_iana",
+    "input_hash",
+    "synthetic",
+    "test_only",
+    "status",
+    "rule_set_reference",
+    "conflicts",
+    "confirmations",
+    "placement_alternatives",
+    "planned_slots"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "synthetic": {
+            "const": true
+          }
+        },
+        "required": [
+          "synthetic"
+        ]
+      },
+      "then": {
+        "properties": {
+          "test_only": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "test_only": {
+            "const": true
+          }
+        },
+        "required": [
+          "test_only"
+        ]
+      },
+      "then": {
+        "properties": {
+          "synthetic": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "blocked"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "confirmations": {
+            "maxItems": 0
+          },
+          "placement_alternatives": {
+            "maxItems": 0
+          },
+          "planned_slots": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "confirmation_required"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "planned_slots": {
+            "maxItems": 0
+          },
+          "placement_alternatives": {
+            "minItems": 1
+          },
+          "conflicts": {
+            "minItems": 1
+          },
+          "confirmations": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ready_for_engine"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "synthetic": {
+            "const": false
+          },
+          "test_only": {
+            "const": false
+          },
+          "rule_set_reference": {
+            "properties": {
+              "approval_status": {
+                "const": "approved"
+              }
+            }
+          },
+          "placement_alternatives": {
+            "maxItems": 0
+          },
+          "conflicts": {
+            "items": {
+              "properties": {
+                "blocks_scheduling": {
+                  "const": false
+                }
+              }
+            }
+          },
+          "confirmations": {
+            "items": {
+              "properties": {
+                "status": {
+                  "const": "confirmed"
+                },
+                "explicit_rider_confirmation": {
+                  "const": true
+                }
+              },
+              "required": [
+                "confirmed_at"
+              ]
+            }
+          },
+          "planned_slots": {
+            "minItems": 1,
+            "items": {
+              "properties": {
+                "duration_source": {
+                  "properties": {
+                    "approval_status": {
+                      "const": "approved"
+                    },
+                    "duration_rule_status": {
+                      "const": "confirmed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
