@@ -101,7 +101,10 @@ historical findings. They are superseded by PR #53 and
 AV-02, AV-03, AV-04, AV-05, AV-07, AV-08, AV-09, and AV-10 are
 **confirmed-with-open-detail**, with the narrower remaining open details listed
 there. Weekly-to-dated scheduling remains unimplemented and the AV-10 contract/
-migration proposal remains pending review.
+migration proposal remains pending review. Follow-up design-review decisions
+(AV-05 and AV-07 **confirmed**; AV-10 final-candidate version `0.2.0`) are
+recorded in `AVAILABILITY_DECISIONS.md` and the scheduling design in
+`AVAILABILITY_SCHEDULING_DESIGN.md`.
 
 ## Verified behaviors without findings
 

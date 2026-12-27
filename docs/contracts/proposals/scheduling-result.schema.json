@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/proposals/scheduling-result.schema.json",
+  "title": "Proposed versioned scheduling conflict and rider-confirmation result boundary",
+  "type": "object",
+  "x-contract-version": "0.1.0-proposed",
+  "x-status": "proposed",
+  "x-open-points": [
+    "Unregistered design-review proposal under docs/contracts/proposals; not active in make_contract_validators, active tests, onboarding, scheduling, or the engine. Exact fields, final version, schema ID, conflict codes, and conflict-result details remain open under AV-10 confirmed-with-open-detail.",
+    "This is an application scheduling-boundary result, not engine-output. It must never carry generated engine sessions/workouts or be used to post-process or mutate approved plans.",
+    "Hard conflicts block scheduling and ask the rider to adjust; soft conflicts ask the rider without silent ranking; every session outside its weekday target requires explicit rider confirmation; too-short window conflicts require rider review; long_ride_day, max_sessions_per_week (including start and week-8 FTP assessment placeholders), blocked_dates, and equipment capability remain hard.",
+    "AV-05: too short means availability window shorter than planned session duration; never silently shorten, lengthen, or move a session; no separate numeric training minimum is introduced.",
+    "AV-07: start and week-8 FTP assessment placeholders count toward max_sessions_per_week; their protocols remain external-validation placeholders. No assessment protocols or durations are invented here.",
+    "AV-09: raw availability notes are rider-only and excluded from scheduling requests, results, and hashes; retention/encryption/support/deletion remain open.",
+    "AV-10 approved defaults: planning-request version 0.2.0; inclusive blocked-date ranges; single-day start_date == end_date; reject start_date > end_date; all seven weekday keys required with 0 meaning no target. Existing submissions remain preserved and require explicit reconfirmation; no silent migration.",
+    "Planned session durations come only from an approved production source; if unavailable/unapproved, scheduling fails closed with no scheduled sessions and no engine generation. This proposal does not implement scheduling or activate any duration rule."
+  ],
+  "properties": {
+    "result_version": {
+      "const": "0.1.0-proposed",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Proposed boundary version; final version/schema ID remain open conflict-result details under AV-10."
+      ]
+    },
+    "result_id": {
+      "$ref": "#/$defs/identifier",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Deterministic ID derivation over canonical inputs/confirmations is proposed; no random IDs or wall clock."
+      ]
+    },
+    "request_id": {
+      "$ref": "#/$defs/identifier",
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Corresponds to the confirmed planning-request version 0.2.0; exact migration field naming remains open under AV-10."
+      ]
+    },
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "blocked",
+        "confirmation_required",
+        "ready_for_engine"
+      ],
+      "x-status": "proposed",
+      "x-open-points": [
+        "Status vocabulary is proposed; exact conflict/result details remain open under AV-10. No status produces generated sessions or activates actionable output by itself."
+      ]
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/conflict"
+      }
+    },
+    "confirmations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/confirmation"
+      }
+    },
+    "planned_slots": {
+      "type": "array",
+      "description": "Candidate or resolved immutable scheduling slots, never engine sessions/workouts and never a generated plan. Empty when blocked (including unavailable duration).",
+      "items": {
+        "$ref": "#/$defs/planned_slot"
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Synthetic UUID-like identifiers only; deterministic generation convention is documented in docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Ownership/isolation remains a working assumption; authorization is not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "UTC ISO 8601 timestamps ending in Z. Explicit confirmation timestamps are inputs, never wall-clock readings inside pure rules."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Civil ISO date in the rider's confirmed IANA timezone; blocked ranges are inclusive. Timezone travel/historical behavior remains open."
+      ]
+    },
+    "weekday": {
+      "type": "string",
+      "enum": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun"
+      ],
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Weekday is evaluated in the rider's confirmed IANA timezone for local scheduled dates."
+      ]
+    },
+    "conflict": {
+      "type": "object",
+      "properties": {
+        "conflict_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "hard_conflict",
+            "soft_conflict",
+            "outside_weekday_target",
+            "too_short_window",
+            "planned_session_duration_unavailable"
+          ],
+          "x-status": "proposed",
+          "x-open-points": [
+            "Exact conflict kind codes remain open conflict-result details under AV-10."
+          ]
+        },
+        "blocks_scheduling": {
+          "type": "boolean",
+          "description": "Hard conflicts block scheduling and ask the rider to adjust. Soft/outside-target conflicts are surfaced for explicit rider confirmation without silent ranking; too-short conflicts require rider review and never silent adjustment."
+        },
+        "rider_action": {
+          "type": "string",
+          "enum": [
+            "adjust_schedule",
+            "explicit_confirmation",
+            "review_conflict",
+            "resolve_blocking_condition"
+          ]
+        },
+        "reason_code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "planned_session_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "date": {
+          "$ref": "#/$defs/date"
+        },
+        "weekday": {
+          "$ref": "#/$defs/weekday"
+        }
+      },
+      "required": [
+        "conflict_id",
+        "kind",
+        "blocks_scheduling",
+        "rider_action",
+        "reason_code",
+        "message"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Exact conflict fields/codes remain open under AV-10 conflict-result details.",
+        "Hard conflicts block and ask rider to adjust; soft conflicts ask rider without silent ranking; outside-target sessions require explicit rider confirmation.",
+        "Too-short window is a conflict for rider review and never silently shortens/lengthens/moves a session.",
+        "Assessment placeholders count toward max_sessions_per_week; protocols remain external-validation placeholders."
+      ]
+    },
+    "confirmation": {
+      "type": "object",
+      "properties": {
+        "confirmation_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "conflict_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "confirmed",
+            "declined"
+          ]
+        },
+        "explicit_rider_confirmation": {
+          "type": "boolean"
+        },
+        "confirmed_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "required": [
+        "confirmation_id",
+        "conflict_id",
+        "status"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "confirmed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "explicit_rider_confirmation",
+              "confirmed_at"
+            ],
+            "properties": {
+              "explicit_rider_confirmation": {
+                "const": true
+              }
+            }
+          }
+        }
+      ],
+      "x-status": "proposed",
+      "x-open-points": [
+        "Explicit rider confirmation for outside-target sessions and soft conflicts; no silent ranking. Exact fields/timestamps remain open conflict-result details."
+      ]
+    },
+    "planned_slot": {
+      "type": "object",
+      "description": "Scheduling placement proposal, not engine output or an approved plan. No post-generation mutation is permitted.",
+      "properties": {
+        "slot_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "session_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scheduled_date": {
+          "$ref": "#/$defs/date"
+        },
+        "weekday": {
+          "$ref": "#/$defs/weekday"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requires_explicit_confirmation": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "slot_id",
+        "session_key",
+        "scheduled_date",
+        "weekday",
+        "duration_minutes",
+        "duration_source",
+        "requires_explicit_confirmation"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed",
+      "x-open-points": [
+        "Planned durations must come from an approved production source; this proposal activates none. Unavailable/unapproved duration fails closed before slots are produced.",
+        "AV-05: too-short availability window (shorter than planned session duration) is a conflict for rider review; never resize or move silently.",
+        "Long ride day, max sessions (including assessment placeholders), blocked dates, and equipment capability are hard constraints."
+      ]
+    }
+  },
+  "required": [
+    "result_version",
+    "result_id",
+    "request_id",
+    "rider_id",
+    "status",
+    "conflicts",
+    "confirmations",
+    "planned_slots"
+  ],
+  "additionalProperties": false
+}
