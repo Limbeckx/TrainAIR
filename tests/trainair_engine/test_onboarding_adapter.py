@@ -22,6 +22,7 @@ from trainair_onboarding import (
     OnboardingMappingError,
     map_confirmed_onboarding,
     run_onboarding_engine,
+    run_synthetic_mechanics_proof,
 )
 from trainair_rules import load_rule_set
 
@@ -337,6 +338,11 @@ def test_production_draft_blocks_without_plan_and_preserves_unresolved_diagnosti
     assert result.engine_input["goal"]["duration_weeks"] == 8
     assert result.engine_output["status"] == "blocked"
     assert not set(result.engine_output) & {"plan_id", "plan_version", "sessions", "workouts"}
+    assert result.actionable is False
+    assert result.actionability_status == "blocked"
+    assert result.actionable_output is None
+    assert "UNRESOLVED_REQUIRED_RULE" in codes(result.actionability.blockers)
+    assert {"AVAILABILITY_UNMAPPED", "SAFETY_SCREENING_OPEN"} <= set(codes(result.actionability.blockers))
     assert "UNRESOLVED_REQUIRED_RULE" in codes(result.engine_output["diagnostics"])
     assert "PRODUCTION_RULES_NOT_APPROVED" in codes(result.engine_output["diagnostics"])
     assert not list(validators["engine-output"].iter_errors(result.engine_output))
@@ -354,7 +360,7 @@ def test_production_draft_blocks_without_plan_and_preserves_unresolved_diagnosti
 def test_synthetic_test_only_complete_fixture_generates_schema_valid_deterministic_output(tmp_path):
     """Synthetic test-only fixture proof; values are not training guidance."""
     submission = base_submission()
-    result = run_onboarding_engine(submission, COMPLETE_FIXTURE)
+    result = run_synthetic_mechanics_proof(submission, COMPLETE_FIXTURE)
     output = result.engine_output
     assert result.engine_input["goal"]["goal_type"] == "raise_ftp"
     assert result.engine_input["goal"]["duration_weeks"] == 8
@@ -365,7 +371,7 @@ def test_synthetic_test_only_complete_fixture_generates_schema_valid_determinist
     assert output["sessions"] and output["workouts"]
     assert not list(make_contract_validators()["engine-output"].iter_errors(output))
 
-    repeated = run_onboarding_engine(deepcopy(submission), COMPLETE_FIXTURE)
+    repeated = run_synthetic_mechanics_proof(deepcopy(submission), COMPLETE_FIXTURE)
     assert repeated.engine_input == result.engine_input
     assert repeated.engine_output == output
 
@@ -373,9 +379,9 @@ def test_synthetic_test_only_complete_fixture_generates_schema_valid_determinist
     submission_path.write_text(json.dumps(submission), encoding="utf-8")
     script = (
         "import json, sys\n"
-        "from trainair_onboarding import run_onboarding_engine\n"
+        "from trainair_onboarding import run_synthetic_mechanics_proof\n"
         "submission = json.load(open(sys.argv[1], encoding='utf-8'))\n"
-        "result = run_onboarding_engine(submission, sys.argv[2])\n"
+        "result = run_synthetic_mechanics_proof(submission, sys.argv[2])\n"
         "print(json.dumps({'engine_input': result.engine_input, 'engine_output': result.engine_output}, sort_keys=True))\n"
     )
     env = dict(os.environ)
@@ -427,4 +433,5 @@ def test_engine_does_not_import_adapter_and_adapter_uses_public_boundaries():
     for path in (ROOT / "src" / "trainair_engine").glob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert "trainair_onboarding" not in text
+        assert "trainair_actionability" not in text
         assert "OnboardingFlow" not in text

@@ -66,6 +66,11 @@ filtering, availability, review, explicit confirmation/reset and the emitted sub
 The mapping step is now implemented by `src/trainair_onboarding.py` and
 documented in `docs/engine/ONBOARDING_INTEGRATION.md`: confirmed onboarding
 submissions map to schema-valid `engine-input` and are passed to
-`ValidatedEngine` with the production draft blocked and the synthetic test-only
-fixture exercised only in test/proof scope. The web prototype still only emits
-the local submission; it does not import or execute engine code.
+`ValidatedEngine`. `src/trainair_actionability.py` is the application-layer
+safeguard: it blocks actionable output while open availability, safety, unknown
+field, or other required open diagnostics remain, and it withholds generated
+synthetic/test-only output. The production draft remains blocked; the
+synthetic test-only fixture is exercised only in test/proof scope. The web
+prototype still only emits the local submission; it does not import or execute
+engine code. Availability semantics remain open in
+`docs/engine/AVAILABILITY_DECISIONS.md`.

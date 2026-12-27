@@ -14,9 +14,11 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+import math
 from pathlib import Path
 from typing import Any
 
+from trainair_actionability import ActionabilityAssessment, assess_actionability
 from trainair_contracts import ValidatedEngine, make_contract_validators
 from trainair_engine import deterministic_id
 from trainair_rules import load_rule_set
@@ -63,15 +65,19 @@ def diagnostic(
     *,
     status: str = "proposed",
     source: str = ADAPTER_SOURCE,
-) -> dict[str, str]:
+    fields: list[str] | None = None,
+) -> dict[str, Any]:
     """Return a plain mapping diagnostic kept outside engine-contract objects."""
-    return {"code": code, "message": message, "status": status, "source": source}
+    item: dict[str, Any] = {"code": code, "message": message, "status": status, "source": source}
+    if fields is not None:
+        item["fields"] = list(fields)
+    return item
 
 
 class OnboardingMappingError(ValueError):
     """Raised when a submission cannot be mapped without silent repair."""
 
-    def __init__(self, diagnostics: list[dict[str, str]]):
+    def __init__(self, diagnostics: list[dict[str, Any]]):
         self.diagnostics = sorted(diagnostics, key=lambda item: (item["code"], item["message"]))
         details = "; ".join(f"{item['code']}: {item['message']}" for item in self.diagnostics)
         super().__init__(details)
@@ -82,14 +88,18 @@ class OnboardingMapping:
     """Validated engine input plus separate mapping diagnostics and preserved input."""
 
     engine_input: dict[str, Any]
-    mapping_diagnostics: list[dict[str, str]]
+    mapping_diagnostics: list[dict[str, Any]]
     unmapped_fields: list[str]
     preserved_submission: dict[str, Any]
 
 
 @dataclass(frozen=True)
 class OnboardingEngineResult:
-    """Result of mapping and invoking the public engine facade."""
+    """Raw result of the explicitly test-only synthetic mechanics proof.
+
+    Application callers must use :func:`run_onboarding_engine`, which applies
+    the actionability safeguard and never returns generated test-only output.
+    """
 
     mapping: OnboardingMapping
     engine_output: dict[str, Any]
@@ -99,7 +109,7 @@ class OnboardingEngineResult:
         return self.mapping.engine_input
 
     @property
-    def mapping_diagnostics(self) -> list[dict[str, str]]:
+    def mapping_diagnostics(self) -> list[dict[str, Any]]:
         return self.mapping.mapping_diagnostics
 
     @property
@@ -109,6 +119,49 @@ class OnboardingEngineResult:
     @property
     def preserved_submission(self) -> dict[str, Any]:
         return self.mapping.preserved_submission
+
+
+@dataclass(frozen=True)
+class ActionableOnboardingResult:
+    """Safeguarded result; generated output is exposed only when actionable."""
+
+    mapping: OnboardingMapping
+    engine_output: dict[str, Any] | None
+    actionability: ActionabilityAssessment
+
+    @property
+    def actionable(self) -> bool:
+        return self.actionability.actionable
+
+    @property
+    def actionability_status(self) -> str:
+        return "actionable" if self.actionable else "blocked"
+
+    @property
+    def actionable_output(self) -> dict[str, Any] | None:
+        return self.engine_output if self.actionable else None
+
+    @property
+    def engine_input(self) -> dict[str, Any]:
+        return self.mapping.engine_input
+
+    @property
+    def mapping_diagnostics(self) -> list[dict[str, Any]]:
+        return self.mapping.mapping_diagnostics
+
+    @property
+    def unmapped_fields(self) -> list[str]:
+        return self.mapping.unmapped_fields
+
+    @property
+    def preserved_submission(self) -> dict[str, Any]:
+        return self.mapping.preserved_submission
+
+
+class TestOnlyMechanicsError(ValueError):
+    """Raised when the test-only mechanics proof is asked to use non-test fixtures."""
+
+    __test__ = False
 
 
 def _fail(*diagnostics: dict[str, str]) -> OnboardingMappingError:
@@ -138,7 +191,7 @@ def _validate_submission(
     validators: dict[str, Any],
     rule_set: dict[str, Any],
 ) -> None:
-    failures: list[dict[str, str]] = []
+    failures: list[dict[str, Any]] = []
     schema_messages = _schema_messages(validators["onboarding-submission"], submission)
     if schema_messages:
         failures.append(diagnostic(
@@ -284,6 +337,15 @@ def _decimal_number(value: Any, field: str) -> Decimal:
     return number
 
 
+def _require_finite_number(value: Any, field: str) -> None:
+    if isinstance(value, float) and not math.isfinite(value):
+        raise _fail(diagnostic(
+            "INVALID_MAPPED_NUMBER",
+            f"{field} must be a finite number; no coercion was applied",
+            source="engine-input.schema.json",
+        ))
+
+
 def _json_number(number: Decimal) -> int | float:
     if number == number.to_integral_value():
         return int(number)
@@ -305,12 +367,24 @@ def _map_fields(
     submission: dict[str, Any],
     effective: dict[str, Any],
     rule_set: dict[str, Any],
-) -> tuple[dict[str, Any], list[dict[str, str]], list[str]]:
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
     rider_id = submission["rider_id"]
     submission_id = submission["submission_id"]
     confirmed_at = submission["confirmed_at"]
-    diagnostics: list[dict[str, str]] = []
+    diagnostics: list[dict[str, Any]] = []
     unmapped: set[str] = set()
+
+    for field in (
+        "duration_weeks",
+        "event_elevation_meters",
+        "weekly_hours",
+        "rides_per_week",
+        "ftp_watts",
+        "heart_rate_bpm",
+        "weight_kilograms",
+    ):
+        if field in effective:
+            _require_finite_number(effective[field], field)
 
     profile_seen: list[str] = []
     availability_seen: list[str] = []
@@ -339,6 +413,7 @@ def _map_fields(
             + ", ".join(profile_seen),
             status="working-assumption",
             source="US-004",
+            fields=profile_seen,
         ))
     if availability_seen:
         diagnostics.append(diagnostic(
@@ -348,6 +423,7 @@ def _map_fields(
             + ", ".join(availability_seen),
             status="open",
             source="US-010",
+            fields=availability_seen,
         ))
     if critical_power_seen:
         diagnostics.append(diagnostic(
@@ -356,6 +432,7 @@ def _map_fields(
             + ", ".join(critical_power_seen),
             status="proposed",
             source="US-015",
+            fields=critical_power_seen,
         ))
     if unknown_seen:
         diagnostics.append(diagnostic(
@@ -364,6 +441,7 @@ def _map_fields(
             + ", ".join(unknown_seen),
             status="open",
             source="engine-input.schema.json",
+            fields=unknown_seen,
         ))
     diagnostics.append(diagnostic(
         "SAFETY_SCREENING_OPEN",
@@ -536,10 +614,63 @@ def run_onboarding_engine(
     rule_set_path: str | Path,
     *,
     validators: dict[str, Any] | None = None,
-) -> OnboardingEngineResult:
-    """Map a confirmed submission and invoke the public schema-validating engine."""
+) -> ActionableOnboardingResult:
+    """Map a confirmed submission, invoke the public engine, and apply the safeguard.
+
+    Generated output is exposed only when every required mapping/engine
+    diagnostic is resolved and the result is neither synthetic nor test-only.
+    Blocked engine output (which has no plan/session/workout identity) remains
+    available for diagnostics; generated test-only or otherwise non-actionable
+    output is withheld.
+    """
     rule_set = load_rule_set(rule_set_path)
     mapping = _build_mapping(submission, rule_set, validators=validators)
     engine = ValidatedEngine(validators=validators) if validators is not None else ValidatedEngine()
     output = engine.generate_plan(mapping.engine_input, rule_set)
+    prototype = rule_set.get("rules", {}).get("prototype", {})
+    activation_status = prototype.get("activation") if isinstance(prototype, dict) else None
+    assessment = assess_actionability(
+        mapping.mapping_diagnostics,
+        mapping.unmapped_fields,
+        output,
+        rule_validation_status=output.get("rule_set_validation_status"),
+        production_activation_status=activation_status,
+    )
+    if output.get("status") != "generated":
+        exposed_output: dict[str, Any] | None = output
+    elif assessment.actionable:
+        exposed_output = output
+    else:
+        exposed_output = None
+    return ActionableOnboardingResult(
+        mapping=mapping,
+        engine_output=exposed_output,
+        actionability=assessment,
+    )
+
+
+def run_synthetic_mechanics_proof(
+    submission: dict[str, Any],
+    rule_set_path: str | Path,
+    *,
+    validators: dict[str, Any] | None = None,
+) -> OnboardingEngineResult:
+    """Explicitly test-only synthetic mechanics proof; never actionable output.
+
+    Refuses anything except an explicitly synthetic ``test_only_complete`` rule
+    fixture, and requires the engine result to carry both synthetic/test-only
+    markers. Use :func:`run_onboarding_engine` for application behavior.
+    """
+    rule_set = load_rule_set(rule_set_path)
+    if rule_set.get("synthetic") is not True or rule_set.get("validation_status") != "test_only_complete":
+        raise TestOnlyMechanicsError(
+            "synthetic mechanics proof requires an explicitly synthetic test_only_complete rule file"
+        )
+    mapping = _build_mapping(submission, rule_set, validators=validators)
+    engine = ValidatedEngine(validators=validators) if validators is not None else ValidatedEngine()
+    output = engine.generate_plan(mapping.engine_input, rule_set)
+    if output.get("synthetic") is not True or output.get("test_only") is not True:
+        raise TestOnlyMechanicsError(
+            "synthetic mechanics proof requires engine output marked synthetic and test_only"
+        )
     return OnboardingEngineResult(mapping=mapping, engine_output=output)

@@ -60,9 +60,11 @@ The confirmed onboarding object follows `onboarding-submission.schema.json`:
   when the selected goal is `event`.
 - `rider_corrections.adult_confirmed` records the explicit 18+ gate; it is submission metadata,
   not a field to map into `engine-input`.
-- Effective onboarding values are computed by applying `rider_corrections` over `imported_values`,
-  then deleting keys listed in `removed_fields`. `removed_fields` is local to the onboarding
-  submission and must be interpreted before mapping to downstream contracts.
+- Effective onboarding values are computed by copying `imported_values`, deleting keys listed in
+  `removed_fields`, then applying remaining `rider_corrections`; a field cannot be both removed and
+  corrected. `removed_fields` is local to the onboarding submission and must be interpreted before
+  mapping to downstream contracts. The adapter rejects removal/correction conflicts, so this is
+  equivalent to the earlier wording for valid inputs.
 - Event fields are included only for an `event` goal. Event ambition is editable in the prototype;
   the synthetic email is read-only and labelled as such.
 - `submission_status` is `confirmed` and `confirmed_at` is present.
