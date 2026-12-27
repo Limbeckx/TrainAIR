@@ -1,0 +1,43 @@
+{
+  "result_version": "0.1.0",
+  "result_id": "77777777-7777-4777-8777-777777777778",
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "rider_id": "11111111-1111-4111-8111-111111111111",
+  "source_submission_id": "44444444-4444-4444-8444-444444444444",
+  "plan_start_date": "2027-01-04",
+  "time_zone_iana": "Europe/Amsterdam",
+  "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "synthetic": false,
+  "test_only": false,
+  "status": "ready_for_engine",
+  "rule_set_reference": {
+    "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+    "rule_set_version": "1.0.0-synthetic-example",
+    "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "approval_status": "approved"
+  },
+  "conflicts": [],
+  "confirmations": [],
+  "placement_alternatives": [],
+  "planned_slots": [
+    {
+      "slot_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "alternative_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      "session_key": "synthetic-session-1",
+      "week": 1,
+      "scheduled_date": "2027-01-04",
+      "weekday": "mon",
+      "duration_minutes": 45,
+      "duration_source": {
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "rule_set_version": "1.0.0-synthetic-example",
+        "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "approval_status": "approved",
+        "duration_rule": "session_duration_minutes",
+        "duration_rule_status": "confirmed"
+      },
+      "environment": "outdoor",
+      "requires_explicit_rider_confirmation": false
+    }
+  ]
+}

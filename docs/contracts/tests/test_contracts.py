@@ -16,7 +16,12 @@ CONTRACTS = [
     "rider", "onboarding-submission", "goal", "engine-input", "engine-output",
     "training-session", "structured-workout", "activity", "activity-match",
     "completion-assessment", "rider-feedback", "plan-change-proposal", "engine-rule-set",
+    "planning-request", "scheduling-result",
 ]
+SCHEMA_VERSIONS = {
+    "planning-request": "0.2.0",
+    "scheduling-result": "0.1.0",
+}
 RIDER_A = "11111111-1111-4111-8111-111111111111"
 RIDER_B = "22222222-2222-4222-8222-222222222222"
 
@@ -61,7 +66,7 @@ def test_schema_is_draft_2020_12_with_contract_metadata(contract):
     schema = load_schema(contract)
     Draft202012Validator.check_schema(schema)
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-    assert schema["x-contract-version"] == "0.1.0-draft"
+    assert schema["x-contract-version"] == SCHEMA_VERSIONS.get(contract, "0.1.0-draft")
     assert schema["$id"].endswith(f"/{contract}.schema.json")
     assert schema["x-status"] and schema["x-open-points"]
 
@@ -99,6 +104,8 @@ def test_invalid_examples_have_expected_violation(validators):
         ("rider-feedback", 0): "enum",
         ("plan-change-proposal", 0): "required",
         ("engine-rule-set", 0): "required",
+        ("planning-request", 0): "additionalProperties",
+        ("scheduling-result", 0): "maxItems",
     }
     for (contract, index), keyword in expected.items():
         instance = load_examples("invalid")[contract][index]
@@ -356,6 +363,91 @@ def test_rule_set_open_points_may_be_empty_unless_draft_unresolved(validators):
     assert not validators["engine-rule-set"].is_valid(unresolved)
     unresolved["open_points"] = ["Synthetic unresolved rule must block generation."]
     assert validators["engine-rule-set"].is_valid(unresolved)
+
+
+def test_planning_request_contract_fixed_defaults_and_state():
+    schema = load_schema("planning-request")
+    assert schema["$id"] == "https://schema.trainair.local/planning-request.schema.json"
+    assert schema["x-contract-version"] == "0.2.0"
+    assert schema["x-status"] == "confirmed-with-open-detail"
+    assert schema["properties"]["contract_version"]["const"] == "0.2.0"
+    weekday = schema["properties"]["soft_preferences"]["properties"]["weekday_targets"]
+    assert set(weekday["required"]) == {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+    assert weekday["additionalProperties"] is False
+    assert schema["additionalProperties"] is False
+    assert "availability_notes" not in schema["properties"]
+
+
+def test_scheduling_result_conditional_schema_invariants():
+    schema = load_schema("scheduling-result")
+    assert schema["$id"] == "https://schema.trainair.local/scheduling-result.schema.json"
+    assert schema["x-contract-version"] == "0.1.0"
+    assert schema["properties"]["result_version"]["const"] == "0.1.0"
+    validator = Draft202012Validator(
+        schema,
+        registry=Registry().with_resources([
+            (schema["$id"], Resource.from_contents(schema))
+        ]),
+        format_checker=FormatChecker(),
+    )
+    examples = load_examples("valid")["scheduling-result"]
+    pending, ready = deepcopy(examples[0]), deepcopy(examples[1])
+    assert validator.is_valid(pending)
+    assert validator.is_valid(ready)
+
+    blocked_with_slots = deepcopy(ready)
+    blocked_with_slots["status"] = "blocked"
+    blocked_with_slots["conflicts"] = [{
+        "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "kind": "resolved_slot_engine_contract_unavailable",
+        "blocks_scheduling": True,
+        "rider_action": "resolve_blocking_condition",
+        "requires_explicit_rider_confirmation": False,
+        "requires_alternative_selection": False,
+        "reason_code": "RESOLVED_SLOT_ENGINE_INPUT_CONTRACT_NOT_APPROVED",
+        "message": "Synthetic invalid example.",
+    }]
+    assert not validator.is_valid(blocked_with_slots)
+
+    synthetic_ready = deepcopy(ready)
+    synthetic_ready["synthetic"] = True
+    synthetic_ready["test_only"] = True
+    assert not validator.is_valid(synthetic_ready)
+
+    test_only_slot = deepcopy(ready)
+    test_only_slot["planned_slots"][0]["duration_source"]["approval_status"] = "test-only"
+    test_only_slot["planned_slots"][0]["duration_source"]["duration_rule_status"] = "test-only"
+    assert not validator.is_valid(test_only_slot)
+
+    pending_with_slots = deepcopy(pending)
+    pending_with_slots["planned_slots"] = [deepcopy(ready["planned_slots"][0])]
+    assert not validator.is_valid(pending_with_slots)
+
+    non_blocking_hard = deepcopy(pending)
+    non_blocking_hard["conflicts"] = [{
+        "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "kind": "hard_constraint",
+        "blocks_scheduling": False,
+        "rider_action": "adjust_schedule",
+        "requires_explicit_rider_confirmation": False,
+        "requires_alternative_selection": False,
+        "reason_code": "SYNTHETIC",
+        "message": "Hard conflict must block.",
+    }]
+    assert not validator.is_valid(non_blocking_hard)
+
+    unconfirmed_ready = deepcopy(ready)
+    unconfirmed_ready["confirmations"] = [{
+        "confirmation_id": "99999999-9999-4999-8999-999999999999",
+        "conflict_id": pending["conflicts"][0]["conflict_id"],
+        "status": "pending",
+        "explicit_rider_confirmation": False,
+    }]
+    assert not validator.is_valid(unconfirmed_ready)
+
+    pending_with_timestamp = deepcopy(pending)
+    pending_with_timestamp["confirmations"][0]["confirmed_at"] = "2026-12-28T10:00:00Z"
+    assert not validator.is_valid(pending_with_timestamp)
 
 
 def test_engine_output_status_cannot_bypass_result_shape(validators):

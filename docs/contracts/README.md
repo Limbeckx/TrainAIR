@@ -2,9 +2,9 @@
 
 Draft V1 data contracts for the cycling training app. These remain **schema and documentation drafts**. The deterministic-engine foundation PR adds a pure Python implementation and proposed contract revisions; it is not a production application.
 
-- Contract version: `0.1.0-draft`
+- Contract versions: `0.1.0-draft` for the existing 13 contracts; `planning-request` `0.2.0`; `scheduling-result` `0.1.0`
 - Schema dialect: JSON Schema 2020-12
-- Scope: 13 contracts, synthetic examples, documentation, and contract tests
+- Scope: 15 contracts, synthetic examples, documentation, and contract tests
 - Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
 - Requirement traceability: IDs supplied by the user stories and their issue bodies
 
@@ -36,7 +36,7 @@ No contradiction has been silently resolved. Open source details remain listed b
 
 ## Common conventions
 
-- Every schema declares `$schema: https://json-schema.org/draft/2020-12/schema` and `x-contract-version: 0.1.0-draft`.
+- Every schema declares `$schema: https://json-schema.org/draft/2020-12/schema`. Existing contracts use `x-contract-version: 0.1.0-draft`; the approved application contracts use `planning-request: 0.2.0` and `scheduling-result: 0.1.0`.
 - Every schema has an `$id` under `https://schema.trainair.local/`; these are document identifiers, not published HTTP resources. Tests resolve them through an in-memory registry.
 - **Absent values are represented by omission, not `null`.** Do not mix the two without revising this convention.
 - Timestamps are ISO 8601 UTC values ending in `Z`; dates use ISO 8601 `YYYY-MM-DD`.
@@ -65,6 +65,8 @@ Requirement IDs below come from the supplied user stories and matching issue met
 | `rider-feedback.schema.json` | Distinct RPE, pain, illness, reschedule reports | D04, D11, Sections 8/8.1, O12 | US-030–US-035 — #30–#35 |
 | `plan-change-proposal.schema.json` | Pending/confirmed/rejected adaptation before approval | D04, D11, Sections 8/8.1/12 | US-032–US-036 — #32–#36 |
 | `engine-rule-set.schema.json` | Versioned rule-set envelope and editable-field metadata | D06, NFR-ENG-01, O09 | US-037–US-040 — #37–#40 |
+| `planning-request.schema.json` | Approved versioned availability/planning request | D03, D12, Section 7, US-004/010 | AV-01–AV-10; PR #54 approval |
+| `scheduling-result.schema.json` | Application scheduling conflict/rider-confirmation result and invariants | D04, D12, NFR-MOD-01, US-010/012/034 | AV-03, AV-05–AV-10; PR #54 approval |
 
 Cross-cutting modular and security boundaries also trace to US-041–US-045 / #41–#45: D02, D04, NFR-SEC-01, NFR-STUB-01, NFR-MOD-01, Section 11, and O10/O11/O13 as supplied by those issues.
 
@@ -149,16 +151,27 @@ python -m pytest docs/contracts/tests/test_contracts.py -q
 
 The suite checks all schemas and synthetic valid/invalid fixtures, expected validation keywords and targeted negative branches, the four goal variants and 8/12-week constraint, rider ownership references plus explicit **test-only** relationship assertions, candidate versus confirmed matches and session eligibility, completion prerequisites, all proposal states, activity sources, Strava sync-request metadata, feedback variants, nested engine boundaries, timestamp validation, cross-fixture references, and the determinism requirement. Test-only relationship checks do not implement runtime authorization.
 
-## Unregistered proposals
+## Active application scheduling contracts
 
-`docs/contracts/proposals/planning-request.schema.json` is the final-candidate
-(version `0.2.0`) AV-10 versioned planning-request schema for design review.
-`docs/contracts/proposals/scheduling-result.schema.json` is the proposed
-conflict/rider-confirmation result boundary. Neither is registered in the active
-contract list/tests or runtime until Eyup approves the design proposals
-(`docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md` and
-`docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md`). The active 13-contract scope
-above is unchanged.
+Eyup approved the PR #54 design
+(https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge
+commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`).
+
+- `planning-request.schema.json`: active version `0.2.0`, final `$id`
+  `https://schema.trainair.local/planning-request.schema.json`, synthetic
+  example `examples/planning-request.synthetic-example.json`, registry entry and
+  contract tests active.
+- `scheduling-result.schema.json`: active version `0.1.0`, final `$id`
+  `https://schema.trainair.local/scheduling-result.schema.json`, synthetic
+  examples `examples/scheduling-result.synthetic-example.json` and
+  `examples/scheduling-result.ready-for-engine.synthetic-example.json`, registry
+  entry and contract tests active.
+
+Application validation and synthetic-only scheduling mechanics live in
+`src/trainair_scheduling.py`; runtime `ready_for_engine` remains unreachable
+until a separate resolved-slot engine-input contract is approved. Pure engine,
+`engine-input`/`engine-output`, onboarding adapter, actionability blocking, and
+production rules are unchanged.
 
 ## Engine-foundation revisions
 
