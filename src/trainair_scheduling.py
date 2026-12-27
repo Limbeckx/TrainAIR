@@ -1,7 +1,7 @@
 """Application scheduling boundary for approved availability contracts.
 
 This module lives outside the pure engine core. It validates the active
-planning-request (0.2.0) and scheduling-result (0.1.0) contracts, evaluates
+planning-request (0.3.0) and scheduling-result (0.1.0) contracts, evaluates
 hard/soft scheduling constraints, returns competing soft-placement alternatives,
 and applies fail-closed duration and engine-contract gates.
 
@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from trainair_contracts import make_contract_validators, make_rule_set_validator
 from trainair_engine import deterministic_id
 from trainair_engine.canonical import canonical_hash
-from trainair_engine.rules import RuleSetError, validate_rule_set
+from trainair_engine.rules import RuleSetError, sessions_for_experience, validate_rule_set
 
 SOURCE = "trainair_scheduling"
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -610,6 +610,8 @@ def _evaluate_scheduling(
     max_sessions = hard_constraints["max_sessions_per_week"]
     indoor_setup = hard_constraints["equipment_capabilities"]["indoor_setup"]
     environment_preference = soft["indoor_outdoor_preference"]
+    experience = planning_request["structured_experience"]
+    available_weekdays = {day for day, minutes in targets.items() if minutes > 0}
 
     if environment_preference == "indoor" and indoor_setup is False:
         hard_conflicts.append(_make_conflict(
@@ -623,14 +625,42 @@ def _evaluate_scheduling(
             requires_alternative_selection=False,
         ))
 
-    specs = prototype["synthetic_plan"]
+    if not available_weekdays:
+        hard_conflicts.append(_make_conflict(
+            request_id,
+            KIND_HARD,
+            "NO_AVAILABLE_DAYS",
+            "No weekday has positive available minutes; unchecked days are unavailable and no session can be placed.",
+            blocks_scheduling=True,
+            rider_action=ACTION_ADJUST,
+            requires_explicit_rider_confirmation=False,
+            requires_alternative_selection=False,
+        ))
+
+    specs = sessions_for_experience(prototype["synthetic_plan"], experience)
+    if not specs:
+        if decisions_by_id:
+            _fail("UNKNOWN_CONFLICT_REFERENCE", "rider decision references a conflict that was not produced")
+        result["status"] = STATUS_BLOCKED
+        result["conflicts"] = [_make_conflict(
+            request_id,
+            KIND_HARD,
+            "STRUCTURED_EXPERIENCE_TEMPLATES_UNAVAILABLE",
+            f"No session templates are available for structured experience {experience!r}.",
+            blocks_scheduling=True,
+            rider_action=ACTION_RESOLVE,
+            requires_explicit_rider_confirmation=False,
+            requires_alternative_selection=False,
+        )]
+        _validate_result_schema(result, available_validators)
+        return result
     planned_sessions = []
     for index, spec in enumerate(specs):
         week = spec["week"]
         family = spec["family"]
         variant = spec.get("variant", "")
         session_key = deterministic_id(
-            "planned-session", request_id, week, family, variant, duration_minutes, index
+            "planned-session", request_id, experience, week, family, variant, duration_minutes, index
         )
         planned_sessions.append({
             "session_key": session_key,
@@ -692,6 +722,8 @@ def _evaluate_scheduling(
             day = week_start + timedelta(days=offset)
             weekday = _weekday_label(day)
             blocked = _is_blocked(day, blocked_ranges)
+            if weekday not in available_weekdays:
+                continue
             if session["family"] == "long_endurance":
                 if weekday != long_ride_day or blocked:
                     continue
@@ -720,18 +752,26 @@ def _evaluate_scheduling(
                 "requires_explicit_rider_confirmation": duration_minutes > targets[weekday],
             })
         if not eligible:
-            reason = (
-                "LONG_RIDE_DAY_BLOCKED"
-                if session["family"] == "long_endurance" and long_week_day_is_blocked(
-                    week_start, long_ride_day, blocked_ranges
+            if session["family"] == "long_endurance" and targets[long_ride_day] <= 0:
+                reason = "LONG_RIDE_DAY_UNAVAILABLE"
+                message = (
+                    "The long-ride day has 0 available minutes (unavailable); no eligible civil date "
+                    "remains under daily availability and no silent move is allowed."
                 )
-                else "BLOCKED_DATE_NO_PLACEMENT"
-            )
+            else:
+                reason = (
+                    "LONG_RIDE_DAY_BLOCKED"
+                    if session["family"] == "long_endurance" and long_week_day_is_blocked(
+                        week_start, long_ride_day, blocked_ranges
+                    )
+                    else "BLOCKED_DATE_NO_PLACEMENT"
+                )
+                message = "No eligible civil date remains for the planned session under hard constraints; no silent move."
             hard_conflicts.append(_make_conflict(
                 request_id,
                 KIND_HARD,
                 reason,
-                "No eligible civil date remains for the planned session under hard constraints; no silent move.",
+                message,
                 blocks_scheduling=True,
                 rider_action=ACTION_ADJUST,
                 requires_explicit_rider_confirmation=False,
@@ -809,7 +849,7 @@ def _evaluate_scheduling(
             kind = KIND_OUTSIDE
             reason = "NO_WEEKDAY_TARGET"
             message = (
-                f"Planned {duration_minutes}-minute session is outside the weekday target (0 means no target); "
+                f"Planned {duration_minutes}-minute session is outside the weekday availability target (0 means unavailable); "
                 "explicit rider confirmation is required."
             )
         conflict = _make_conflict(
@@ -1122,6 +1162,13 @@ def validate_scheduling_result(
         iana = (planning_request.get("time_zone") or {}).get("iana_id")
         if result["time_zone_iana"] != iana:
             _fail("SCHEDULING_RESULT_REFERENCE_INVALID", "result time_zone_iana does not match planning request")
+        targets = (planning_request.get("soft_preferences") or {}).get("weekday_targets", {})
+        for alternative in alternatives:
+            if targets.get(alternative["weekday"], 0) <= 0:
+                _fail(
+                    "SCHEDULING_RESULT_REFERENCE_INVALID",
+                    "alternative weekday has 0 available minutes (unavailable) in the planning request",
+                )
     if rule_set is not None:
         ref = result["rule_set_reference"]
         if (ref["rule_set_id"], ref["rule_set_version"], ref["content_hash"]) != (

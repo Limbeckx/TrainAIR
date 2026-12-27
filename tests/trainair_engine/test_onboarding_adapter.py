@@ -63,12 +63,9 @@ def test_maps_imported_values_deterministically_without_mutating_submission(vali
     assert mapping.engine_input["goal"]["created_at"] == submission["confirmed_at"]
     assert "event" not in mapping.engine_input["goal"]
     assert mapping.engine_input["recent_riding"] == {
-        "weekly_hours": 5,
         "rides_per_week": 3,
         "longest_ride_meters": 60000,
         "structured_experience": "Some structured rides",
-        "recent_break": "None",
-        "other_training": "None",
     }
     assert mapping.engine_input["effort_capabilities"] == {
         "sensors": ["power"],
@@ -133,33 +130,51 @@ def test_corrections_override_and_removals_delete_without_mutating_imported_valu
     submission = base_submission()
     submission["rider_corrections"] = {
         "adult_confirmed": True,
-        "weekly_hours": 6,
+        "structured_experience": "Experienced with structured training",
         "sensors": ["power", "heart_rate"],
-        "removed_fields": ["other_training", "longest_ride_kilometers"],
+        "removed_fields": ["rides_per_week", "longest_ride_kilometers"],
     }
     original = deepcopy(submission)
     mapping = map_confirmed_onboarding(submission, PRODUCTION_DRAFT)
 
-    assert mapping.engine_input["recent_riding"]["weekly_hours"] == 6
+    assert mapping.engine_input["recent_riding"] == {
+        "structured_experience": "Experienced with structured training",
+    }
     assert mapping.engine_input["effort_capabilities"]["sensors"] == ["power", "heart_rate"]
-    assert "other_training" not in mapping.engine_input["recent_riding"]
+    assert "rides_per_week" not in mapping.engine_input["recent_riding"]
     assert "longest_ride_meters" not in mapping.engine_input["recent_riding"]
     assert submission == original
-    assert mapping.preserved_submission["imported_values"]["weekly_hours"] == 5
-    assert mapping.preserved_submission["imported_values"]["other_training"] == "None"
+    assert mapping.preserved_submission["imported_values"]["structured_experience"] == "Some structured rides"
+    assert mapping.preserved_submission["imported_values"]["rides_per_week"] == 3
+
+
+def test_removed_legacy_recent_riding_fields_are_not_accepted():
+    submission = base_submission()
+    submission["imported_values"].update({
+        "weekly_hours": 5,
+        "recent_break": "None",
+        "other_training": "None",
+    })
+    with pytest.raises(OnboardingMappingError) as error:
+        map_confirmed_onboarding(submission, PRODUCTION_DRAFT)
+    diagnostic = error.value.diagnostics[0]
+    assert diagnostic["code"] == "REMOVED_ONBOARDING_FIELDS"
+    assert "other_training" in diagnostic["message"]
+    assert "recent_break" in diagnostic["message"]
+    assert "weekly_hours" in diagnostic["message"]
 
 
 def test_rejects_removal_correction_conflicts_and_invalid_removals():
     submission = base_submission()
     submission["rider_corrections"] = {
         "adult_confirmed": True,
-        "weekly_hours": 6,
-        "removed_fields": ["weekly_hours"],
+        "structured_experience": "Experienced with structured training",
+        "removed_fields": ["structured_experience"],
     }
     with pytest.raises(OnboardingMappingError) as error:
         map_confirmed_onboarding(submission, PRODUCTION_DRAFT)
     assert "REMOVED_FIELD_ALSO_CORRECTED" in codes(error.value.diagnostics)
-    assert "weekly_hours" in str(error.value)
+    assert "structured_experience" in str(error.value)
 
     unknown = base_submission()
     unknown["rider_corrections"] = {"adult_confirmed": True, "removed_fields": ["not_imported"]}

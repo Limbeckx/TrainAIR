@@ -330,7 +330,7 @@ owners must review before the corresponding gate.
 - **Owner:** Engineering owner with product owner, frontend owner, and
   accessibility reviewer.
 - **Required evidence or approval:** an approved production path using the
-  active `planning-request` 0.2.0 and `scheduling-result` 0.1.0 contracts with
+  active `planning-request` 0.3.0 and `scheduling-result` 0.1.0 contracts with
   approved production durations/rules; approved conflict presentation and
   confirmation workflow; verified no synthetic/test-only route is used for real
   riders; activation/rollback decision for the pilot scope.
@@ -607,7 +607,7 @@ mapping is explicit in the item text and in the gate-to-blocker map below.
   training rule, assessment protocol, clinical wording, privacy/legal position,
   authentication provider, database, or UI implementation, and does not claim
   that external validation has occurred.
-- Existing active application contracts (`planning-request` 0.2.0,
+- Existing active application contracts (`planning-request` 0.3.0, `engine-input` 0.2.0-draft,
   `scheduling-result` 0.1.0) and synthetic-only scheduling mechanics remain as
   merged; no new code, rule, fixture, actionability activation, or real rider
   data is added by this readiness document.

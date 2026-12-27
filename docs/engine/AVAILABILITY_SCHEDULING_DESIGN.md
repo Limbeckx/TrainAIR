@@ -7,15 +7,19 @@ Application contract validation and synthetic-only scheduling mechanics are
 implemented in `src/trainair_scheduling.py`. Production engine
 generation/scheduling is not integrated; runtime `ready_for_engine` is
 intentionally unreachable until a separate resolved-slot engine-input contract
-and production planned-session-duration approval exist. The pure engine,
-`engine-input`/`engine-output`, onboarding adapter, actionability blocks,
-fixtures, and production numeric training rules remain unchanged.
+and production planned-session-duration approval exist. The follow-up daily
+availability / structured experience work updates `planning-request` to 0.3.0
+and `engine-input` to 0.2.0-draft, and both the engine and scheduling boundary
+select documented structured-experience profiles. Production numeric training
+rules remain unchanged and blocked.
 
 Related documents/files:
 
 - Decisions: `docs/engine/AVAILABILITY_DECISIONS.md`
 - Contract/migration record: `docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md`
-- Active planning request: `docs/contracts/planning-request.schema.json` (`0.2.0`)
+- Active planning request: `docs/contracts/planning-request.schema.json` (`0.3.0`)
+- Active engine input: `docs/contracts/engine-input.schema.json` (`0.2.0-draft`)
+- Structured-experience mapping: `docs/engine/STRUCTURED_EXPERIENCE.md`
 - Active conflict/result contract:
   `docs/contracts/scheduling-result.schema.json` (`0.1.0`)
 - Application boundary: `src/trainair_scheduling.py`
@@ -65,9 +69,9 @@ engine output.
 
 The application boundary owns the stateful and rider-facing planning workflow:
 
-- validating and reconfirming the active versioned planning request (`0.2.0`),
+- validating and reconfirming the active versioned planning request (`0.3.0`),
   including explicit `plan_start_date`, confirmed IANA
-  timezone, all seven weekday keys with `0` meaning no target, inclusive
+  timezone, all seven weekday keys with `0` meaning unavailable/no placement (positive minutes = available soft target), inclusive
   blocked ranges, hard long-ride/session-cap/equipment constraints, soft
   preferences, and reconfirmation of existing submissions without silent
   migration;
@@ -119,7 +123,7 @@ Why not post-process generated output or mutate approved plans?
 Scope implemented: input/result validation, deterministic synthetic-only
 candidate mechanics, and fail-closed gates.
 
-1. Validate the active `planning-request` 0.2.0 contract plus application
+1. Validate the active `planning-request` 0.3.0 contract plus application
    validation (IANA timezone, civil dates, `start_date <= end_date`, finite
    values) and explicit preserved-source/rider-decision inputs; reject
    unresolved/invalid cases fail-closed.
@@ -243,8 +247,9 @@ Implemented result invariants:
   (availability window shorter than planned duration), the application emits a
   single combined `outside_weekday_target_and_too_short_window` conflict with
   `rider_action: explicit_confirmation` and the outside-target confirmation
-  required—never a second contradictory action. A zero weekday target emits
-  `outside_weekday_target` (no target); no session is silently resized/moved.
+  required—never a second contradictory action. A zero weekday target means
+  unavailable and receives no placement (so no outside-target conflict is
+  created for that day); no session is silently resized/moved.
 - A result contains candidate/resolved immutable slot shapes, not engine
   `plan_id`/`sessions`/`workouts`; only a future approved engine-generation
   contract may produce those. No post-generation mutation.
@@ -317,7 +322,8 @@ Implications implemented by the application scheduling boundary
 - Blocked dates/ranges are all-day and **inclusive**; single-day blocks use
   `start_date == end_date`; application validation rejects
   `start_date > end_date`. Recurring commitments and timed blocks are deferred.
-- `weekday_targets` requires all seven keys `mon`–`sun`; `0` means no target.
+- `weekday_targets` requires all seven keys `mon`–`sun`; positive minutes mean the day is available and is the soft target; `0` (an unchecked UI day) means unavailable and the scheduler places no session on that day. Entered UI hours convert to minutes and reach the scheduler; checked days require a positive whole-minute value.
+- **Structured experience:** `structured_experience` is a required planning-request 0.3.0 field with three canonical values. The scheduling boundary selects the same documented session-template profile as the pure engine (New = 3 week-1 templates, Some = 4, Experienced = 5 in the test-only complete fixture); see `STRUCTURED_EXPERIENCE.md`. Daily availability, caps, blocked dates, long-ride day, equipment and rider confirmations remain authoritative; an unavailable long-ride day yields `LONG_RIDE_DAY_UNAVAILABLE`, and all days unavailable yields `NO_AVAILABLE_DAYS`.
 - **Open:** timezone changes/travel and historical-plan timezone behavior. Do not
   silently re-zone an existing plan; a future timezone change requires explicit
   decision/reconfirmation and new version under approved semantics.
@@ -336,7 +342,7 @@ fixtures are activated. Implemented coverage is in
 | Availability ignored today | Feed differing weekly availability into current engine input / mapping | `AVAILABILITY_UNMAPPED` remains; current engine does not schedule from availability; safeguard blocks actionable output. |
 | Explicit start date | Reconfirm planning request with explicit `plan_start_date`; omit it | Required explicit date accepted only when present; `confirmed_at` never substitutes; missing date rejected. |
 | Confirmed IANA timezone | Detected suggestion without `rider_confirmed`; unknown IANA zone | Rejected fail-closed; confirmed valid IANA zone stored with plan. |
-| Weekday keys | Omit one of `mon`..`sun`; set one to `0` | Omitted key rejected; `0` valid and means no target; soft targets never hard upper bounds. |
+| Weekday keys | Omit one of `mon`..`sun`; set one to `0` | Omitted key rejected; `0` valid and means unavailable/no placement (receives no session); positive minutes are soft targets, never hard upper bounds. |
 | Inclusive blocked range | Range `2027-02-15..2027-02-19`; single-day `2027-03-02..2027-03-02`; reversed range | Inclusive endpoints blocked; single-day valid; reversed range rejected by application validation. |
 | Hard long ride/cap/equipment | Move long ride silently; exceed cap; set `indoor_setup: false` with indoor session | Hard conflict blocks and asks rider adjust; no silent move/cap overflow/indoor prescription. |
 | Assessment placeholders | Start and week-8 placeholders plus training sessions at cap | Placeholders count toward `max_sessions_per_week`; exceeding cap hard conflict; protocols remain external-validation placeholders. |

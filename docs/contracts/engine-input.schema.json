@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schema.trainair.local/engine-input.schema.json",
-  "title": "Deterministic engine input envelope",
+  "title": "Deterministic engine input envelope (0.2.0-draft)",
   "type": "object",
-  "x-contract-version": "0.1.0-draft",
+  "x-contract-version": "0.2.0-draft",
   "x-status": "proposed",
   "x-open-points": [
-    "Detailed engine inputs, progression rules, fitness metrics, availability semantics, and safety screening remain open.",
+    "0.2.0-draft adds the canonical structured_experience enum required by the deterministic engine and removes weekly_hours, recent_break and other_training. Existing inputs must be migrated and reconfirmed; no silent migration is applied.",
+    "Detailed engine inputs, progression rules, fitness metrics, dated availability semantics, and safety screening remain open.",
+    "Daily availability hours are carried by the active planning-request/scheduling boundary; dated engine availability remains open and is not fabricated from weekly availability.",
     "No UI or device-export fields belong to this contract.",
     "FTP source, method and date must be supplied when FTP watts are used; critical power is a separate concept and is not substituted."
   ],
@@ -36,11 +38,6 @@
     "recent_riding": {
       "type": "object",
       "properties": {
-        "weekly_hours": {
-          "type": "number",
-          "minimum": 0,
-          "x-status": "proposed"
-        },
         "rides_per_week": {
           "type": "integer",
           "minimum": 0,
@@ -53,21 +50,24 @@
         },
         "structured_experience": {
           "type": "string",
-          "x-status": "proposed"
-        },
-        "recent_break": {
-          "type": "string",
-          "x-status": "proposed"
-        },
-        "other_training": {
-          "type": "string",
-          "x-status": "proposed"
+          "enum": [
+            "New to structured training",
+            "Some structured rides",
+            "Experienced with structured training"
+          ],
+          "x-status": "confirmed",
+          "x-open-points": [
+            "Selects the documented session-template profile for engine behavior; see docs/engine/STRUCTURED_EXPERIENCE.md. Availability, session caps, blocked dates and rider confirmations remain enforced by the scheduling boundary."
+          ]
         }
       },
+      "required": [
+        "structured_experience"
+      ],
       "additionalProperties": false,
       "x-status": "proposed",
       "x-open-points": [
-        "Recent-riding fields and variable-week representation are open."
+        "Recent-riding fields and variable-week representation are open; removed weekly_hours/recent_break/other_training fields are not accepted."
       ]
     },
     "availability": {

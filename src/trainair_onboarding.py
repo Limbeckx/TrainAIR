@@ -43,12 +43,9 @@ KNOWN_DATA_FIELDS = frozenset({
     "goal_type",
     "duration_weeks",
     *EVENT_FIELDS,
-    "weekly_hours",
     "rides_per_week",
     "longest_ride_kilometers",
     "structured_experience",
-    "recent_break",
-    "other_training",
     "sensors",
     "indoor_setup",
     *FTP_GROUP,
@@ -56,6 +53,7 @@ KNOWN_DATA_FIELDS = frozenset({
     "weight_kilograms",
     "terrain",
 })
+REMOVED_DATA_FIELDS = frozenset({"weekly_hours", "recent_break", "other_training"})
 ADAPTER_SOURCE = "trainair_onboarding"
 
 
@@ -377,7 +375,6 @@ def _map_fields(
     for field in (
         "duration_weeks",
         "event_elevation_meters",
-        "weekly_hours",
         "rides_per_week",
         "ftp_watts",
         "heart_rate_bpm",
@@ -389,11 +386,14 @@ def _map_fields(
     profile_seen: list[str] = []
     availability_seen: list[str] = []
     critical_power_seen: list[str] = []
+    removed_seen: list[str] = []
     unknown_seen: list[str] = []
     for field in sorted(effective):
         if field in KNOWN_DATA_FIELDS:
             continue
-        if field in PROFILE_FIELDS:
+        if field in REMOVED_DATA_FIELDS:
+            removed_seen.append(field)
+        elif field in PROFILE_FIELDS:
             profile_seen.append(field)
             unmapped.add(field)
         elif field in AVAILABILITY_FIELDS:
@@ -405,6 +405,16 @@ def _map_fields(
         else:
             unknown_seen.append(field)
             unmapped.add(field)
+
+    if removed_seen:
+        raise _fail(diagnostic(
+            "REMOVED_ONBOARDING_FIELDS",
+            "removed onboarding fields are not accepted and must be migrated/confirmed explicitly: "
+            + ", ".join(removed_seen),
+            status="blocked",
+            source="engine-input.schema.json",
+            fields=removed_seen,
+        ))
 
     if profile_seen:
         diagnostics.append(diagnostic(
@@ -524,16 +534,13 @@ def _map_fields(
     }
 
     recent_keys = (
-        "weekly_hours",
         "rides_per_week",
         "longest_ride_kilometers",
         "structured_experience",
-        "recent_break",
-        "other_training",
     )
     if any(field in effective for field in recent_keys):
         recent: dict[str, Any] = {}
-        for field in ("weekly_hours", "rides_per_week", "structured_experience", "recent_break", "other_training"):
+        for field in ("rides_per_week", "structured_experience"):
             if field in effective:
                 recent[field] = effective[field]
         if "longest_ride_kilometers" in effective:

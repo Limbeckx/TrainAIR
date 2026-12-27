@@ -126,6 +126,53 @@ def test_local_api_validation_cap_and_blocked_long_ride(local_server):
     assert any(item["reason_code"] == "LONG_RIDE_DAY_BLOCKED" for item in blocked_result["conflicts"])
 
 
+def test_local_api_carries_daily_availability_and_structured_experience(local_server):
+    _api, base = local_server
+    counts = {}
+    result_ids = set()
+    for experience in (
+        "New to structured training",
+        "Some structured rides",
+        "Experienced with structured training",
+    ):
+        plan = load(PLAN_EXAMPLE)
+        plan["structured_experience"] = experience
+        plan["hard_constraints"]["max_sessions_per_week"] = 6
+        plan["soft_preferences"]["weekday_targets"].update({
+            "mon": 90, "tue": 0, "wed": 0, "thu": 0, "fri": 0, "sat": 120, "sun": 60,
+        })
+        status, payload = post_json(
+            f"{base}/api/schedule",
+            {"planning_request": plan, "rider_decisions": {"confirmations": []}},
+        )
+        assert status == 200
+        result = payload["scheduling_result"]
+        assert result["status"] == "confirmation_required"
+        alternatives = result["placement_alternatives"]
+        assert alternatives
+        assert all(
+            alternative["weekday"] in {"mon", "sat", "sun"}
+            for alternative in alternatives
+        )
+        counts[experience] = len({item["session_key"] for item in alternatives})
+        result_ids.add(result["result_id"])
+    assert counts == {
+        "New to structured training": 3,
+        "Some structured rides": 4,
+        "Experienced with structured training": 5,
+    }
+    assert len(result_ids) == 3
+
+    invalid = load(PLAN_EXAMPLE)
+    invalid["soft_preferences"]["weekday_targets"]["mon"] = -30
+    status, payload = post_json(
+        f"{base}/api/schedule",
+        {"planning_request": invalid, "rider_decisions": {"confirmations": []}},
+    )
+    assert status == 422
+    assert payload["error"] == "validation_error"
+
+
 def test_local_api_rejects_malformed_body(local_server):
     _api, base = local_server
     request = urllib.request.Request(

@@ -28,6 +28,11 @@ _REQUIRED_RULES = (
     "long_ride_progression",
 )
 _FAMILIES = {"recovery", "endurance", "threshold_development", "vo2_max", "long_endurance"}
+STRUCTURED_EXPERIENCE_LEVELS = (
+    "New to structured training",
+    "Some structured rides",
+    "Experienced with structured training",
+)
 _NUMERIC_METADATA = {"status", "source", "external_validation", "open_point"}
 _NUMERIC_FIELDS = {
     "value", "week", "volume_reduction_percent", "repeats", "work_seconds",
@@ -68,6 +73,20 @@ def _integer(value: Any, label: str, minimum: int) -> None:
 
 def _string(value: Any, label: str) -> None:
     _require(isinstance(value, str) and bool(value), f"{label} must be a non-empty string")
+
+
+def sessions_for_experience(specs: list[dict[str, Any]], experience: str) -> list[dict[str, Any]]:
+    """Select fixture session templates for one canonical structured-experience level.
+
+    Specs without an ``experience_levels`` field are legacy/global templates and
+    apply to every level. Explicit lists restrict a template to those levels.
+    """
+    selected: list[dict[str, Any]] = []
+    for spec in specs:
+        levels = spec.get("experience_levels")
+        if levels is None or experience in levels:
+            selected.append(spec)
+    return selected
 
 
 def _validate_numeric_rule(name: str, rule: Any, require_complete: bool) -> None:
@@ -197,8 +216,28 @@ def _validate_planner(prototype: dict[str, Any], *, require_plan: bool) -> None:
         _require(spec["family"] in _FAMILIES, f"{label} family is not supported")
         if "variant" in spec:
             _string(spec["variant"], f"{label} variant")
+        if "experience_levels" in spec:
+            levels = spec["experience_levels"]
+            _require(
+                isinstance(levels, list) and bool(levels),
+                f"{label} experience_levels must be a non-empty array",
+            )
+            _require(
+                all(isinstance(level, str) and level in STRUCTURED_EXPERIENCE_LEVELS for level in levels),
+                f"{label} experience_levels contains an unsupported structured experience level",
+            )
+            _require(
+                len(levels) == len(set(levels)),
+                f"{label} experience_levels must not contain duplicates",
+            )
         _integer(spec["duration_minutes"], f"{label} duration_minutes", 1)
         _validate_power_range(spec["target_power_range"], f"{label} target_power_range")
+    if require_plan:
+        for experience in STRUCTURED_EXPERIENCE_LEVELS:
+            _require(
+                bool(sessions_for_experience(specs, experience)),
+                f"synthetic_plan has no sessions for structured experience level {experience!r}",
+            )
 
 
 def _validate_rule_set(rule_set: dict[str, Any], *, require_complete: bool) -> dict[str, Any]:

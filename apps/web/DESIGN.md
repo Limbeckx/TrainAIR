@@ -32,8 +32,12 @@ limited.
 - Event goals hide duration and show event date, distance, elevation and ambition fields.
 - Effort measurement uses native radios; FTP source, method and date are validated only when FTP
   watts are entered, and FTP may be left blank when unknown.
-- Weekly availability uses labelled numeric inputs per day plus native selects for long-ride day and
-  indoor/outdoor preference.
+- Recent riding uses seven Monday–Sunday rows, each with an availability checkbox and hours input,
+  plus a calculated weekly total. Unchecked days are unavailable; checked days require positive
+  hours convertible to whole minutes. Structured training experience is a native select with the
+  three canonical values. Recent break and Other training are not present.
+- Availability uses native selects for long-ride day and indoor/outdoor preference, max-sessions
+  input, plan start date, confirmed IANA timezone, blocked date ranges, and rider-only notes.
 - Review groups values into Profile, Goal, Recent riding, Effort & equipment and Availability
   sections.
 - Confirmation is an explicit checkbox required before completion, and it resets whenever the rider
@@ -52,6 +56,14 @@ limited.
 Goal values must remain `event`, `raise_ftp`, `get_fit`, and `ride_farther`.
 Non-event goals include `duration_weeks` as the number `8` or `12`.
 Event goals use event fields instead of `duration_weeks`.
+
+Recent riding daily availability maps to `availability_minutes` (`mon`–`sun`) in the onboarding
+submission and to `soft_preferences.weekday_targets` in planning-request 0.3.0: checked days send
+positive whole-minute values; unchecked days send `0` and receive no scheduling placements.
+Structured training experience is one of `New to structured training`, `Some structured rides`,
+or `Experienced with structured training`, and is sent in planning-request 0.3.0 and engine-input
+0.2.0-draft. Legacy `weekly_hours`, `recent_break`, and `other_training` fields are not part of
+the UI, submissions, fixtures, or active validation.
 
 The confirmed onboarding object follows `onboarding-submission.schema.json`:
 

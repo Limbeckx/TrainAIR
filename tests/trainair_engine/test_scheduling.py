@@ -103,10 +103,20 @@ def confirmation_decisions(result: dict, *, timestamp: str = CONFIRM_TIME) -> li
 
 def test_active_planning_request_requires_explicit_reconfirmation_and_rejects_notes():
     plan = plan_request()
-    assert plan["contract_version"] == "0.2.0"
+    assert plan["contract_version"] == "0.3.0"
+    assert plan["structured_experience"] == "Some structured rides"
     assert set(plan["soft_preferences"]["weekday_targets"]) == {
         "mon", "tue", "wed", "thu", "fri", "sat", "sun"
     }
+    old_version = plan_request(contract_version="0.2.0")
+    with pytest.raises(SchedulingValidationError) as error:
+        run_synthetic_scheduling_mechanics(old_version, load(SUBMISSION_FIXTURE), load(COMPLETE_FIXTURE), {"confirmations": []})
+    assert error.value.diagnostics[0]["code"] == "PLANNING_REQUEST_SCHEMA_INVALID"
+    missing_experience = plan_request()
+    missing_experience.pop("structured_experience")
+    with pytest.raises(SchedulingValidationError) as error:
+        run_synthetic_scheduling_mechanics(missing_experience, load(SUBMISSION_FIXTURE), load(COMPLETE_FIXTURE), {"confirmations": []})
+    assert error.value.diagnostics[0]["code"] == "PLANNING_REQUEST_SCHEMA_INVALID"
     old_submission = load(SUBMISSION_FIXTURE)
     with pytest.raises(SchedulingValidationError) as error:
         run_synthetic_scheduling_mechanics(old_submission, old_submission, load(COMPLETE_FIXTURE), {"confirmations": []})
@@ -369,11 +379,11 @@ def test_long_ride_day_and_weekday_target_alternatives_without_silent_selection(
 
 
 def test_explicit_rider_confirmations_and_runtime_ready_gate():
-    plan = plan_request()
+    plan = plan_request(**{"soft_preferences.weekday_targets.mon": 30})
     submission = load(SUBMISSION_FIXTURE)
     complete = load(COMPLETE_FIXTURE)
     initial = run_synthetic_scheduling_mechanics(plan, submission, complete, {"confirmations": []})
-    selected = {"confirmations": selection_decisions(initial, target_weekday="tue")}
+    selected = {"confirmations": selection_decisions(initial, target_weekday="mon")}
     after_select = run_synthetic_scheduling_mechanics(plan, submission, complete, selected)
     assert after_select["status"] == "confirmation_required"
     assert after_select["planned_slots"] == []
@@ -404,25 +414,11 @@ def test_explicit_rider_confirmations_and_runtime_ready_gate():
 
 
 def test_outside_target_and_too_short_overlap_is_one_combined_conflict():
-    plan = plan_request()
+    plan = plan_request(**{"soft_preferences.weekday_targets.mon": 30})
     submission = load(SUBMISSION_FIXTURE)
     complete = load(COMPLETE_FIXTURE)
 
-    initial = run_synthetic_scheduling_mechanics(plan, submission, complete, {"confirmations": []})
-    selected_tuesday = selection_decisions(initial, target_weekday="tue")
-    after_select = run_synthetic_scheduling_mechanics(
-        plan, submission, complete, {"confirmations": selected_tuesday}
-    )
-    outside = [item for item in after_select["conflicts"] if item["kind"] == "outside_weekday_target"]
-    assert len(outside) == 1
-    assert outside[0]["reason_code"] == "NO_WEEKDAY_TARGET"
-    assert outside[0]["rider_action"] == "explicit_confirmation"
-    assert outside[0]["blocks_scheduling"] is False
-    assert outside[0]["requires_explicit_rider_confirmation"] is True
-    assert after_select["status"] == "confirmation_required"
-    assert any(item["status"] == "pending" and item["conflict_id"] == outside[0]["conflict_id"] for item in after_select["confirmations"])
-
-    short_plan = plan_request(**{"soft_preferences.weekday_targets.mon": 30})
+    short_plan = plan
     short_initial = run_synthetic_scheduling_mechanics(short_plan, submission, complete, {"confirmations": []})
     selected_monday = selection_decisions(short_initial, target_weekday="mon")
     short_result = run_synthetic_scheduling_mechanics(
@@ -434,6 +430,7 @@ def test_outside_target_and_too_short_overlap_is_one_combined_conflict():
     assert combined[0]["rider_action"] == "explicit_confirmation"
     assert combined[0]["blocks_scheduling"] is False
     assert combined[0]["requires_explicit_rider_confirmation"] is True
+    assert "30-minute weekday availability window" in combined[0]["message"]
     same_session = [
         item for item in short_result["conflicts"]
         if item.get("planned_session_key") == combined[0]["planned_session_key"]
@@ -452,6 +449,102 @@ def test_outside_target_and_too_short_overlap_is_one_combined_conflict():
     assert final["status"] == "blocked"
     assert final["conflicts"][0]["kind"] == "resolved_slot_engine_contract_unavailable"
     assert final["status"] != "ready_for_engine"
+
+
+def test_unchecked_days_receive_no_sessions_and_entered_hours_reach_scheduler():
+    submission = load(SUBMISSION_FIXTURE)
+    complete = load(COMPLETE_FIXTURE)
+    plan = plan_request()
+    result = run_synthetic_scheduling_mechanics(plan, submission, complete, {"confirmations": []})
+    targets = plan["soft_preferences"]["weekday_targets"]
+    assert set(targets) == {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+    assert result["placement_alternatives"]
+    assert all(
+        targets[alternative["weekday"]] > 0
+        for alternative in result["placement_alternatives"]
+    )
+    assert all(
+        alternative["weekday"] in {"mon", "wed", "sat", "sun"}
+        for alternative in result["placement_alternatives"]
+    )
+
+    short_plan = plan_request(**{"soft_preferences.weekday_targets.mon": 30})
+    short_initial = run_synthetic_scheduling_mechanics(short_plan, submission, complete, {"confirmations": []})
+    selected_monday = selection_decisions(short_initial, target_weekday="mon")
+    short_result = run_synthetic_scheduling_mechanics(
+        short_plan, submission, complete, {"confirmations": selected_monday}
+    )
+    assert any(
+        item["kind"] == "outside_weekday_target_and_too_short_window"
+        and "30-minute weekday availability window" in item["message"]
+        for item in short_result["conflicts"]
+    )
+
+    no_days = plan_request(**{
+        "soft_preferences.weekday_targets.mon": 0,
+        "soft_preferences.weekday_targets.wed": 0,
+        "soft_preferences.weekday_targets.sat": 0,
+        "soft_preferences.weekday_targets.sun": 0,
+    })
+    blocked = run_synthetic_scheduling_mechanics(no_days, submission, complete, {"confirmations": []})
+    assert blocked["status"] == "blocked"
+    assert any(item["reason_code"] == "NO_AVAILABLE_DAYS" for item in blocked["conflicts"])
+    assert blocked["placement_alternatives"] == []
+
+    unavailable_long = plan_request(**{"soft_preferences.weekday_targets.sat": 0})
+    blocked_long = run_synthetic_scheduling_mechanics(unavailable_long, submission, complete, {"confirmations": []})
+    assert blocked_long["status"] == "blocked"
+    assert any(item["reason_code"] == "LONG_RIDE_DAY_UNAVAILABLE" for item in blocked_long["conflicts"])
+    assert blocked_long["placement_alternatives"] == []
+
+
+def test_structured_experience_changes_scheduling_output_without_bypassing_constraints():
+    submission = load(SUBMISSION_FIXTURE)
+    complete = load(COMPLETE_FIXTURE)
+    outputs = {}
+    for experience in (
+        "New to structured training",
+        "Some structured rides",
+        "Experienced with structured training",
+    ):
+        plan = plan_request(
+            structured_experience=experience,
+            **{"hard_constraints.max_sessions_per_week": 6},
+        )
+        result = run_synthetic_scheduling_mechanics(plan, submission, complete, {"confirmations": []})
+        outputs[experience] = result
+        assert result["status"] == "confirmation_required"
+        assert result["placement_alternatives"]
+        assert all(
+            alternative["duration_minutes"] == 45
+            for alternative in result["placement_alternatives"]
+        )
+
+    counts = {
+        experience: len({alternative["session_key"] for alternative in result["placement_alternatives"]})
+        for experience, result in outputs.items()
+    }
+    assert counts == {
+        "New to structured training": 3,
+        "Some structured rides": 4,
+        "Experienced with structured training": 5,
+    }
+    assert len({
+        result["result_id"] for result in outputs.values()
+    }) == 3
+    assert len({
+        frozenset(alternative["session_key"] for alternative in result["placement_alternatives"])
+        for result in outputs.values()
+    }) == 3
+
+    capped = plan_request(
+        structured_experience="Experienced with structured training",
+        **{"hard_constraints.max_sessions_per_week": 5},
+    )
+    capped_result = run_synthetic_scheduling_mechanics(capped, submission, complete, {"confirmations": []})
+    assert capped_result["status"] == "blocked"
+    assert any(item["reason_code"] == "SESSION_CAP_EXCEEDED" for item in capped_result["conflicts"])
+    assert capped_result["placement_alternatives"] == []
 
 
 def test_result_schema_conditional_invariants_and_application_cross_references():

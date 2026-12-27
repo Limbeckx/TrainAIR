@@ -29,9 +29,10 @@ The core is `src/trainair_engine/`:
   and actionability safeguard outside the pure engine and contracted objects;
   see `ONBOARDING_INTEGRATION.md`.
 - `src/trainair_scheduling.py`: application scheduling boundary for active
-  `planning-request` 0.2.0 / `scheduling-result` 0.1.0 validation, deterministic
-  synthetic-only candidate mechanics, and fail-closed duration/engine gates;
-  see `AVAILABILITY_SCHEDULING_DESIGN.md`.
+  `planning-request` 0.3.0 / `scheduling-result` 0.1.0 validation, deterministic
+  synthetic-only candidate mechanics, structured-experience profile selection,
+  daily-availability enforcement, and fail-closed duration/engine gates; see
+  `AVAILABILITY_SCHEDULING_DESIGN.md` and `STRUCTURED_EXPERIENCE.md`.
 - `canonical.py`: deterministic JSON bytes and SHA-256 content hashes.
 - `zones.py`: zone classification using explicit fixture policy; no interpolation.
 - `rules.py`: rule-set envelope validation and fail-closed checks.
@@ -40,7 +41,7 @@ The core is `src/trainair_engine/`:
 - `in_memory.py`: the only executable storage adapter, scoped to one synthetic rider.
 - `adaptation.py`: pending-only placeholder proposal behavior; no approved-plan mutation.
 
-**No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts 0.2.0/0.1.0, synthetic-only scheduling mechanics, open future-engine/travel/privacy details, and the docs-only real-user pilot readiness/approval gates.
+**No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, `STRUCTURED_EXPERIENCE.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts `planning-request` 0.3.0 / `engine-input` 0.2.0-draft / `scheduling-result` 0.1.0, exact structured-experience session-template behavior, synthetic-only scheduling mechanics, open future-engine/travel/privacy details, and the docs-only real-user pilot readiness/approval gates.
 
 ## Deterministic identifiers and hashes
 
@@ -52,7 +53,9 @@ Identifiers are UUIDv5 derived from canonical input and rule content using a fix
 
 - `docs/engine/rules/rule-set.schema.json`: JSON Schema 2020-12 for the prototype rule envelope.
 - `docs/engine/rules/raise-ftp-8w.draft.json`: production-like draft with unresolved required numeric rules and `activation: blocked`.
-- `docs/engine/rules/test-fixtures/`: explicitly synthetic, test-only complete and unresolved fixtures.
+- `docs/engine/rules/test-fixtures/`: explicitly synthetic, test-only complete
+  (`0.2.0-test`, with `experience_levels` tags on session templates) and
+  unresolved fixtures.
 
 A rule set must contain `rule_set_id`, semantic `version`, `format`, `content_hash`, `validation_status`, `rules`, `ownership_type`, and an explicit `open_points` array. The array may be empty for a resolved rule set, while `draft_unresolved` requires at least one entry. Each rule group needs status and source metadata. Numeric rules retain status, source, external-validation metadata and an open-point string; approved values can later be added without removing that metadata.
 
@@ -69,12 +72,20 @@ Absent values are represented by omission, never `null`. Timestamps use ISO 8601
 5. When FTP watts are used, require FTP source, method and date. Do not substitute critical power or predict FTP from one effort.
 6. Start and week-8 FTP assessments are placeholders only when present in a rule fixture. They retain `confirmed-with-open-detail+external-validation` metadata and warnings and never overwrite FTP.
 7. Keep session intent separate from intensity zone. The five families are recovery, endurance, threshold development (including sweet-spot and threshold variants), VO2 max, and long endurance. Their unresolved doses are not assigned by production rules.
-8. Use the canonical **Coggan seven-zone model**. Zone 1 is active recovery, Zone 2 endurance, Zone 3 tempo, Zone 4 lactate threshold, Zone 5 `VO2 max`, Zone 6 `anaerobic capacity`, and Zone 7 `neuromuscular power`. Zone gaps and overlaps are rejected using the explicit fixture policy. Sweet-spot range work crosses the Zone 3/4 boundary, and session intent is never inferred from a zone number. A proposed five-zone presentation projection is documented in `ZONE_PRESENTATION.md`; it does not change canonical zones.
-9. Return canonical output deterministically for identical canonical input and rule content, including across fresh processes.
-10. Do not automatically progress after missed sessions, illness or pain. Feedback produces only a pending proposal requiring rider confirmation; it does not mutate an approved plan.
-11. Feasibility remains `open` with explicit diagnostics; no thresholds are invented.
+8. Select session templates from the fixture using `recent_riding.structured_experience` and the shared `sessions_for_experience` selector. The canonical levels and exact test-fixture templates are documented in `STRUCTURED_EXPERIENCE.md`: New = endurance + long endurance (3 week-1 sessions), Some = balanced endurance/sweet-spot/VO2 max/long endurance (4), Experienced = adds threshold (5). Missing or unknown values block with diagnostics. Availability, caps, blocked dates, long-ride day, equipment and rider confirmations remain scheduling-boundary constraints.
+9. Use the canonical **Coggan seven-zone model**. Zone 1 is active recovery, Zone 2 endurance, Zone 3 tempo, Zone 4 lactate threshold, Zone 5 `VO2 max`, Zone 6 `anaerobic capacity`, and Zone 7 `neuromuscular power`. Zone gaps and overlaps are rejected using the explicit fixture policy. Sweet-spot range work crosses the Zone 3/4 boundary, and session intent is never inferred from a zone number. A proposed five-zone presentation projection is documented in `ZONE_PRESENTATION.md`; it does not change canonical zones.
+10. Return canonical output deterministically for identical canonical input and rule content, including across fresh processes.
+11. Do not automatically progress after missed sessions, illness or pain. Feedback produces only a pending proposal requiring rider confirmation; it does not mutate an approved plan.
+12. Feasibility remains `open` with explicit diagnostics; no thresholds are invented.
 
 ## Contract revisions in this PR
+
+The daily-availability and structured-experience follow-up revises the active
+contracts: `planning-request` 0.3.0 (required `structured_experience`, positive
+`weekday_targets` = available target, `0` = unavailable/no placement) and
+`engine-input` 0.2.0-draft (required `structured_experience`, removed
+`weekly_hours`/`recent_break`/`other_training`). Migration and exact engine
+mappings are in `STRUCTURED_EXPERIENCE.md`.
 
 The previous output contract allowed missing or unknown statuses and did not
 consistently describe blocked results. This PR proposes `x-revision:

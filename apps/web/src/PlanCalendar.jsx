@@ -241,6 +241,9 @@ export function PlanCalendar({ planRequest, headingRef, onAdjust }) {
         Candidates come from the existing local scheduling boundary. Nothing is ranked or preselected;
         choose a candidate explicitly or adjust your inputs.
       </p>
+      <p className="helper">
+        Structured training experience: <strong>{planRequest.structured_experience}</strong>
+      </p>
       <div className="calendar-toolbar">
         <button type="button" className="secondary" onClick={onAdjust}>Adjust inputs</button>
         {result && <span className="badge">Status: {result.status}</span>}

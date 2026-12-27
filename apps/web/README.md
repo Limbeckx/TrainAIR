@@ -12,24 +12,32 @@ TrainAIR application.
 - No “get faster” goal.
 - 8 or 12 weeks for non-event goals; duration hidden for `event`.
 - Event details (date, distance, elevation, synthetic ambition) only for an event goal.
-- Recent riding history with rider corrections.
+- Recent riding history with rider corrections, seven Monday–Sunday daily-availability rows
+  (each with an availability checkbox and hours input, showing the calculated weekly total), and
+  a three-value structured-training-experience picklist. Unchecked days are unavailable; checked
+  days require positive hours convertible to whole minutes. Recent break and Other training are
+  removed from the UI and submitted data.
 - Effort/equipment fields, including sensors, indoor setup, optional FTP with source/method/date
   provenance when FTP watts are entered, heart rate, weight and terrain.
-- Calendar planning inputs collect plan start date, rider-confirmed IANA time zone, weekly
-  availability minutes, long-ride day, session cap, equipment, and structured inclusive blocked date
-  ranges; rider-only notes stay out of scheduling requests.
+- Calendar planning inputs collect plan start date, rider-confirmed IANA time zone, long-ride day,
+  session cap, equipment, and structured inclusive blocked date ranges; daily availability comes
+  from the Recent riding rows and rider-only notes stay out of scheduling requests.
 - Full review screen with explicit confirmation.
 - Local JSON API on `127.0.0.1:8787` that delegates to the existing `src/trainair_scheduling.py`
-  boundary with the current `planning-request` 0.2.0 and `scheduling-result` 0.1.0 contracts and
-  checked-in synthetic fixtures. It stores nothing and generates no engine plan.
+  boundary with the current `planning-request` 0.3.0, `engine-input` 0.2.0-draft, and
+  `scheduling-result` 0.1.0 contracts and checked-in synthetic fixtures. It stores nothing and
+  generates no engine plan. Structured experience changes actual engine/scheduling session
+  template selection (New = 3 week-1 templates, Some = 4, Experienced = 5 in the test-only
+  complete fixture) without bypassing availability, caps, blocked dates or confirmations.
 - Onboarding-to-calendar flow that posts the explicit planning request and rider decisions, shows
   scheduling conflicts, and lets the rider adjust inputs or explicitly choose/confirm/decline
   returned alternatives. It never silently moves, resizes, ranks or preselects sessions.
 - Eight-week calendar view with candidate, selected, confirmed, pending and declined states.
   Assessment placeholders count toward the weekly cap and are no longer given invented dates,
   durations or protocols.
-- Browser component tests for happy path, session-cap conflicts, blocked long rides, invalid inputs,
-  and pending/declined choices.
+- Browser component tests for happy path, daily-availability rows/hour validation and weekly total,
+  structured-experience picklist and request payload, removed legacy fields, session-cap conflicts,
+  blocked long rides, invalid inputs, and pending/declined choices.
 - Contract-shaped local onboarding submission preview that keeps original imported values separate
   from rider corrections, lists cleared imported keys in `removed_fields`, and marks
   `submission_status: "confirmed"` with a fixed synthetic timestamp.
@@ -80,10 +88,13 @@ From the repository root, verify the Python scheduling boundary and local API to
 python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q
 ```
 
-The web suite covers the standalone goal picker, onboarding flow, and the calendar flow: happy path,
-cap conflicts, blocked long rides, invalid inputs, pending/declined choices, explicit alternative
-selection, and assessment placeholder/cap messaging. The Python test verifies the local API against
-the existing scheduling boundary, contracts, and fixtures.
+The web suite covers the standalone goal picker, onboarding flow, daily availability and
+structured-experience picklist, and the calendar flow: happy path, cap conflicts, blocked long
+rides, invalid inputs, pending/declined choices, explicit alternative selection, and assessment
+placeholder/cap messaging. The Python tests verify the local API, contracts, engine profiles and
+scheduling boundary against the existing fixtures, including identical-availability different-
+experience output, unchecked days receiving no sessions, entered daily hours reaching the
+scheduler, and invalid hours being rejected.
 
 ## Scope and handoff
 
@@ -120,13 +131,15 @@ IANA timezone, separate hard constraints and soft preferences, rider review for
 hard and soft conflicts, explicit rider confirmation for sessions outside soft
 available-minute targets, too-short window conflicts without silent
 resizing/moving, and start/week-8 FTP assessment placeholders counting toward
-the session cap. AV-10 approved defaults set active version `0.2.0`,
+the session cap. AV-10 approved defaults set active request version `0.3.0`,
 inclusive blocked ranges, single-day `start_date == end_date`, rejection of
-`start_date > end_date`, and all seven weekday keys required with `0` meaning no
-target. Weekly-to-dated mapping is not implemented;
+`start_date > end_date`, required `structured_experience`, and all seven weekday
+keys required with positive minutes = available soft target and `0` =
+unavailable/no placement. Weekly-to-dated production mapping is not implemented;
 Pending confirmation/selection is returned as `confirmation_required` with
 competing alternatives and no planned slots. Active application contracts
-`planning-request` 0.2.0 and `scheduling-result` 0.1.0 and synthetic-only
-mechanics are implemented; production engine scheduling and runtime
-`ready_for_engine` remain unimplemented/gated. See
+`planning-request` 0.3.0, `engine-input` 0.2.0-draft, and `scheduling-result`
+0.1.0 and synthetic-only mechanics are implemented; structured-experience
+profiles are documented in `docs/engine/STRUCTURED_EXPERIENCE.md`; production
+engine scheduling and runtime `ready_for_engine` remain unimplemented/gated. See
 `docs/engine/AVAILABILITY_SCHEDULING_DESIGN.md` and `src/trainair_scheduling.py`.

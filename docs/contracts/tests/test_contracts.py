@@ -19,8 +19,9 @@ CONTRACTS = [
     "planning-request", "scheduling-result",
 ]
 SCHEMA_VERSIONS = {
-    "planning-request": "0.2.0",
+    "planning-request": "0.3.0",
     "scheduling-result": "0.1.0",
+    "engine-input": "0.2.0-draft",
 }
 RIDER_A = "11111111-1111-4111-8111-111111111111"
 RIDER_B = "22222222-2222-4222-8222-222222222222"
@@ -284,9 +285,9 @@ def test_rule_set_ownership_and_null_convention(validators):
     assert not validators["engine-rule-set"].is_valid(shared_with_rider)
     rider_without_owner = deepcopy(rider_owned); del rider_without_owner["rider_id"]
     assert not validators["engine-rule-set"].is_valid(rider_without_owner)
-    null_rules = deepcopy(rider_owned); null_rules["rules"]["scheduling"] = {"weekly_hours": None}
+    null_rules = deepcopy(rider_owned); null_rules["rules"]["scheduling"] = {"structured_experience": None}
     assert not validators["engine-rule-set"].is_valid(null_rules)
-    null_onboarding = deepcopy(load_examples("valid")["onboarding-submission"][0]); null_onboarding["imported_values"]["weekly_hours"] = None
+    null_onboarding = deepcopy(load_examples("valid")["onboarding-submission"][0]); null_onboarding["imported_values"]["structured_experience"] = None
     assert not validators["onboarding-submission"].is_valid(null_onboarding)
 
 
@@ -354,6 +355,54 @@ def test_engine_output_requires_input_hash_even_with_input_reference(validators)
     assert not validators["engine-output"].is_valid(reference_only)
 
 
+def test_engine_input_recent_riding_structured_experience_and_removed_fields(validators):
+    schema = load_schema("engine-input")
+    recent = schema["properties"]["recent_riding"]
+    assert set(recent["properties"]) == {
+        "rides_per_week", "longest_ride_meters", "structured_experience"
+    }
+    assert recent["required"] == ["structured_experience"]
+    assert recent["properties"]["structured_experience"]["enum"] == [
+        "New to structured training",
+        "Some structured rides",
+        "Experienced with structured training",
+    ]
+    example = deepcopy(load_examples("valid")["engine-input"][0])
+    assert validators["engine-input"].is_valid(example)
+    missing = deepcopy(example)
+    del missing["recent_riding"]["structured_experience"]
+    assert not validators["engine-input"].is_valid(missing)
+    unknown = deepcopy(example)
+    unknown["recent_riding"]["structured_experience"] = "Expert"
+    assert not validators["engine-input"].is_valid(unknown)
+    for removed in ("weekly_hours", "recent_break", "other_training"):
+        legacy = deepcopy(example)
+        legacy["recent_riding"][removed] = "legacy"
+        assert not validators["engine-input"].is_valid(legacy)
+
+
+def test_planning_request_structured_experience_enum_and_available_day_semantics(validators):
+    example = deepcopy(load_examples("valid")["planning-request"][0])
+    assert validators["planning-request"].is_valid(example)
+    for experience in (
+        "New to structured training",
+        "Some structured rides",
+        "Experienced with structured training",
+    ):
+        candidate = deepcopy(example)
+        candidate["structured_experience"] = experience
+        assert validators["planning-request"].is_valid(candidate)
+    invalid = deepcopy(example)
+    invalid["structured_experience"] = "Expert"
+    assert not validators["planning-request"].is_valid(invalid)
+    old = deepcopy(example)
+    old["contract_version"] = "0.2.0"
+    assert not validators["planning-request"].is_valid(old)
+    unavailable = deepcopy(example)
+    unavailable["soft_preferences"]["weekday_targets"]["tue"] = 0
+    assert validators["planning-request"].is_valid(unavailable)
+
+
 def test_rule_set_open_points_may_be_empty_unless_draft_unresolved(validators):
     resolved = deepcopy(load_examples("valid")["engine-rule-set"][0])
     resolved["open_points"] = []
@@ -368,12 +417,19 @@ def test_rule_set_open_points_may_be_empty_unless_draft_unresolved(validators):
 def test_planning_request_contract_fixed_defaults_and_state():
     schema = load_schema("planning-request")
     assert schema["$id"] == "https://schema.trainair.local/planning-request.schema.json"
-    assert schema["x-contract-version"] == "0.2.0"
+    assert schema["x-contract-version"] == "0.3.0"
     assert schema["x-status"] == "confirmed-with-open-detail"
-    assert schema["properties"]["contract_version"]["const"] == "0.2.0"
+    assert schema["properties"]["contract_version"]["const"] == "0.3.0"
+    assert schema["properties"]["structured_experience"]["enum"] == [
+        "New to structured training",
+        "Some structured rides",
+        "Experienced with structured training",
+    ]
+    assert "structured_experience" in schema["required"]
     weekday = schema["properties"]["soft_preferences"]["properties"]["weekday_targets"]
     assert set(weekday["required"]) == {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
     assert weekday["additionalProperties"] is False
+    assert "0 means the day is unavailable" in weekday["description"]
     assert schema["additionalProperties"] is False
     assert "availability_notes" not in schema["properties"]
 

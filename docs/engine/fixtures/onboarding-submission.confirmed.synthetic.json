@@ -12,12 +12,9 @@
     "email": "sam.example@example.test",
     "goal_type": "raise_ftp",
     "duration_weeks": 8,
-    "weekly_hours": 5,
     "rides_per_week": 3,
     "longest_ride_kilometers": 60,
     "structured_experience": "Some structured rides",
-    "recent_break": "None",
-    "other_training": "None",
     "sensors": [
       "power"
     ],
