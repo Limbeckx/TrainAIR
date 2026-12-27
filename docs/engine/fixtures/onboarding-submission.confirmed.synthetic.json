@@ -1,0 +1,51 @@
+{
+  "rider_id": "11111111-1111-4111-8111-111111111111",
+  "submission_id": "44444444-4444-4444-8444-444444444444",
+  "import_sources": [
+    {
+      "source": "synthetic_demo_import",
+      "imported_at": "2026-12-26T10:05:00Z"
+    }
+  ],
+  "imported_values": {
+    "display_name": "Sam Example",
+    "email": "sam.example@example.test",
+    "goal_type": "raise_ftp",
+    "duration_weeks": 8,
+    "weekly_hours": 5,
+    "rides_per_week": 3,
+    "longest_ride_kilometers": 60,
+    "structured_experience": "Some structured rides",
+    "recent_break": "None",
+    "other_training": "None",
+    "sensors": [
+      "power"
+    ],
+    "indoor_setup": true,
+    "ftp_watts": 250,
+    "ftp_source": "Synthetic field test",
+    "ftp_method": "20-minute test",
+    "ftp_date": "2026-12-20",
+    "heart_rate_bpm": 165,
+    "weight_kilograms": 75,
+    "terrain": "Road",
+    "availability_minutes": {
+      "mon": 60,
+      "tue": 0,
+      "wed": 60,
+      "thu": 0,
+      "fri": 0,
+      "sat": 120,
+      "sun": 60
+    },
+    "long_ride_day": "sat",
+    "max_sessions_per_week": 4,
+    "preference": "outdoor",
+    "availability_notes": ""
+  },
+  "rider_corrections": {
+    "adult_confirmed": true
+  },
+  "submission_status": "confirmed",
+  "confirmed_at": "2026-12-26T10:10:00Z"
+}

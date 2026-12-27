@@ -20,7 +20,7 @@ from trainair_engine.rules import RuleSetError, validate_rule_set
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = (
-    "goal", "engine-input", "engine-output", "engine-rule-set",
+    "onboarding-submission", "goal", "engine-input", "engine-output", "engine-rule-set",
     "training-session", "structured-workout", "rider-feedback", "plan-change-proposal",
 )
 
