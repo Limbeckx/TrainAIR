@@ -12,19 +12,17 @@ from __future__ import annotations
 from copy import deepcopy
 from decimal import Decimal
 from typing import Any, Callable
-from uuid import UUID, uuid5
 
-from .canonical import canonical_hash
+from .canonical import canonical_hash, deterministic_id
 from .models import InputContractError, diagnostic, validate_engine_input_shape
 from .rules import RuleSetError, validate_rule_set
 from .zones import ZoneBoundaryError, classify_power_fraction
 
-_NAMESPACE = UUID("6f2e0b3e-7a4f-4c2f-9f7f-2f6f7b7f6f01")
 _FTP_FIELDS = ("ftp_watts", "ftp_source", "ftp_method", "ftp_date")
 
 
 def _id(kind: str, *parts: Any) -> str:
-    return str(uuid5(_NAMESPACE, canonical_hash({"kind": kind, "parts": list(parts)})))
+    return deterministic_id(kind, *parts)
 
 
 def _run_validator(validator: Callable[[dict[str, Any]], Any] | None, value: dict[str, Any], label: str) -> None:

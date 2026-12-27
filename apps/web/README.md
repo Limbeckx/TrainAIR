@@ -63,6 +63,9 @@ filtering, availability, review, explicit confirmation/reset and the emitted sub
 - Safety screening is explicitly deferred. The prototype states that qualified review is required
   and does not collect or display clinical screening questions or outcomes.
 
-Next integration step after review: map the confirmed onboarding submission into the existing
-`engine-input` boundary and call the deterministic engine with a synthetic rule fixture, without
-putting prescription logic in onboarding UI code.
+The mapping step is now implemented by `src/trainair_onboarding.py` and
+documented in `docs/engine/ONBOARDING_INTEGRATION.md`: confirmed onboarding
+submissions map to schema-valid `engine-input` and are passed to
+`ValidatedEngine` with the production draft blocked and the synthetic test-only
+fixture exercised only in test/proof scope. The web prototype still only emits
+the local submission; it does not import or execute engine code.

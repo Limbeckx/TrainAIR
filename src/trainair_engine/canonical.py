@@ -5,6 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 from typing import Any
+from uuid import UUID, uuid5
+
+_ID_NAMESPACE = UUID("6f2e0b3e-7a4f-4c2f-9f7f-2f6f7b7f6f01")
+
+
+def deterministic_id(kind: str, *parts: Any) -> str:
+    """Return the repository's deterministic UUIDv5 for adapter/core identities."""
+    return str(uuid5(_ID_NAMESPACE, canonical_hash({"kind": kind, "parts": list(parts)})))
 
 
 def canonical_bytes(value: Any) -> bytes:

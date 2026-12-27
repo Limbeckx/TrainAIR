@@ -1,0 +1,264 @@
+# Onboarding-to-engine integration adapter
+
+## Scope and status
+
+`src/trainair_onboarding.py` is a small application adapter that maps a
+confirmed import-first onboarding submission into a schema-valid
+`engine-input` envelope and invokes the public `ValidatedEngine` facade.
+
+It is **not** a new UI feature, a plan generator, or an approval of numeric
+training rules. All identifiers and values in examples and tests are synthetic.
+The production draft `docs/engine/rules/raise-ftp-8w.draft.json` remains
+unresolved and produces a blocked engine result. Only the explicitly named
+test-only fixture `docs/engine/rules/test-fixtures/raise-ftp-8w.complete.test-only.json`
+is exercised for generated planner mechanics in synthetic tests; its values are
+not training guidance.
+
+## Dependency direction
+
+```text
+onboarding submission (onboarding-submission.schema.json)
+        |
+        v
+src/trainair_onboarding.py  (application adapter)
+        |-- trainair_contracts: JSON Schema validators + ValidatedEngine facade
+        |-- trainair_rules.load_rule_set: rule schema + canonical content hash verification
+        |-- trainair_engine.deterministic_id: existing deterministic UUIDv5 convention
+        |
+        v
+engine-input.schema.json -> ValidatedEngine -> engine-output.schema.json
+```
+
+Allowed dependency direction is **onboarding adapter -> contracts/engine public
+boundary**. `src/trainair_engine/` neither imports `trainair_onboarding` nor any
+web module. The adapter contains no prescription or training-rule logic.
+
+## Public API
+
+```python
+from trainair_onboarding import (
+    OnboardingMappingError,
+    map_confirmed_onboarding,
+    run_onboarding_engine,
+)
+
+mapping = map_confirmed_onboarding(submission, rule_set_path)
+result = run_onboarding_engine(submission, rule_set_path)
+```
+
+- `map_confirmed_onboarding(submission, rule_set_path)` validates the
+  submission, loads and hash-verifies the rule file, maps the supported fields,
+  validates `engine-input`, and returns an `OnboardingMapping` with:
+  `engine_input`, `mapping_diagnostics`, `unmapped_fields`, and
+  `preserved_submission`.
+- `run_onboarding_engine(submission, rule_set_path)` performs the same mapping
+  and invokes `ValidatedEngine.generate_plan(engine_input, rule_set)`; it returns
+  an `OnboardingEngineResult` with the mapping and contracted `engine_output`.
+- `OnboardingMappingError` carries explicit `.diagnostics` entries
+  (`code`, `message`, `status`, `source`) and raises on invalid submissions or
+  unmappable/contradictory values. Invalid submissions are never silently
+  repaired.
+- `trainair_rules.load_rule_set` remains the only rule-file loader. Missing,
+  schema-invalid, or hash-mismatched rule files raise `RuleSetError` before
+  mapping. Rule references are built from the loaded file, never from a
+  hard-coded hash.
+
+Mapping diagnostics are separate from both contracted engine objects:
+`engine_input` has no mapping-diagnostic property, and mapping diagnostics are
+not inserted into `engine_output`.
+
+## Submission validation
+
+The adapter validates against the checked-in
+`docs/contracts/onboarding-submission.schema.json` and then enforces these
+actionability requirements:
+
+| Requirement | Failure diagnostic code |
+|---|---|
+| JSON object and schema-valid submission | `ONBOARDING_SCHEMA_INVALID` / `SUBMISSION_NOT_OBJECT` |
+| `submission_status == "confirmed"` | `SUBMISSION_NOT_CONFIRMED` |
+| `confirmed_at` present and valid UTC ISO 8601 ending in `Z` | `MISSING_CONFIRMED_AT` / `INVALID_CONFIRMED_AT` |
+| `rider_corrections.adult_confirmed is true` | `ADULT_CONFIRMATION_REQUIRED` |
+| Submission rider matches rider-owned rule set rider and generated goal rider | `RIDER_ID_MISMATCH` |
+| `imported_values` and `rider_corrections` are objects | `IMPORTED_VALUES_REQUIRED` / `RIDER_CORRECTIONS_REQUIRED` |
+
+Adult confirmation is an onboarding eligibility gate, **not clinical clearance**.
+
+## Effective values
+
+Effective values are computed from a deep copy; `imported_values` and the whole
+original submission are never mutated and remain available as
+`preserved_submission` (including availability fields that cannot be mapped yet).
+
+1. Start with `imported_values`.
+2. Read `rider_corrections.removed_fields` as field deletions. It must be an
+   array of non-empty field names, cannot name control keys, and cannot name a
+   field absent from `imported_values`.
+3. Apply the remaining `rider_corrections` entries as replacements/additions.
+4. Treat `removed_fields` and `adult_confirmed` only as control fields; they are
+   never mapped to engine metrics.
+5. Reject a field that is in both `removed_fields` and the corrections instead
+   of choosing one; diagnostic code is `REMOVED_FIELD_ALSO_CORRECTED`.
+
+## Field mapping
+
+| Onboarding effective field | `engine-input` target | Mapping and notes |
+|---|---|---|
+| `rider_id` | `rider_id` | Must match generated goal and rider-owned rule set. |
+| `submission_id` | `onboarding_reference.submission_id` | Preserved reference to the onboarding record. |
+| `goal_type` | `goal.goal_type` | Four supported contract values only; invalid values fail `engine-input` schema validation, not rewritten. |
+| `duration_weeks` | `goal.duration_weeks` | Non-event goals only. Effective `duration_weeks` on an `event` goal raises `EVENT_GOAL_HAS_DURATION`; event fields on a non-event goal raise `NON_EVENT_GOAL_HAS_EVENT_FIELDS`. |
+| `event_date` | `goal.event.event_date` | Event goals only. |
+| `event_distance_kilometers` | `goal.event.distance_meters` | Converted with `Decimal(value) * 1000`, no binary-float scaling or rounding; invalid values fail explicitly. |
+| `event_elevation_meters` | `goal.event.elevation_meters` | Event goals only. |
+| `event_ambition` | `goal.event.ambition` | Event goals only; empty ambition is omitted. |
+| `weekly_hours` | `recent_riding.weekly_hours` | Direct copy. |
+| `rides_per_week` | `recent_riding.rides_per_week` | Direct copy. |
+| `longest_ride_kilometers` | `recent_riding.longest_ride_meters` | Converted with `Decimal(value) * 1000`; requires integral meters or rejects with `NON_INTEGRAL_METER_VALUE`. |
+| `structured_experience` | `recent_riding.structured_experience` | Direct copy. |
+| `recent_break` | `recent_riding.recent_break` | Direct copy. |
+| `other_training` | `recent_riding.other_training` | Direct copy. |
+| `sensors` | `effort_capabilities.sensors` | Direct copy. |
+| `indoor_setup` | `effort_capabilities.indoor_setup` | Direct copy. |
+| `ftp_watts`, `ftp_source`, `ftp_method`, `ftp_date` | `fitness_metrics` same names | Grouped all-or-none. Any partial group raises `INCOMPLETE_FTP_PROVENANCE`; critical power is never substituted for FTP. |
+| `heart_rate_bpm`, `weight_kilograms`, `terrain` | `fitness_metrics` same names | Direct copy when present. |
+| `display_name`, `email` | — | Profile fields; not part of `engine-input`; recorded in `unmapped_fields` and `PROFILE_FIELDS_UNMAPPED`. |
+| `availability_minutes`, `long_ride_day`, `max_sessions_per_week`, `preference`, `availability_notes` | — | Not fabricated into dated `availability`; recorded in `unmapped_fields` and `AVAILABILITY_UNMAPPED`. Original submission is preserved. |
+| `critical_power*` | — | Recorded as unmapped with `CRITICAL_POWER_NOT_SUBSTITUTED`; never copied to FTP. |
+| Unknown fields | — | Recorded as unmapped with `UNMAPPED_ONBOARDING_FIELDS`. |
+| `removed_fields`, `adult_confirmed` | — | Control fields only; never engine metrics. |
+
+`fitness_metrics` with partial FTP provenance is rejected before `engine-input`
+validation. Input and output objects are always validated against the actual
+`engine-input.schema.json` and `engine-output.schema.json` contracts.
+
+## Deterministic identifiers and timestamps
+
+The repository's existing UUIDv5 namespace/formula is exposed through
+`trainair_engine.deterministic_id(kind, *parts)` and reused by the adapter:
+
+- `goal_id = deterministic_id("goal", rider_id, submission_id)`
+- `engine_input_id = deterministic_id("engine_input", rider_id, submission_id, rule_set_id, rule_set_content_hash)`
+
+No random UUID or wall-clock value is used. `goal.created_at` uses
+`submission.confirmed_at`. This is a **working assumption** for goal creation
+time pending a separate goal-creation decision; it is documented here rather
+than adding a clock dependency to the engine.
+
+`rule_set_reference` is built from the loaded, schema- and hash-verified rule
+file: `rule_set_id`, `version`, and `content_hash` come from `load_rule_set`.
+The production draft and complete test fixture have different loaded hashes;
+the adapter hard-codes neither.
+
+## Diagnostics
+
+Fatal diagnostics raise `OnboardingMappingError`:
+
+| Code | Meaning |
+|---|---|
+| `ONBOARDING_SCHEMA_INVALID`, `SUBMISSION_NOT_OBJECT` | Submission is not a schema-valid onboarding object. |
+| `SUBMISSION_NOT_CONFIRMED`, `MISSING_CONFIRMED_AT`, `INVALID_CONFIRMED_AT` | Submission is not an actionable confirmed record with a valid timestamp. |
+| `ADULT_CONFIRMATION_REQUIRED` | Explicit 18+ confirmation is missing or false. |
+| `RIDER_ID_MISMATCH` | Submission, generated goal, or rider-owned rule set rider mismatches. |
+| `IMPORTED_VALUES_REQUIRED`, `RIDER_CORRECTIONS_REQUIRED`, `INVALID_REMOVED_FIELDS`, `REMOVED_CONTROL_FIELD`, `REMOVED_FIELD_NOT_IMPORTED`, `REMOVED_FIELD_ALSO_CORRECTED` | Invalid effective-value correction structure or contradiction. |
+| `MISSING_GOAL_TYPE`, `EVENT_GOAL_HAS_DURATION`, `NON_EVENT_GOAL_HAS_EVENT_FIELDS` | Goal mapping would be ambiguous or would silently rewrite the submission. |
+| `INVALID_MAPPED_NUMBER`, `NON_INTEGRAL_METER_VALUE` | A numeric conversion cannot be performed exactly. |
+| `INCOMPLETE_FTP_PROVENANCE` | FTP watts/source/method/date group is incomplete. |
+| `ENGINE_INPUT_SCHEMA_INVALID` | Mapped object fails `engine-input.schema.json`. |
+
+Non-fatal mapping diagnostics are returned in `mapping_diagnostics` and are
+sorted deterministically:
+
+| Code | Status | Meaning |
+|---|---|---|
+| `PROFILE_FIELDS_UNMAPPED` | `working-assumption` | `display_name`/`email` cannot enter `engine-input`. |
+| `AVAILABILITY_UNMAPPED` | `open` | Weekly availability/scheduling fields omitted because no approved plan-start-date/timezone mapping exists. |
+| `SAFETY_SCREENING_OPEN` | `open` | Adult confirmation is not clinical clearance; no approved screening mapping exists, so `safety_restrictions` is omitted. |
+| `CRITICAL_POWER_NOT_SUBSTITUTED` | `proposed` | Critical-power data was not mapped or substituted for FTP. |
+| `UNMAPPED_ONBOARDING_FIELDS` | `open` | Other unsupported effective fields were preserved in the original submission only. |
+
+## Availability and safety open points
+
+- **Availability:** `engine-input.availability` currently expects dated
+  `{date, duration_minutes}` entries. Onboarding collects weekday minutes,
+  long-ride day, max sessions, preference, and notes. No approved plan-start
+  date or timezone mapping exists. The adapter omits the field, reports
+  `AVAILABILITY_UNMAPPED`, and preserves the entire original submission; it does
+  not invent dates, add unapproved properties, or weaken the schema.
+- **Safety:** `adult_confirmed` is an eligibility confirmation, not clinical
+  clearance. No screening questions, outcomes, restrictions, or clinical
+  wording are invented. `safety_restrictions` is omitted with
+  `SAFETY_SCREENING_OPEN`. If execution later needs that field, it must use only
+  an explicitly reviewed pending behavior and remain labelled proposed/open;
+  no such behavior is activated here.
+- **Engine support:** The engine prototype accepts only the 8-week `raise_ftp`
+  slice. Other supported onboarding goals/durations map without field rewriting
+  and receive the engine's unsupported/open diagnostics and a blocked result.
+
+## Synthetic fixtures
+
+- `docs/engine/fixtures/onboarding-submission.confirmed.synthetic.json`:
+  confirmed synthetic 8-week `raise_ftp` onboarding submission with synthetic
+  profile, availability, FTP provenance, and heart-rate/weight values.
+- `docs/engine/rules/raise-ftp-8w.draft.json`: production-like unresolved draft;
+  adapter integration must block with unresolved-rule diagnostics.
+- `docs/engine/rules/test-fixtures/raise-ftp-8w.complete.test-only.json`:
+  explicitly synthetic/test-only planner-mechanics fixture; generated output is
+  proven only in named test-only tests and is not training guidance.
+
+No real rider or health data is used.
+
+## Verification commands and observed results
+
+All commands below were run from the repository root unless noted; the local
+Python interpreter used for this review was the cached Python 3.14 test
+environment with `PYTHONPATH` cleared:
+
+```sh
+env -u PYTHONPATH /home/hermes/.hermes/cache/scratch/trainair-engine-venv/bin/python -m pytest tests/trainair_engine -q
+# 164 passed in 2.67s
+
+env -u PYTHONPATH /home/hermes/.hermes/cache/scratch/trainair-engine-venv/bin/python -m pytest docs/contracts/tests/test_contracts.py -q
+# 59 passed in 0.35s
+
+cd apps/web
+npm test
+# Test Files  2 passed (2)
+# Tests       16 passed (16)
+
+npm run build
+# vite v7.3.8 production build succeeded (1.13s)
+```
+
+The engine suite includes the adapter integration tests in
+`tests/trainair_engine/test_onboarding_adapter.py` (23 tests), including:
+
+- imported/corrected/removed values and removal-correction conflicts;
+- cleared FTP group and incomplete provenance rejection;
+- unconfirmed, missing/invalid timestamp, missing/failed adult confirmation,
+  and rider mismatch failures;
+- critical-power non-substitution;
+- event/non-event duration and kilometer-to-meter conversion;
+- availability diagnostics and preserved original submission;
+- deterministic IDs, repeated output, and fresh-process equality;
+- schema validation of input/output and mapping-diagnostic separation;
+- blocked production draft and synthetic/test-only complete fixture behavior;
+- rule-loader hash verification and import-boundary checks.
+
+CI runs the same two Python suites on Python 3.11/3.12 and the web test/build
+jobs. No production numeric progression, recovery, interval-dose,
+session-duration, long-ride, FTP-testing, or assessment rules were added or
+changed.
+
+## Adapter open points
+
+- Approved plan-start-date and timezone semantics for mapping weekly availability
+  into dated engine entries.
+- Reviewed safety screening behavior and wording; no clinical decision is made
+  by this adapter.
+- Broader engine support for `event`, `get_fit`, `ride_farther`, and 12-week
+  plans; today they are preserved and blocked with explicit engine diagnostics.
+- Goal-creation timestamp semantics (currently documented working assumption:
+  `confirmed_at`).
+- Identifier/canonicalization governance and rule-set activation approval remain
+  the existing repository working assumptions/open decisions.

@@ -11,7 +11,7 @@ The first slice is an **8-week `raise_ftp` prototype only**. The general goal co
 ## Architecture
 
 ```text
-UI/onboarding -> engine core -> ports -> in-memory synthetic adapter
+UI/onboarding submission -> trainair_onboarding adapter -> ValidatedEngine -> engine core -> ports -> in-memory synthetic adapter
 ```
 
 The core is `src/trainair_engine/`:
@@ -22,6 +22,9 @@ The core is `src/trainair_engine/`:
 - `trainair_rules.load_rule_set`: filesystem application adapter that validates
   against `rule-set.schema.json` and rejects missing or mismatched stored
   `content_hash` values without rewriting them.
+- `src/trainair_onboarding.py`: application adapter from confirmed import-first
+  onboarding submissions to `engine-input` and `ValidatedEngine`; see
+  `ONBOARDING_INTEGRATION.md`.
 - `canonical.py`: deterministic JSON bytes and SHA-256 content hashes.
 - `zones.py`: zone classification using explicit fixture policy; no interpolation.
 - `rules.py`: rule-set envelope validation and fail-closed checks.
@@ -36,7 +39,7 @@ The core is `src/trainair_engine/`:
 
 Canonical JSON uses UTF-8, sorted object keys, compact separators, no insignificant whitespace, and no NaN/Infinity. SHA-256 is calculated over that byte sequence. A rule set’s top-level `content_hash` field is excluded when calculating its own hash; nested references remain part of the content.
 
-Identifiers are UUIDv5 derived from canonical input and rule content using a fixed namespace. This is a **working assumption**, not an approved identifier decision. No random UUIDs or current timestamps are used inside the pure core.
+Identifiers are UUIDv5 derived from canonical input and rule content using a fixed namespace. The shared helper is the public `trainair_engine.deterministic_id(kind, *parts)` function. This is a **working assumption**, not an approved identifier decision. No random UUIDs or current timestamps are used inside the pure core or onboarding adapter.
 
 ## Rule files
 

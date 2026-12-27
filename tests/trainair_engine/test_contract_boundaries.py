@@ -50,8 +50,12 @@ def test_core_does_not_import_filesystem_or_network_modules():
 
 def test_architecture_document_declares_dependency_direction():
     readme = (ROOT / "docs" / "engine" / "README.md").read_text(encoding="utf-8")
-    assert "UI/onboarding -> engine core -> ports -> in-memory synthetic adapter" in readme
+    assert (
+        "UI/onboarding submission -> trainair_onboarding adapter -> ValidatedEngine -> "
+        "engine core -> ports -> in-memory synthetic adapter"
+    ) in readme
     assert "No network, database, UI, Strava, Karoo, or authentication dependency" in readme
+    assert "trainair_onboarding" in readme
 
 
 def test_all_engine_fixtures_are_marked_synthetic():
