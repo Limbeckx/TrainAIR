@@ -20,11 +20,6 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
   }
 
-  async function goToAvailability(user) {
-    await goToEffort(user);
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-  }
-
   it('prefills synthetic imported profile data and requires adult confirmation', async () => {
     const user = userEvent.setup();
     render(<OnboardingFlow />);
@@ -74,7 +69,7 @@ describe('OnboardingFlow', () => {
     await user.type(screen.getByLabelText(/elevation/i), '1200');
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
-    expect(screen.getByRole('heading', { name: /recent riding/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /getting the basics in/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/monday hours/i)).toHaveValue(1);
     expect(screen.getByText(/calculated weekly total/i)).toHaveTextContent('5 hours');
   });
@@ -98,9 +93,16 @@ describe('OnboardingFlow', () => {
       'Experienced with structured training',
     ]);
     expect(experience).toHaveValue('Some structured rides');
+    expect(screen.getByLabelText(/preferred long-ride day/i)).toHaveValue('sat');
+    expect(screen.getByLabelText(/plan start date/i)).toHaveValue('2027-01-04');
+    expect(screen.getByLabelText(/max sessions/i)).toHaveValue(4);
+    expect(screen.getByLabelText(/indoor or outdoor preference/i)).toHaveValue('outdoor');
+    expect(screen.queryByLabelText(/iana time zone/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /availability/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/weekly hours/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/recent break/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/other training/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/step 3 of 5/i)).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText(/monday hours/i));
     await user.click(screen.getByRole('button', { name: /continue/i }));
@@ -170,18 +172,20 @@ describe('OnboardingFlow', () => {
     await user.type(screen.getByLabelText(/ftp date/i), '2026-12-21');
     await user.clear(screen.getByLabelText(/ftp watts/i));
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/preferred long-ride day/i)).toHaveValue('sat');
-    expect(screen.getByLabelText(/plan start date/i)).toHaveValue('2027-01-04');
+    expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
+    expect(screen.getByText('2027-01-04')).toBeInTheDocument();
+    expect(screen.getAllByText('Saturday')).toHaveLength(2);
   });
 
-  it('validates scheduling constraints, including an unavailable long-ride day, and reaches review', async () => {
+  it('removes the Availability screen and validates scheduling basics on the basics step', async () => {
     const user = userEvent.setup();
-    await goToAvailability(user);
+    await goToRiding(user);
 
     expect(screen.getByLabelText(/preferred long-ride day/i)).toHaveValue('sat');
+    expect(screen.getByLabelText(/plan start date/i)).toHaveValue('2027-01-04');
     expect(screen.getByLabelText(/max sessions/i)).toHaveValue(4);
     expect(screen.getByLabelText(/indoor or outdoor preference/i)).toHaveValue('outdoor');
+    expect(screen.queryByLabelText(/iana time zone/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/minutes\)/i)).not.toBeInTheDocument();
 
     await user.clear(screen.getByLabelText(/max sessions/i));
@@ -189,20 +193,18 @@ describe('OnboardingFlow', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/max sessions/i);
 
     await user.type(screen.getByLabelText(/max sessions/i), '4');
-    await user.click(screen.getByRole('button', { name: /back/i }));
-    await user.click(screen.getByRole('button', { name: /back/i }));
-    expect(screen.getByRole('heading', { name: /recent riding/i })).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /saturday available/i }));
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/long-ride day/i);
 
     await user.selectOptions(screen.getByLabelText(/preferred long-ride day/i), 'sun');
     await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('heading', { name: /effort/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /continue/i }));
 
     expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /availability/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/getting the basics in/i)).toBeInTheDocument();
     expect(screen.getByText(/raise ftp/i)).toBeInTheDocument();
     expect(screen.getByText(/8 weeks/i)).toBeInTheDocument();
   });
@@ -225,7 +227,6 @@ describe('OnboardingFlow', () => {
       screen.getByLabelText(/structured training experience/i),
       'Experienced with structured training',
     );
-    await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
@@ -291,7 +292,6 @@ describe('OnboardingFlow', () => {
     await user.clear(screen.getByLabelText(/heart rate/i));
     await user.clear(screen.getByLabelText(/weight/i));
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
 
@@ -333,7 +333,6 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
 
@@ -366,7 +365,6 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
 
@@ -388,14 +386,16 @@ describe('OnboardingFlow', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    await user.click(screen.getByRole('button', { name: /continue/i }));
 
     const confirmation = screen.getByRole('checkbox', { name: /i confirm these onboarding details/i });
     await user.click(confirmation);
     expect(confirmation).toBeChecked();
     await user.click(screen.getByRole('button', { name: /back/i }));
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    expect(screen.getByRole('heading', { name: /getting the basics in/i })).toBeInTheDocument();
     await user.clear(screen.getByLabelText(/max sessions/i));
     await user.type(screen.getByLabelText(/max sessions/i), '5');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
     expect(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i })).not.toBeChecked();

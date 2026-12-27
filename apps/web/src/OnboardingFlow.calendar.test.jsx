@@ -30,13 +30,12 @@ function alternative(alternativeId, sessionKey, date, weekday, requiresConfirmat
 
 function baseResult(overrides = {}) {
   return {
-    result_version: '0.1.0',
+    result_version: '0.2.0',
     result_id: '77777777-7777-4777-8777-777777777777',
     request_id: '66666666-6666-4666-8666-666666666666',
     rider_id: RIDER_ID,
     source_submission_id: SUBMISSION_ID,
     plan_start_date: '2027-01-04',
-    time_zone_iana: 'Europe/Amsterdam',
     input_hash: 'sha256:' + 'a'.repeat(64),
     synthetic: true,
     test_only: true,
@@ -85,17 +84,16 @@ function mockSchedulingApi(handler) {
   return { fetchMock, requests };
 }
 
-async function goToAvailability(user) {
+async function goToBasics(user) {
   render(<OnboardingFlow />);
   await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
   await user.click(screen.getByRole('button', { name: /continue/i }));
   await user.click(screen.getByRole('button', { name: /continue/i }));
-  await user.click(screen.getByRole('button', { name: /continue/i }));
-  await user.click(screen.getByRole('button', { name: /continue/i }));
-  expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /getting the basics in/i })).toBeInTheDocument();
 }
 
 async function confirmOnboardingAndOpenCalendar(user) {
+  await user.click(screen.getByRole('button', { name: /continue/i }));
   await user.click(screen.getByRole('button', { name: /continue/i }));
   expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
   await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
@@ -174,9 +172,8 @@ describe('OnboardingFlow scheduling calendar', () => {
       body.rider_decisions.confirmations.length === 0 ? apiResponse(initial) : apiResponse(selected)
     ));
 
-    await goToAvailability(user);
+    await goToBasics(user);
     expect(screen.getByLabelText(/plan start date/i)).toHaveValue('2027-01-04');
-    expect(screen.getByLabelText(/iana time zone/i)).toHaveValue('Europe/Amsterdam');
     await user.clear(screen.getByLabelText(/max sessions per week/i));
     await user.type(screen.getByLabelText(/max sessions per week/i), '5');
     await confirmOnboardingAndOpenCalendar(user);
@@ -190,10 +187,9 @@ describe('OnboardingFlow scheduling calendar', () => {
     const first = requests[0];
     expect(first.url).toBe('/api/schedule');
     expect(first.body.planning_request).toMatchObject({
-      contract_version: '0.3.0',
+      contract_version: '0.4.0',
       structured_experience: 'Some structured rides',
       plan_start_date: '2027-01-04',
-      time_zone: { iana_id: 'Europe/Amsterdam', rider_confirmed: true },
       hard_constraints: {
         blocked_dates: [],
         long_ride_day: 'sat',
@@ -244,14 +240,14 @@ describe('OnboardingFlow scheduling calendar', () => {
     });
     mockSchedulingApi(() => apiResponse(capResult));
 
-    await goToAvailability(user);
+    await goToBasics(user);
     await confirmOnboardingAndOpenCalendar(user);
     expect(await screen.findByText(/exceeding max_sessions_per_week=4/i)).toBeInTheDocument();
     expect(screen.getByText(/SESSION_CAP_EXCEEDED/i)).toBeInTheDocument();
     expect(screen.queryAllByTestId(/^candidate-card-/)).toHaveLength(0);
 
     await user.click(screen.getByRole('button', { name: /adjust inputs/i }));
-    expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /getting the basics in/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/max sessions per week/i)).toHaveValue(4);
   });
 
@@ -273,7 +269,7 @@ describe('OnboardingFlow scheduling calendar', () => {
     });
     const { requests } = mockSchedulingApi(() => apiResponse(blockedResult));
 
-    await goToAvailability(user);
+    await goToBasics(user);
     await user.clear(screen.getByLabelText(/max sessions per week/i));
     await user.type(screen.getByLabelText(/max sessions per week/i), '5');
     await user.click(screen.getByRole('button', { name: /add blocked date range/i }));
@@ -289,23 +285,19 @@ describe('OnboardingFlow scheduling calendar', () => {
     expect(screen.queryAllByTestId(/^candidate-card-/)).toHaveLength(0);
   });
 
-  it('validates invalid plan start, timezone, blocked date ordering, and finite weekly availability', async () => {
+  it('validates invalid plan start and blocked date ordering on the basics step', async () => {
     const user = userEvent.setup();
     mockSchedulingApi(() => apiResponse(baseResult()));
-    await goToAvailability(user);
+    await goToBasics(user);
+
+    expect(screen.getByLabelText(/plan start date/i)).toHaveValue('2027-01-04');
+    expect(screen.queryByLabelText(/iana time zone/i)).not.toBeInTheDocument();
 
     await user.clear(screen.getByLabelText(/plan start date/i));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/plan start date/i);
 
     await user.type(screen.getByLabelText(/plan start date/i), '2027-01-04');
-    await user.clear(screen.getByLabelText(/iana time zone/i));
-    await user.type(screen.getByLabelText(/iana time zone/i), 'Mars/Olympus');
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/time zone/i);
-
-    await user.clear(screen.getByLabelText(/iana time zone/i));
-    await user.type(screen.getByLabelText(/iana time zone/i), 'Europe/Amsterdam');
     await user.click(screen.getByRole('button', { name: /add blocked date range/i }));
     await user.type(screen.getByLabelText(/blocked start date 1/i), '2027-02-19');
     await user.type(screen.getByLabelText(/blocked end date 1/i), '2027-02-15');
@@ -314,6 +306,8 @@ describe('OnboardingFlow scheduling calendar', () => {
 
     await user.clear(screen.getByLabelText(/blocked start date 1/i));
     await user.type(screen.getByLabelText(/blocked start date 1/i), '2027-02-15');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('heading', { name: /effort/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
   });
@@ -325,7 +319,7 @@ describe('OnboardingFlow scheduling calendar', () => {
     await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('heading', { name: /recent riding/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /getting the basics in/i })).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText(/monday hours/i));
     await user.type(screen.getByLabelText(/monday hours/i), '1.5');
@@ -336,15 +330,20 @@ describe('OnboardingFlow scheduling calendar', () => {
     );
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    await confirmOnboardingAndOpenCalendar(user);
+    expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
+    await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+    await user.click(screen.getByRole('button', { name: /open scheduling calendar/i }));
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
 
     expect(requests[0].body.planning_request).toMatchObject({
-      contract_version: '0.3.0',
+      contract_version: '0.4.0',
       structured_experience: 'New to structured training',
       soft_preferences: {
         weekday_targets: { mon: 90, tue: 0, wed: 0, thu: 0, fri: 0, sat: 120, sun: 60 },
       },
     });
+    expect(requests[0].body.planning_request.time_zone).toBeUndefined();
     await screen.findByText(/structured training experience/i);
   });
 
@@ -435,7 +434,7 @@ describe('OnboardingFlow scheduling calendar', () => {
       return apiResponse(declinedResult);
     });
 
-    await goToAvailability(user);
+    await goToBasics(user);
     await user.clear(screen.getByLabelText(/max sessions per week/i));
     await user.type(screen.getByLabelText(/max sessions per week/i), '5');
     await confirmOnboardingAndOpenCalendar(user);

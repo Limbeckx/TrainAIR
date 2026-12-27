@@ -1,21 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schema.trainair.local/planning-request.schema.json",
-  "title": "Active versioned planning request (0.3.0)",
+  "title": "Active versioned planning request (0.4.0)",
   "type": "object",
-  "x-contract-version": "0.3.0",
+  "x-contract-version": "0.4.0",
   "x-status": "confirmed-with-open-detail",
   "x-open-points": [
-    "0.3.0 adds required structured_experience (three canonical values) and changes weekday_targets semantics: positive minutes mean an available day and soft target; 0 means unavailable and no session may be placed on that day. Existing 0.2.0 requests must be explicitly reconfirmed/migrated; no silent migration.",
-    "Active application contract from Eyup's PR #54 design approval (https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge commit fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1); 0.3.0 is the follow-up daily-availability/structured-experience revision.",
-    "Timezone travel changes and historical-plan timezone retention/display behavior remain open.",
+    "0.4.0 removes time_zone from the planning request: scheduling is day-level (civil dates and weekday names), with no clock-time/hourly workout placement; existing 0.3.0 requests must be explicitly reconfirmed/migrated; no silent migration.",
+    "0.3.0 added required structured_experience (three canonical values) and changed weekday_targets semantics: positive minutes mean an available day and soft target; 0 means unavailable and no session may be placed on that day.",
+    "Active application contract from Eyup's PR #54 design approval (https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge commit fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1); 0.4.0 is the day-level onboarding simplification follow-up.",
     "Raw availability notes remain rider-only and deliberately absent from this contract and deterministic scheduling hashes/IDs; retention, encryption, support access, and deletion remain open until decided before real rider data.",
     "Future resolved-slot engine-input generation/contract remains unapproved; no runtime result may reach ready_for_engine and no production engine generation is integrated.",
     "Assessment protocols remain external-validation placeholders; no protocol, dose, or FTP-testing instruction is defined here."
   ],
   "properties": {
     "contract_version": {
-      "const": "0.3.0",
+      "const": "0.4.0",
       "x-status": "confirmed"
     },
     "request_id": {
@@ -50,32 +50,6 @@
       "x-status": "confirmed",
       "x-open-points": [
         "Rider explicitly chooses or confirms the start date; onboarding confirmed_at must not be used to derive it."
-      ]
-    },
-    "time_zone": {
-      "type": "object",
-      "properties": {
-        "iana_id": {
-          "type": "string",
-          "minLength": 1,
-          "x-status": "confirmed-with-open-detail",
-          "x-open-points": [
-            "Application validation requires a valid IANA timezone identifier; detected suggestions require explicit rider confirmation."
-          ]
-        },
-        "rider_confirmed": {
-          "const": true,
-          "x-status": "confirmed"
-        }
-      },
-      "required": [
-        "iana_id",
-        "rider_confirmed"
-      ],
-      "additionalProperties": false,
-      "x-status": "confirmed-with-open-detail",
-      "x-open-points": [
-        "Travel changes and historical-plan timezone retention/display behavior remain open."
       ]
     },
     "structured_experience": {
@@ -288,7 +262,7 @@
       "format": "date",
       "x-status": "confirmed-with-open-detail",
       "x-open-points": [
-        "Dates are ISO 8601 YYYY-MM-DD civil dates in the confirmed rider IANA timezone (not UTC-truncated); blocked-range end dates are inclusive and application validation rejects start_date > end_date. Timezone travel/historical behavior remains open."
+        "Dates are ISO 8601 YYYY-MM-DD civil dates used for day-level scheduling (not UTC-truncated and not clock-time/hourly placement); blocked-range end dates are inclusive and application validation rejects start_date > end_date."
       ]
     }
   },
@@ -300,7 +274,6 @@
     "confirmed_at",
     "confirmed_by_rider",
     "plan_start_date",
-    "time_zone",
     "structured_experience",
     "hard_constraints",
     "soft_preferences"

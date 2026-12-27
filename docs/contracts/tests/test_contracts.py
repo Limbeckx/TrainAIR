@@ -19,8 +19,8 @@ CONTRACTS = [
     "planning-request", "scheduling-result",
 ]
 SCHEMA_VERSIONS = {
-    "planning-request": "0.3.0",
-    "scheduling-result": "0.1.0",
+    "planning-request": "0.4.0",
+    "scheduling-result": "0.2.0",
     "engine-input": "0.2.0-draft",
 }
 RIDER_A = "11111111-1111-4111-8111-111111111111"
@@ -396,8 +396,12 @@ def test_planning_request_structured_experience_enum_and_available_day_semantics
     invalid["structured_experience"] = "Expert"
     assert not validators["planning-request"].is_valid(invalid)
     old = deepcopy(example)
-    old["contract_version"] = "0.2.0"
+    old["contract_version"] = "0.3.0"
+    old["time_zone"] = {"iana_id": "Europe/Amsterdam", "rider_confirmed": True}
     assert not validators["planning-request"].is_valid(old)
+    legacy_timezone = deepcopy(example)
+    legacy_timezone["time_zone"] = {"iana_id": "Europe/Amsterdam", "rider_confirmed": True}
+    assert not validators["planning-request"].is_valid(legacy_timezone)
     unavailable = deepcopy(example)
     unavailable["soft_preferences"]["weekday_targets"]["tue"] = 0
     assert validators["planning-request"].is_valid(unavailable)
@@ -417,9 +421,11 @@ def test_rule_set_open_points_may_be_empty_unless_draft_unresolved(validators):
 def test_planning_request_contract_fixed_defaults_and_state():
     schema = load_schema("planning-request")
     assert schema["$id"] == "https://schema.trainair.local/planning-request.schema.json"
-    assert schema["x-contract-version"] == "0.3.0"
+    assert schema["x-contract-version"] == "0.4.0"
     assert schema["x-status"] == "confirmed-with-open-detail"
-    assert schema["properties"]["contract_version"]["const"] == "0.3.0"
+    assert schema["properties"]["contract_version"]["const"] == "0.4.0"
+    assert "time_zone" not in schema["properties"]
+    assert "time_zone" not in schema["required"]
     assert schema["properties"]["structured_experience"]["enum"] == [
         "New to structured training",
         "Some structured rides",
@@ -437,8 +443,10 @@ def test_planning_request_contract_fixed_defaults_and_state():
 def test_scheduling_result_conditional_schema_invariants():
     schema = load_schema("scheduling-result")
     assert schema["$id"] == "https://schema.trainair.local/scheduling-result.schema.json"
-    assert schema["x-contract-version"] == "0.1.0"
-    assert schema["properties"]["result_version"]["const"] == "0.1.0"
+    assert schema["x-contract-version"] == "0.2.0"
+    assert schema["properties"]["result_version"]["const"] == "0.2.0"
+    assert "time_zone_iana" not in schema["properties"]
+    assert "time_zone_iana" not in schema["required"]
     validator = Draft202012Validator(
         schema,
         registry=Registry().with_resources([
@@ -450,6 +458,9 @@ def test_scheduling_result_conditional_schema_invariants():
     pending, ready = deepcopy(examples[0]), deepcopy(examples[1])
     assert validator.is_valid(pending)
     assert validator.is_valid(ready)
+    legacy_timezone = deepcopy(pending)
+    legacy_timezone["time_zone_iana"] = "Europe/Amsterdam"
+    assert not validator.is_valid(legacy_timezone)
 
     blocked_with_slots = deepcopy(ready)
     blocked_with_slots["status"] = "blocked"

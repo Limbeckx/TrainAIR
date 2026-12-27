@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schema.trainair.local/scheduling-result.schema.json",
-  "title": "Versioned scheduling conflict and rider-confirmation result (0.1.0)",
+  "title": "Versioned scheduling conflict and rider-confirmation result (0.2.0)",
   "type": "object",
-  "x-contract-version": "0.1.0",
+  "x-contract-version": "0.2.0",
   "x-status": "confirmed-with-open-detail",
   "x-open-points": [
     "Finalized version 0.1.0 for review from Eyup's PR #54 design approval (https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge commit fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1).",
+    "0.2.0 removes time_zone_iana in alignment with planning-request 0.4.0 day-level scheduling; no clock-time/hourly placement is represented.",
     "This is an application scheduling-boundary result, not engine-output. It never carries generated engine sessions/workouts/plan IDs and must not post-process or mutate approved plans.",
     "ready_for_engine is unreachable in runtime until a separate resolved-slot engine-input contract and production duration approval exist; only schema/application validation currently exercises its conditional shape.",
     "Exact future resolved-slot engine-input shape and production planned-session-duration approval remain open; no production numeric training rule is approved by this schema.",
@@ -15,7 +16,7 @@
   ],
   "properties": {
     "result_version": {
-      "const": "0.1.0",
+      "const": "0.2.0",
       "x-status": "confirmed"
     },
     "result_id": {
@@ -32,11 +33,6 @@
     },
     "plan_start_date": {
       "$ref": "#/$defs/date"
-    },
-    "time_zone_iana": {
-      "type": "string",
-      "minLength": 1,
-      "x-status": "confirmed-with-open-detail"
     },
     "input_hash": {
       "$ref": "#/$defs/sha256"
@@ -592,7 +588,6 @@
     "rider_id",
     "source_submission_id",
     "plan_start_date",
-    "time_zone_iana",
     "input_hash",
     "synthetic",
     "test_only",

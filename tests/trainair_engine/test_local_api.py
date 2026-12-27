@@ -88,14 +88,15 @@ def test_local_api_health_and_happy_path_schedule(local_server):
 def test_local_api_validation_cap_and_blocked_long_ride(local_server):
     _api, base = local_server
     bad = load(PLAN_EXAMPLE)
-    bad["time_zone"]["iana_id"] = "Mars/Olympus"
+    bad["contract_version"] = "0.3.0"
+    bad["time_zone"] = {"iana_id": "Europe/Amsterdam", "rider_confirmed": True}
     status, payload = post_json(
         f"{base}/api/schedule",
         {"planning_request": bad, "rider_decisions": {"confirmations": []}},
     )
     assert status == 422
     assert payload["error"] == "validation_error"
-    assert any(item["code"] == "INVALID_IANA_TIMEZONE" for item in payload["diagnostics"])
+    assert any(item["code"] == "PLANNING_REQUEST_SCHEMA_INVALID" for item in payload["diagnostics"])
 
     cap = load(PLAN_EXAMPLE)
     cap["hard_constraints"]["max_sessions_per_week"] = 4

@@ -633,17 +633,13 @@
   ],
   "planning-request": [
     {
-      "contract_version": "0.3.0",
+      "contract_version": "0.4.0",
       "request_id": "66666666-6666-4666-8666-666666666666",
       "rider_id": "11111111-1111-4111-8111-111111111111",
       "source_submission_id": "44444444-4444-4444-8444-444444444444",
       "confirmed_at": "2026-12-27T10:00:00Z",
       "confirmed_by_rider": true,
       "plan_start_date": "2027-01-04",
-      "time_zone": {
-        "iana_id": "Europe/Amsterdam",
-        "rider_confirmed": true
-      },
       "hard_constraints": {
         "blocked_dates": [
           {
@@ -678,13 +674,12 @@
   ],
   "scheduling-result": [
     {
-      "result_version": "0.1.0",
+      "result_version": "0.2.0",
       "result_id": "77777777-7777-4777-8777-777777777777",
       "request_id": "66666666-6666-4666-8666-666666666666",
       "rider_id": "11111111-1111-4111-8111-111111111111",
       "source_submission_id": "44444444-4444-4444-8444-444444444444",
       "plan_start_date": "2027-01-04",
-      "time_zone_iana": "Europe/Amsterdam",
       "input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "synthetic": true,
       "test_only": true,
@@ -757,13 +752,12 @@
       "planned_slots": []
     },
     {
-      "result_version": "0.1.0",
+      "result_version": "0.2.0",
       "result_id": "77777777-7777-4777-8777-777777777778",
       "request_id": "66666666-6666-4666-8666-666666666666",
       "rider_id": "11111111-1111-4111-8111-111111111111",
       "source_submission_id": "44444444-4444-4444-8444-444444444444",
       "plan_start_date": "2027-01-04",
-      "time_zone_iana": "Europe/Amsterdam",
       "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "synthetic": false,
       "test_only": false,

@@ -11,8 +11,8 @@ document does not close issues or weaken any safeguard.
 The smallest safe target is an **8-week `raise_ftp` plan for consenting adult
 riders**, using the existing 8-week prototype slice only, with:
 
-- one explicit rider-confirmed `plan_start_date`, one confirmed IANA timezone,
-  and no timezone travel during the pilot;
+- one explicit rider-confirmed `plan_start_date` and day-level scheduling (no
+  clock-time/hourly placement or timezone);
 - structured onboarding/planning-request data only (no free-text availability
   notes);
 - explicit rider review of every hard/soft conflict and every session outside
@@ -92,7 +92,7 @@ approved charter**; they are not silently omitted:
 - Strava/Karoo/device sync, FIT/ZWO export, sharing/roles, mobile clients,
   billing, analytics/helpdesk integrations, and public marketing;
 - goals other than 8-week `raise_ftp`, 12-week plans, recurring/timed blocks,
-  weather automation, timezone travel/history behavior, and advanced feasibility
+  weather automation and advanced feasibility
   or automated FTP prediction;
 - automatic plan mutation/adaptation and approved-plan overwrites;
 - independent full accessibility certification/audit (the baseline
@@ -315,7 +315,7 @@ owners must review before the corresponding gate.
 - **Acceptance criteria:** the pure engine can generate from approved rules plus
   immutable resolved slots for the 8-week `raise_ftp` slice instead of fixed
   synthetic plan dates; missing/duplicate/inconsistent slots fail closed;
-  availability, timezone, blocked dates, long-ride day, cap, assessment
+  availability, blocked dates, long-ride day, cap, assessment
   placeholders, and durations are reflected in the resolved input; deterministic
   tests/fresh-process equality and schema validation pass; existing
   `engine-input`/`engine-output` behavior is not weakened for non-pilot paths;
@@ -330,7 +330,7 @@ owners must review before the corresponding gate.
 - **Owner:** Engineering owner with product owner, frontend owner, and
   accessibility reviewer.
 - **Required evidence or approval:** an approved production path using the
-  active `planning-request` 0.3.0 and `scheduling-result` 0.1.0 contracts with
+  active `planning-request` 0.4.0 and `scheduling-result` 0.2.0 contracts with
   approved production durations/rules; approved conflict presentation and
   confirmation workflow; verified no synthetic/test-only route is used for real
   riders; activation/rollback decision for the pilot scope.
@@ -358,7 +358,7 @@ owners must review before the corresponding gate.
   reviewer.
 - **Required evidence or approval:** approved minimal pilot UI/flow for the
   chosen pilot shape covering consent, screening/eligibility, rider-confirmed
-  plan start/IANA timezone, structured planning request/reconfirmation,
+  plan start, structured planning request/reconfirmation,
   conflict alternatives and explicit rider decisions, clear fail-closed errors,
   plan view with assessment/safety/actionability status, and withdrawal/
   deletion; contract-backed tests and walkthrough evidence.
@@ -607,8 +607,8 @@ mapping is explicit in the item text and in the gate-to-blocker map below.
   training rule, assessment protocol, clinical wording, privacy/legal position,
   authentication provider, database, or UI implementation, and does not claim
   that external validation has occurred.
-- Existing active application contracts (`planning-request` 0.3.0, `engine-input` 0.2.0-draft,
-  `scheduling-result` 0.1.0) and synthetic-only scheduling mechanics remain as
+- Existing active application contracts (`planning-request` 0.4.0, `engine-input` 0.2.0-draft,
+  `scheduling-result` 0.2.0) and synthetic-only scheduling mechanics remain as
   merged; no new code, rule, fixture, actionability activation, or real rider
   data is added by this readiness document.
 - Any future implementation that resolves a blocker must be reviewed separately

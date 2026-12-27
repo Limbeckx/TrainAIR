@@ -2,7 +2,7 @@
 
 Draft V1 data contracts for the cycling training app. These remain **schema and documentation drafts**. The deterministic-engine foundation PR adds a pure Python implementation and proposed contract revisions; it is not a production application.
 
-- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.2.0-draft`; `planning-request` `0.3.0`; `scheduling-result` `0.1.0`
+- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.2.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`
 - Schema dialect: JSON Schema 2020-12
 - Scope: 15 contracts, synthetic examples, documentation, and contract tests
 - Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
@@ -37,7 +37,7 @@ No contradiction has been silently resolved. Open source details remain listed b
 
 ## Common conventions
 
-- Every schema declares `$schema: https://json-schema.org/draft/2020-12/schema`. Remaining foundations contracts use `x-contract-version: 0.1.0-draft`; the revised engine input uses `engine-input: 0.2.0-draft`, and the approved application scheduling contracts use `planning-request: 0.3.0` and `scheduling-result: 0.1.0`.
+- Every schema declares `$schema: https://json-schema.org/draft/2020-12/schema`. Remaining foundations contracts use `x-contract-version: 0.1.0-draft`; the revised engine input uses `engine-input: 0.2.0-draft`, and the approved application scheduling contracts use `planning-request: 0.4.0` and `scheduling-result: 0.2.0`.
 - Every schema has an `$id` under `https://schema.trainair.local/`; these are document identifiers, not published HTTP resources. Tests resolve them through an in-memory registry.
 - **Absent values are represented by omission, not `null`.** Do not mix the two without revising this convention.
 - Timestamps are ISO 8601 UTC values ending in `Z`; dates use ISO 8601 `YYYY-MM-DD`.
@@ -158,21 +158,29 @@ Eyup approved the PR #54 design
 (https://github.com/Limbeckx/TrainAIR/pull/54#issuecomment-8126048656, merge
 commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`).
 
-- `planning-request.schema.json`: active version `0.3.0`, final `$id`
+- `planning-request.schema.json`: active version `0.4.0`, final `$id`
   `https://schema.trainair.local/planning-request.schema.json`, synthetic
   example `examples/planning-request.synthetic-example.json`, registry entry and
-  contract tests active. Version 0.3.0 adds required `structured_experience`
-  (three canonical values) and changes `weekday_targets`: positive minutes mean
-  the day is available and is the soft target; `0` means unavailable and no
-  session may be placed on that day.
-- `scheduling-result.schema.json`: active version `0.1.0`, final `$id`
+  contract tests active. Version 0.4.0 removes `time_zone` because scheduling is
+  day-level only (civil dates/weekday names, no clock-time/hourly placement).
+  Version 0.3.0 added required `structured_experience` (three canonical values)
+  and changed `weekday_targets`: positive minutes mean the day is available and
+  is the soft target; `0` means unavailable and no session may be placed on that
+  day.
+- `scheduling-result.schema.json`: active version `0.2.0`, final `$id`
   `https://schema.trainair.local/scheduling-result.schema.json`, synthetic
   examples `examples/scheduling-result.synthetic-example.json` and
   `examples/scheduling-result.ready-for-engine.synthetic-example.json`, registry
-  entry and contract tests active.
+  entry and contract tests active. Version 0.2.0 removes `time_zone_iana` in
+  alignment with planning-request 0.4.0.
 
 ### Daily availability / structured experience migration
 
+- `planning-request` 0.3.0 → **0.4.0**: `time_zone` is removed; old 0.3.0
+  requests with `time_zone` are rejected and must be reconfirmed. Scheduling is
+  day-level only, with no clock-time/hourly placement.
+- `scheduling-result` 0.1.0 → **0.2.0**: `time_zone_iana` is removed to match
+  planning-request 0.4.0; old `0.1.0` results are rejected.
 - `planning-request` 0.2.0 → **0.3.0**: old requests are rejected by the
   `contract_version` const and missing `structured_experience`; no silent
   migration is applied. A rider must reconfirm daily availability (unchecked

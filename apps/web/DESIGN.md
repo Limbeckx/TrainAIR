@@ -23,8 +23,9 @@ limited.
 
 ## Components and interaction
 
-- Onboarding is a six-step local wizard: Profile & eligibility, Goal, Recent riding,
-  Effort & equipment, Availability, Review & confirm.
+- Onboarding is a five-step local wizard: Profile & eligibility, Choose your goal,
+  **Getting the basics in**, Effort & equipment, Review & confirm. The old Availability
+  step is removed.
 - The header shows a synthetic rider chip; every step uses imported synthetic values as prefilled
   starting points.
 - Goal options use native radio inputs inside labels.
@@ -32,14 +33,15 @@ limited.
 - Event goals hide duration and show event date, distance, elevation and ambition fields.
 - Effort measurement uses native radios; FTP source, method and date are validated only when FTP
   watts are entered, and FTP may be left blank when unknown.
-- Recent riding uses seven Monday–Sunday rows, each with an availability checkbox and hours input,
-  plus a calculated weekly total. Unchecked days are unavailable; checked days require positive
-  hours convertible to whole minutes. Structured training experience is a native select with the
-  three canonical values. Recent break and Other training are not present.
-- Availability uses native selects for long-ride day and indoor/outdoor preference, max-sessions
-  input, plan start date, confirmed IANA timezone, blocked date ranges, and rider-only notes.
-- Review groups values into Profile, Goal, Recent riding, Effort & equipment and Availability
-  sections.
+- Getting the basics in (step 3 of 5) uses seven Monday–Sunday rows, each with an availability
+  checkbox and hours input, plus a calculated weekly total. Unchecked days are unavailable;
+  checked days require positive hours convertible to whole minutes. Structured training experience
+  is a native select with the three canonical values. Preferred long-ride day and Plan start date
+  are on this step, alongside max sessions per week, indoor/outdoor preference, optional blocked
+  date ranges, and rider-only notes. Recent break, Other training and the IANA timezone input are
+  not present; planning is day-level only with no clock-time/hourly placement.
+- Review groups values into Profile, Goal, Getting the basics in, Effort & equipment and
+  Scheduling basics sections.
 - Confirmation is an explicit checkbox required before completion, and it resets whenever the rider
   edits data or navigates back a step.
 - Completion shows a local contract-shaped JSON preview; no engine plan is generated or saved.
@@ -58,10 +60,14 @@ Non-event goals include `duration_weeks` as the number `8` or `12`.
 Event goals use event fields instead of `duration_weeks`.
 
 Recent riding daily availability maps to `availability_minutes` (`mon`–`sun`) in the onboarding
-submission and to `soft_preferences.weekday_targets` in planning-request 0.3.0: checked days send
+submission and to `soft_preferences.weekday_targets` in planning-request 0.4.0: checked days send
 positive whole-minute values; unchecked days send `0` and receive no scheduling placements.
+Preferred long-ride day maps to `hard_constraints.long_ride_day`; Plan start date maps to
+`plan_start_date`; max sessions, preference and blocked date ranges remain hard/soft scheduling
+inputs. `time_zone` is not part of the UI or planning-request 0.4.0 because scheduling is
+day-level only.
 Structured training experience is one of `New to structured training`, `Some structured rides`,
-or `Experienced with structured training`, and is sent in planning-request 0.3.0 and engine-input
+or `Experienced with structured training`, and is sent in planning-request 0.4.0 and engine-input
 0.2.0-draft. Legacy `weekly_hours`, `recent_break`, and `other_training` fields are not part of
 the UI, submissions, fixtures, or active validation.
 

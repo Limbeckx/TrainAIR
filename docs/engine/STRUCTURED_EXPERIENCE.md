@@ -4,7 +4,7 @@
 
 This document records the exact engine and scheduling behavior for the three
 structured-training-experience values. The picklist is not a display-only
-label: the value is part of the active `planning-request` **0.3.0** contract and
+label: the value is part of the active `planning-request` **0.4.0** contract and
 the `engine-input` **0.2.0-draft** contract, and both the pure deterministic
 engine and the application scheduling boundary select the same experience
 profile.
@@ -53,7 +53,7 @@ workout names, purposes, session sets and counts) for the three levels.
 Experience level changes only which of the supported session templates are
 requested. It never overrides:
 
-- **Daily availability:** `planning-request.contract_version = "0.3.0"` uses
+- **Daily availability:** `planning-request.contract_version = "0.4.0"` uses
   `soft_preferences.weekday_targets` in minutes. Positive means the day is
   available and is the soft target; `0` means unavailable and the scheduler
   must not place a session on that day. Unchecked UI days are sent as `0` and
@@ -75,7 +75,8 @@ requested. It never overrides:
 
 | Contract / fixture | Version | Change |
 | --- | --- | --- |
-| `docs/contracts/planning-request.schema.json` | **0.3.0** | Adds required `structured_experience` enum; changes `weekday_targets` semantics so positive minutes mean available day and target, `0` means unavailable and receives no placement. Old `0.2.0` requests are rejected and must be explicitly reconfirmed/migrated; no silent migration. |
+| `docs/contracts/planning-request.schema.json` | **0.4.0** | Removes `time_zone` (day-level scheduling, no clock-time/hourly placement). 0.3.0 added the required `structured_experience` enum and changed `weekday_targets` semantics (positive = available target, `0` = unavailable/no placement). Old requests are rejected and must be reconfirmed/migrated; no silent migration. |
+| `docs/contracts/scheduling-result.schema.json` | **0.2.0** | Removes `time_zone_iana` in alignment with planning-request 0.4.0. |
 | `docs/contracts/engine-input.schema.json` | **0.2.0-draft** | Requires `recent_riding.structured_experience` enum; removes `weekly_hours`, `recent_break`, and `other_training`. Legacy fields are rejected. |
 | `src/trainair_onboarding.py` | n/a | Removed field names are rejected with `REMOVED_ONBOARDING_FIELDS`; legacy onboarding submissions must be migrated/reconfirmed. Daily availability remains a scheduling-request input. |
 | `docs/engine/rules/test-fixtures/raise-ftp-8w.complete.test-only.json` | **0.2.0-test** | Adds explicit `experience_levels` tags to session templates; content hash recalculated. |
@@ -92,7 +93,7 @@ records the same acceptance criteria and behavior table in section 8.2.
   validation of `experience_levels`, coverage check per level.
 - `src/trainair_engine/engine.py`: `_structured_experience` diagnostic checks
   and profile-selected session generation.
-- `src/trainair_scheduling.py`: planning-request 0.3.0 validation, selected
+- `src/trainair_scheduling.py`: planning-request 0.4.0 validation, selected
   template scheduling, unavailable-day enforcement, and explicit
   `NO_AVAILABLE_DAYS` / `LONG_RIDE_DAY_UNAVAILABLE` conflicts.
 - `tests/trainair_engine/test_engine.py`: identical engine input/availability

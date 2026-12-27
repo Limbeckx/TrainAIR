@@ -103,14 +103,21 @@ def confirmation_decisions(result: dict, *, timestamp: str = CONFIRM_TIME) -> li
 
 def test_active_planning_request_requires_explicit_reconfirmation_and_rejects_notes():
     plan = plan_request()
-    assert plan["contract_version"] == "0.3.0"
+    assert plan["contract_version"] == "0.4.0"
+    assert "time_zone" not in plan
     assert plan["structured_experience"] == "Some structured rides"
     assert set(plan["soft_preferences"]["weekday_targets"]) == {
         "mon", "tue", "wed", "thu", "fri", "sat", "sun"
     }
-    old_version = plan_request(contract_version="0.2.0")
+    old_version = plan_request(contract_version="0.3.0")
+    old_version["time_zone"] = {"iana_id": "Europe/Amsterdam", "rider_confirmed": True}
     with pytest.raises(SchedulingValidationError) as error:
         run_synthetic_scheduling_mechanics(old_version, load(SUBMISSION_FIXTURE), load(COMPLETE_FIXTURE), {"confirmations": []})
+    assert error.value.diagnostics[0]["code"] == "PLANNING_REQUEST_SCHEMA_INVALID"
+    legacy_timezone = plan_request()
+    legacy_timezone["time_zone"] = {"iana_id": "Europe/Amsterdam", "rider_confirmed": True}
+    with pytest.raises(SchedulingValidationError) as error:
+        run_synthetic_scheduling_mechanics(legacy_timezone, load(SUBMISSION_FIXTURE), load(COMPLETE_FIXTURE), {"confirmations": []})
     assert error.value.diagnostics[0]["code"] == "PLANNING_REQUEST_SCHEMA_INVALID"
     missing_experience = plan_request()
     missing_experience.pop("structured_experience")
@@ -154,13 +161,8 @@ def test_source_submission_is_explicit_matched_and_not_mutated():
     assert error.value.diagnostics[0]["code"] in {"SOURCE_SUBMISSION_NOT_CONFIRMED", "SOURCE_SUBMISSION_SCHEMA_INVALID"}
 
 
-def test_timezone_date_range_and_non_finite_application_validation():
+def test_date_range_and_non_finite_application_validation():
     plan = plan_request()
-    bad_zone = deepcopy(plan)
-    bad_zone["time_zone"]["iana_id"] = "Mars/Olympus"
-    with pytest.raises(SchedulingValidationError) as error:
-        run_synthetic_scheduling_mechanics(bad_zone, load(SUBMISSION_FIXTURE), load(COMPLETE_FIXTURE), {"confirmations": []})
-    assert error.value.diagnostics[0]["code"] == "INVALID_IANA_TIMEZONE"
 
     reversed_range = deepcopy(plan)
     reversed_range["hard_constraints"]["blocked_dates"] = [
