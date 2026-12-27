@@ -1,0 +1,223 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { OnboardingFlow } from './OnboardingFlow';
+
+describe('OnboardingFlow', () => {
+  async function goToGoal(user) {
+    render(<OnboardingFlow />);
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+  }
+
+  async function goToRiding(user) {
+    await goToGoal(user);
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+  }
+
+  async function goToEffort(user) {
+    await goToRiding(user);
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+  }
+
+  async function goToAvailability(user) {
+    await goToEffort(user);
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+  }
+
+  it('prefills synthetic imported profile data and requires adult confirmation', async () => {
+    const user = userEvent.setup();
+    render(<OnboardingFlow />);
+
+    expect(screen.getByRole('heading', { name: /profile/i })).toBeInTheDocument();
+    expect(screen.getByText(/imported synthetic sample/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/display name/i)).toHaveValue('Sam Example');
+    expect(screen.getByLabelText(/email/i)).toHaveValue('sam.example@example.test');
+
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/18 or older/i);
+
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('heading', { name: /choose your goal/i })).toBeInTheDocument();
+  });
+
+  it('offers the four contract goals, hides duration for events, and validates event details', async () => {
+    const user = userEvent.setup();
+    render(<OnboardingFlow />);
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    const goals = screen.getAllByRole('radio', { name: /goal:/i });
+    expect(goals.map((goal) => goal.value)).toEqual(['event', 'raise_ftp', 'get_fit', 'ride_farther']);
+    expect(screen.queryByText(/get faster/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('radio', { name: /weeks$/i }).map((radio) => radio.value)).toEqual(['8', '12']);
+
+    await user.click(screen.getByRole('radio', { name: /goal: Event/i }));
+    expect(screen.queryByRole('group', { name: /plan duration/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /event details/i })).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/event date/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/event date/i);
+
+    await user.type(screen.getByLabelText(/event date/i), '2027-06-15');
+    await user.clear(screen.getByLabelText(/distance/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/distance/i);
+
+    await user.type(screen.getByLabelText(/distance/i), '100');
+    await user.type(screen.getByLabelText(/elevation/i), '1200');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    expect(screen.getByRole('heading', { name: /recent riding/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/weekly hours/i)).toHaveValue(5);
+  });
+
+  it('prefills recent riding, validates corrections, and reaches effort and equipment', async () => {
+    const user = userEvent.setup();
+    await goToRiding(user);
+
+    expect(screen.getByLabelText(/weekly hours/i)).toHaveValue(5);
+    expect(screen.getByLabelText(/rides per week/i)).toHaveValue(3);
+    expect(screen.getByLabelText(/longest recent ride/i)).toHaveValue(60);
+
+    await user.clear(screen.getByLabelText(/weekly hours/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/weekly hours/i);
+
+    await user.type(screen.getByLabelText(/weekly hours/i), '6');
+    await user.clear(screen.getByLabelText(/rides per week/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/rides per week/i);
+
+    await user.type(screen.getByLabelText(/rides per week/i), '4');
+    expect(screen.getByLabelText(/rides per week/i)).toHaveValue(4);
+    await user.clear(screen.getByLabelText(/longest recent ride/i));
+    await user.type(screen.getByLabelText(/longest recent ride/i), '-5');
+    expect(screen.getByLabelText(/longest recent ride/i)).toHaveValue(-5);
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/longest recent ride/i);
+
+    await user.clear(screen.getByLabelText(/longest recent ride/i));
+    await user.type(screen.getByLabelText(/longest recent ride/i), '70');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    expect(screen.getByRole('heading', { name: /effort/i })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /power meter/i })).toBeChecked();
+    expect(screen.getByLabelText(/ftp watts/i)).toHaveValue(250);
+  });
+
+  it('prefills equipment, requires FTP provenance when FTP is entered, and allows unknown FTP', async () => {
+    const user = userEvent.setup();
+    await goToEffort(user);
+
+    expect(screen.getByLabelText(/indoor trainer/i)).toBeChecked();
+    expect(screen.getByLabelText(/ftp source/i)).toHaveValue('Synthetic field test');
+    expect(screen.getByLabelText(/ftp method/i)).toHaveValue('20-minute test');
+    expect(screen.getByLabelText(/ftp date/i)).toHaveValue('2026-12-20');
+    expect(screen.getByLabelText(/heart rate/i)).toHaveValue(165);
+    expect(screen.getByLabelText(/weight/i)).toHaveValue(75);
+    expect(screen.getByLabelText(/terrain/i)).toHaveValue('Road');
+
+    await user.clear(screen.getByLabelText(/ftp source/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/ftp source/i);
+
+    await user.type(screen.getByLabelText(/ftp source/i), 'Synthetic test');
+    await user.clear(screen.getByLabelText(/ftp method/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/ftp method/i);
+
+    await user.type(screen.getByLabelText(/ftp method/i), 'Synthetic protocol');
+    await user.clear(screen.getByLabelText(/ftp date/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/ftp date/i);
+
+    await user.type(screen.getByLabelText(/ftp date/i), '2026-12-21');
+    await user.clear(screen.getByLabelText(/ftp watts/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/monday/i)).toHaveValue(60);
+  });
+
+  it('prefills weekly availability, validates the schedule, and reaches review', async () => {
+    const user = userEvent.setup();
+    await goToAvailability(user);
+
+    expect(screen.getByLabelText(/monday/i)).toHaveValue(60);
+    expect(screen.getByLabelText(/saturday/i)).toHaveValue(120);
+    expect(screen.getByLabelText(/preferred long-ride day/i)).toHaveValue('sat');
+    expect(screen.getByLabelText(/max sessions/i)).toHaveValue(4);
+    expect(screen.getByLabelText(/indoor or outdoor preference/i)).toHaveValue('outdoor');
+
+    await user.clear(screen.getByLabelText(/max sessions/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/max sessions/i);
+
+    await user.type(screen.getByLabelText(/max sessions/i), '4');
+    await user.clear(screen.getByLabelText(/saturday/i));
+    await user.type(screen.getByLabelText(/saturday/i), '0');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/long-ride day/i);
+
+    await user.clear(screen.getByLabelText(/saturday/i));
+    await user.type(screen.getByLabelText(/saturday/i), '150');
+    await user.selectOptions(screen.getByLabelText(/preferred long-ride day/i), 'sun');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
+    expect(screen.getByText(/raise ftp/i)).toBeInTheDocument();
+    expect(screen.getByText(/8 weeks/i)).toBeInTheDocument();
+  });
+
+  it('shows a review, requires explicit confirmation, and emits a contract-shaped submission', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(<OnboardingFlow onConfirm={onConfirm} />);
+
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.clear(screen.getByLabelText(/display name/i));
+    await user.type(screen.getByLabelText(/display name/i), 'Sam Example Two');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    await user.clear(screen.getByLabelText(/weekly hours/i));
+    await user.type(screen.getByLabelText(/weekly hours/i), '6');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
+    expect(screen.getByText(/safety screening is not implemented/i)).toBeInTheDocument();
+    expect(screen.getByText(/only changes are saved as corrections/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/confirm/i);
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
+    await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+
+    expect(screen.getByRole('heading', { name: /onboarding complete/i })).toBeInTheDocument();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    const submission = onConfirm.mock.calls[0][0];
+    expect(submission).toMatchObject({
+      rider_id: '11111111-1111-4111-8111-111111111111',
+      submission_id: '44444444-4444-4444-8444-444444444444',
+      import_sources: [
+        { source: 'synthetic_demo_import', imported_at: '2026-12-26T10:05:00Z' },
+      ],
+      submission_status: 'confirmed',
+      confirmed_at: '2026-12-26T10:10:00Z',
+    });
+    expect(submission.imported_values.display_name).toBe('Sam Example');
+    expect(submission.imported_values.weekly_hours).toBe(5);
+    expect(submission.rider_corrections).toMatchObject({
+      adult_confirmed: true,
+      display_name: 'Sam Example Two',
+      weekly_hours: 6,
+    });
+    expect(submission.rider_corrections).not.toHaveProperty('rides_per_week');
+  });
+});
