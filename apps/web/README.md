@@ -19,7 +19,13 @@ TrainAIR application.
   fixed-commitment notes.
 - Full review screen with explicit confirmation.
 - Contract-shaped local onboarding submission preview that keeps original imported values separate
-  from rider corrections and marks `submission_status: "confirmed"` with a fixed synthetic timestamp.
+  from rider corrections, lists cleared imported keys in `removed_fields`, and marks
+  `submission_status: "confirmed"` with a fixed synthetic timestamp.
+- Explicit correction-removal convention: cleared FTP/provenance, unknown heart rate/weight, and
+  event-goal `duration_weeks` are omitted from effective values and listed in `removed_fields`.
+- Event details are filtered to event goals only; event ambition is editable and the synthetic email
+  is read-only and labelled.
+- Step changes move focus to the step heading and update a polite live region.
 - Responsive layout, semantic labels, keyboard-operable native controls, and visible focus states.
 - Light and dark theme tokens inspired by Flowstep’s Forest Cadence theme.
 - Synthetic rider data only: Sam Example and `sam.example@example.test`.
@@ -41,8 +47,8 @@ npm run build
 ```
 
 The suite covers the standalone goal picker plus the onboarding flow: adult gate, goal/event/duration
-behavior, prefilled corrections, validation, FTP provenance, availability, review, explicit
-confirmation and the emitted submission shape.
+behavior, prefilled corrections, validation, FTP provenance and cleared-field removals, event-goal
+filtering, availability, review, explicit confirmation/reset and the emitted submission shape.
 
 ## Scope and handoff
 

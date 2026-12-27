@@ -35,7 +35,9 @@ limited.
 - Weekly availability uses labelled numeric inputs per day plus native selects for long-ride day and
   indoor/outdoor preference.
 - Review groups values into Profile, Goal, Recent riding, Effort & equipment and Availability
-  sections. Confirmation is an explicit checkbox required before completion.
+  sections.
+- Confirmation is an explicit checkbox required before completion, and it resets whenever the rider
+  edits data or navigates back a step.
 - Completion shows a local contract-shaped JSON preview; no plan is generated or saved.
 - Selected states use border and background in addition to the checked control.
 - Controls have explicit accessible names and visible focus outlines.
@@ -52,11 +54,22 @@ The confirmed onboarding object follows `onboarding-submission.schema.json`:
 - `rider_id` and `submission_id` are synthetic UUIDs.
 - `import_sources` contains one synthetic demo import with a fixed UTC timestamp.
 - `imported_values` contains the untouched synthetic prefill.
-- `rider_corrections` contains only values changed from the import plus explicit adult confirmation.
+- `rider_corrections` contains changed or added values. If a rider clears an imported value,
+  the effective value is omitted and its key is listed in `rider_corrections.removed_fields`.
+  This covers cleared FTP watts/provenance, unknown heart rate or weight, and `duration_weeks`
+  when the selected goal is `event`.
+- `rider_corrections.adult_confirmed` records the explicit 18+ gate; it is submission metadata,
+  not a field to map into `engine-input`.
+- Effective onboarding values are computed by applying `rider_corrections` over `imported_values`,
+  then deleting keys listed in `removed_fields`. `removed_fields` is local to the onboarding
+  submission and must be interpreted before mapping to downstream contracts.
+- Event fields are included only for an `event` goal. Event ambition is editable in the prototype;
+  the synthetic email is read-only and labelled as such.
 - `submission_status` is `confirmed` and `confirmed_at` is present.
 
 The prototype does not generate `engine-input`, a training plan, or any prescription. Safety
-screening wording and outcomes remain deferred for qualified review.
+screening wording and outcomes remain deferred for qualified review. Step changes move focus to
+the step heading and update a polite live region, but a full WCAG audit is still required.
 
 ## Accessibility review still required
 

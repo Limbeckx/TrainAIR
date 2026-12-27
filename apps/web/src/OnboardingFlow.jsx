@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GOALS } from './ChooseGoal';
 
 export const SYNTHETIC_RIDER = {
@@ -11,10 +11,10 @@ export const IMPORTED_VALUES = {
   email: SYNTHETIC_RIDER.email,
   goal_type: 'raise_ftp',
   duration_weeks: 8,
-  event_date: '2027-06-15',
-  event_distance_kilometers: '100',
-  event_elevation_meters: '1200',
-  event_ambition: 'Complete the event comfortably',
+  event_date: '',
+  event_distance_kilometers: '',
+  event_elevation_meters: '',
+  event_ambition: '',
   weekly_hours: '5',
   rides_per_week: '3',
   longest_ride_kilometers: '60',
@@ -66,22 +66,41 @@ function toNumber(value) {
   return Number(value);
 }
 
+const STEP_TITLES = {
+  profile: 'Profile & eligibility',
+  goal: 'Choose your goal',
+  riding: 'Recent riding',
+  effort: 'Effort & equipment',
+  availability: 'Availability',
+  review: 'Review & confirm',
+  complete: 'Onboarding complete',
+};
+
 function normalizeImported() {
+  const event = IMPORTED_VALUES.event_date === '' ? {} : {
+    event_date: IMPORTED_VALUES.event_date,
+    event_distance_kilometers: toNumber(IMPORTED_VALUES.event_distance_kilometers),
+    event_elevation_meters: toNumber(IMPORTED_VALUES.event_elevation_meters),
+    event_ambition: IMPORTED_VALUES.event_ambition,
+  };
   const ftp = IMPORTED_VALUES.ftp_watts === '' ? {} : {
     ftp_watts: toNumber(IMPORTED_VALUES.ftp_watts),
     ftp_source: IMPORTED_VALUES.ftp_source,
     ftp_method: IMPORTED_VALUES.ftp_method,
     ftp_date: IMPORTED_VALUES.ftp_date,
   };
+  const heartRate = IMPORTED_VALUES.heart_rate_bpm === '' ? {} : {
+    heart_rate_bpm: toNumber(IMPORTED_VALUES.heart_rate_bpm),
+  };
+  const weight = IMPORTED_VALUES.weight_kilograms === '' ? {} : {
+    weight_kilograms: toNumber(IMPORTED_VALUES.weight_kilograms),
+  };
   return {
     display_name: IMPORTED_VALUES.display_name,
     email: IMPORTED_VALUES.email,
     goal_type: IMPORTED_VALUES.goal_type,
     duration_weeks: IMPORTED_VALUES.duration_weeks,
-    event_date: IMPORTED_VALUES.event_date,
-    event_distance_kilometers: toNumber(IMPORTED_VALUES.event_distance_kilometers),
-    event_elevation_meters: toNumber(IMPORTED_VALUES.event_elevation_meters),
-    event_ambition: IMPORTED_VALUES.event_ambition,
+    ...event,
     weekly_hours: toNumber(IMPORTED_VALUES.weekly_hours),
     rides_per_week: toNumber(IMPORTED_VALUES.rides_per_week),
     longest_ride_kilometers: toNumber(IMPORTED_VALUES.longest_ride_kilometers),
@@ -91,8 +110,8 @@ function normalizeImported() {
     sensors: IMPORTED_VALUES.sensors === 'none' ? [] : [IMPORTED_VALUES.sensors],
     indoor_setup: IMPORTED_VALUES.indoor_setup,
     ...ftp,
-    heart_rate_bpm: toNumber(IMPORTED_VALUES.heart_rate_bpm),
-    weight_kilograms: toNumber(IMPORTED_VALUES.weight_kilograms),
+    ...heartRate,
+    ...weight,
     terrain: IMPORTED_VALUES.terrain,
     availability_minutes: Object.fromEntries(
       DAYS.map(([day]) => [day, toNumber(IMPORTED_VALUES.availability_minutes[day])]),
@@ -113,6 +132,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   const [eventDate, setEventDate] = useState(IMPORTED_VALUES.event_date);
   const [eventDistance, setEventDistance] = useState(IMPORTED_VALUES.event_distance_kilometers);
   const [eventElevation, setEventElevation] = useState(IMPORTED_VALUES.event_elevation_meters);
+  const [eventAmbition, setEventAmbition] = useState(IMPORTED_VALUES.event_ambition);
   const [weeklyHours, setWeeklyHours] = useState(IMPORTED_VALUES.weekly_hours);
   const [ridesPerWeek, setRidesPerWeek] = useState(IMPORTED_VALUES.rides_per_week);
   const [longestRide, setLongestRide] = useState(IMPORTED_VALUES.longest_ride_kilometers);
@@ -136,9 +156,27 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   const [confirmed, setConfirmed] = useState(false);
   const [completed, setCompleted] = useState(null);
   const [error, setError] = useState('');
+  const headingRef = useRef(null);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [step]);
+
+  useEffect(() => {
+    setConfirmed(false);
+  }, [
+    displayName, isAdult, goalType, durationWeeks, eventDate, eventDistance, eventElevation,
+    eventAmbition, weeklyHours, ridesPerWeek, longestRide, structuredExperience, recentBreak,
+    otherTraining, sensor, indoorSetup, ftpWatts, ftpSource, ftpMethod, ftpDate, heartRate, weight,
+    terrain, availability, longRideDay, maxSessions, preference, availabilityNotes, step,
+  ]);
 
   function handleProfileSubmit(event) {
     event.preventDefault();
+    if (!displayName.trim()) {
+      setError('Enter a display name before continuing.');
+      return;
+    }
     if (!isAdult) {
       setError('Confirm you are 18 or older to continue.');
       return;
@@ -205,11 +243,13 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         return;
       }
     }
-    for (const [label, value] of [['heart rate', heartRate], ['weight', weight]]) {
-      if (value !== '' && (!Number.isFinite(Number(value)) || Number(value) <= 0)) {
-        setError(`Enter ${label} as a positive number, or leave it blank.`);
-        return;
-      }
+    if (heartRate !== '' && (!Number.isInteger(Number(heartRate)) || Number(heartRate) <= 0)) {
+      setError('Enter heart rate as a positive whole number, or leave it blank.');
+      return;
+    }
+    if (weight !== '' && (!Number.isFinite(Number(weight)) || Number(weight) <= 0)) {
+      setError('Enter weight as a positive number, or leave it blank.');
+      return;
     }
     setError('');
     setStep('availability');
@@ -217,8 +257,10 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
 
   function handleAvailabilitySubmit(event) {
     event.preventDefault();
-    if (Object.values(availability).some((value) => !isNonNegativeNumber(value))) {
-      setError('Enter availability minutes as zero or more for every day.');
+    if (Object.values(availability).some((value) => (
+      !isNonNegativeNumber(value) || !Number.isInteger(Number(value))
+    ))) {
+      setError('Enter availability minutes as whole numbers, zero or more for every day.');
       return;
     }
     if (Object.values(availability).every((value) => Number(value) === 0)) {
@@ -244,11 +286,6 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       display_name: displayName,
       email: IMPORTED_VALUES.email,
       goal_type: goalType,
-      duration_weeks: toNumber(durationWeeks),
-      event_date: eventDate,
-      event_distance_kilometers: toNumber(eventDistance),
-      event_elevation_meters: toNumber(eventElevation),
-      event_ambition: IMPORTED_VALUES.event_ambition,
       weekly_hours: toNumber(weeklyHours),
       rides_per_week: toNumber(ridesPerWeek),
       longest_ride_kilometers: toNumber(longestRide),
@@ -257,8 +294,6 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       other_training: otherTraining,
       sensors: sensor === 'none' ? [] : [sensor],
       indoor_setup: indoorSetup,
-      heart_rate_bpm: heartRate === '' ? 'unknown' : toNumber(heartRate),
-      weight_kilograms: weight === '' ? 'unknown' : toNumber(weight),
       terrain,
       availability_minutes: Object.fromEntries(
         DAYS.map(([day]) => [day, toNumber(availability[day])]),
@@ -268,9 +303,17 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       preference,
       availability_notes: availabilityNotes,
     };
-    if (ftpWatts === '') {
-      currentValues.ftp_unknown = true;
+    if (goalType === 'event') {
+      currentValues.event_date = eventDate;
+      currentValues.event_distance_kilometers = toNumber(eventDistance);
+      currentValues.event_elevation_meters = toNumber(eventElevation);
+      if (eventAmbition !== '') currentValues.event_ambition = eventAmbition;
     } else {
+      currentValues.duration_weeks = toNumber(durationWeeks);
+    }
+    if (heartRate !== '') currentValues.heart_rate_bpm = toNumber(heartRate);
+    if (weight !== '') currentValues.weight_kilograms = toNumber(weight);
+    if (ftpWatts !== '') {
       currentValues.ftp_watts = toNumber(ftpWatts);
       currentValues.ftp_source = ftpSource;
       currentValues.ftp_method = ftpMethod;
@@ -278,11 +321,16 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }
 
     const riderCorrections = {};
+    const removedFields = [];
+    for (const key of Object.keys(importedValues)) {
+      if (!(key in currentValues)) removedFields.push(key);
+    }
     for (const [key, value] of Object.entries(currentValues)) {
       if (JSON.stringify(value) !== JSON.stringify(importedValues[key])) {
         riderCorrections[key] = value;
       }
     }
+    if (removedFields.length > 0) riderCorrections.removed_fields = removedFields.sort();
     riderCorrections.adult_confirmed = true;
 
     return {
@@ -323,12 +371,14 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         </div>
       </header>
 
+      <p className="sr-only" aria-live="polite">Step: {STEP_TITLES[step]}</p>
+
       <section className="goal-layout">
         {step === 'profile' && (
           <div className="goal-copy">
             <p className="eyebrow">Step 1 of 6 · Synthetic rider</p>
-            <h1>Profile &amp; eligibility</h1>
-            <p className="lede">Imported synthetic sample — confirm or correct it before generating a plan.</p>
+            <h1 ref={headingRef} tabIndex="-1">Profile &amp; eligibility</h1>
+            <p className="lede">Imported synthetic sample — confirm or correct it before continuing.</p>
             <p className="synthetic-email">{IMPORTED_VALUES.email}</p>
             <form onSubmit={handleProfileSubmit} noValidate>
               <div className="field-group">
@@ -342,6 +392,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
               <div className="field-group">
                 <label htmlFor="email">Email</label>
                 <input id="email" value={IMPORTED_VALUES.email} readOnly />
+                <p className="helper">Synthetic email stays read-only in this prototype.</p>
               </div>
               <label className="check-row">
                 <input
@@ -363,7 +414,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         {step === 'goal' && (
           <div className="goal-copy">
             <p className="eyebrow">Step 2 of 6 · Synthetic rider</p>
-            <h1>Choose your goal</h1>
+            <h1 ref={headingRef} tabIndex="-1">Choose your goal</h1>
             <p className="lede">Pick a target. Non-event goals also need a plan length.</p>
             <form onSubmit={handleGoalSubmit} noValidate>
               <fieldset className="choice-group">
@@ -406,7 +457,12 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
                     </div>
                     <div className="field-group full">
                       <label htmlFor="event-ambition">Ambition</label>
-                      <input id="event-ambition" value={IMPORTED_VALUES.event_ambition} readOnly />
+                      <input
+                        id="event-ambition"
+                        value={eventAmbition}
+                        placeholder="Optional ambition"
+                        onChange={(event) => setEventAmbition(event.target.value)}
+                      />
                     </div>
                   </div>
                 </fieldset>
@@ -443,7 +499,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         {step === 'riding' && (
           <div className="goal-copy">
             <p className="eyebrow">Step 3 of 6 · Synthetic rider</p>
-            <h1>Recent riding</h1>
+            <h1 ref={headingRef} tabIndex="-1">Recent riding</h1>
             <p className="lede">Imported synthetic sample — correct anything that is not right.</p>
             <form onSubmit={handleRidingSubmit} noValidate>
               <div className="field-grid">
@@ -484,7 +540,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         {step === 'effort' && (
           <div className="goal-copy">
             <p className="eyebrow">Step 4 of 6 · Synthetic rider</p>
-            <h1>Effort &amp; equipment</h1>
+            <h1 ref={headingRef} tabIndex="-1">Effort &amp; equipment</h1>
             <p className="lede">Imported synthetic sample — choose what you can measure and correct your metrics.</p>
             <form onSubmit={handleEffortSubmit} noValidate>
               <fieldset className="choice-group" aria-label="Effort measurement">
@@ -550,7 +606,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         {step === 'availability' && (
           <div className="goal-copy">
             <p className="eyebrow">Step 5 of 6 · Synthetic rider</p>
-            <h1>Availability</h1>
+            <h1 ref={headingRef} tabIndex="-1">Availability</h1>
             <p className="lede">Imported synthetic sample — confirm when you can train.</p>
             <form onSubmit={handleAvailabilitySubmit} noValidate>
               <fieldset className="choice-group" aria-label="Weekly availability">
@@ -617,9 +673,12 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         {step === 'review' && (
           <div className="goal-copy">
             <p className="eyebrow">Step 6 of 6 · Synthetic rider</p>
-            <h1>Review &amp; confirm</h1>
+            <h1 ref={headingRef} tabIndex="-1">Review &amp; confirm</h1>
             <p className="lede">Check the imported values and your corrections before confirming.</p>
-            <p className="helper">Imported values stay untouched; only changes are saved as corrections.</p>
+            <p className="helper">
+              Imported values stay untouched; changed or added values go to corrections, and cleared
+              imported values are listed in <code>removed_fields</code>.
+            </p>
 
             <section className="review-section" aria-labelledby="review-profile">
               <h2 id="review-profile">Profile</h2>
@@ -710,7 +769,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         {completed && (
           <div className="goal-copy">
             <p className="eyebrow">Onboarding confirmed · Synthetic rider</p>
-            <h1>Onboarding complete</h1>
+            <h1 ref={headingRef} tabIndex="-1">Onboarding complete</h1>
             <p className="lede">
               Your confirmation is represented as a contract-shaped onboarding submission. No plan has been
               generated, saved, or sent to a server.

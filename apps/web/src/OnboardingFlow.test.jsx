@@ -38,6 +38,10 @@ describe('OnboardingFlow', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/18 or older/i);
 
     await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.clear(screen.getByLabelText(/display name/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/display name/i);
+    await user.type(screen.getByLabelText(/display name/i), 'Sam Example');
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('heading', { name: /choose your goal/i })).toBeInTheDocument();
   });
@@ -190,7 +194,7 @@ describe('OnboardingFlow', () => {
 
     expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
     expect(screen.getByText(/safety screening is not implemented/i)).toBeInTheDocument();
-    expect(screen.getByText(/only changes are saved as corrections/i)).toBeInTheDocument();
+    expect(screen.getByText(/cleared imported values are listed/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/confirm/i);
@@ -219,5 +223,161 @@ describe('OnboardingFlow', () => {
       weekly_hours: 6,
     });
     expect(submission.rider_corrections).not.toHaveProperty('rides_per_week');
+  });
+
+  it('represents cleared imported fields with removed_fields instead of invented values', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(<OnboardingFlow onConfirm={onConfirm} />);
+
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    await user.clear(screen.getByLabelText(/ftp watts/i));
+    await user.clear(screen.getByLabelText(/heart rate/i));
+    await user.clear(screen.getByLabelText(/weight/i));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
+    await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+
+    const submission = onConfirm.mock.calls[0][0];
+    expect(submission.imported_values).toMatchObject({
+      ftp_watts: 250,
+      ftp_source: 'Synthetic field test',
+      ftp_method: '20-minute test',
+      ftp_date: '2026-12-20',
+      heart_rate_bpm: 165,
+      weight_kilograms: 75,
+    });
+    expect(submission.rider_corrections).not.toHaveProperty('ftp_unknown');
+    expect(submission.rider_corrections).not.toHaveProperty('ftp_watts');
+    expect(submission.rider_corrections).not.toHaveProperty('heart_rate_bpm');
+    expect(submission.rider_corrections).not.toHaveProperty('weight_kilograms');
+    expect(submission.rider_corrections.removed_fields).toEqual(expect.arrayContaining([
+      'ftp_watts',
+      'ftp_source',
+      'ftp_method',
+      'ftp_date',
+      'heart_rate_bpm',
+      'weight_kilograms',
+    ]));
+  });
+
+  it('emits event fields and removes imported duration_weeks for an event goal', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(<OnboardingFlow onConfirm={onConfirm} />);
+
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('radio', { name: /goal: Event/i }));
+    await user.type(screen.getByLabelText(/event date/i), '2027-06-15');
+    await user.type(screen.getByLabelText(/distance/i), '100');
+    await user.type(screen.getByLabelText(/elevation/i), '1200');
+    await user.type(screen.getByLabelText(/ambition/i), 'Finish strong');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
+    await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+
+    const submission = onConfirm.mock.calls[0][0];
+    expect(submission.imported_values).not.toHaveProperty('event_date');
+    expect(submission.imported_values.duration_weeks).toBe(8);
+    expect(submission.rider_corrections).toMatchObject({
+      goal_type: 'event',
+      event_date: '2027-06-15',
+      event_distance_kilometers: 100,
+      event_elevation_meters: 1200,
+      event_ambition: 'Finish strong',
+    });
+    expect(submission.rider_corrections).not.toHaveProperty('duration_weeks');
+    expect(submission.rider_corrections.removed_fields).toContain('duration_weeks');
+  });
+
+  it('does not leak hidden event fields into a non-event submission after goal switching', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(<OnboardingFlow onConfirm={onConfirm} />);
+
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('radio', { name: /goal: Event/i }));
+    await user.type(screen.getByLabelText(/event date/i), '2027-06-15');
+    await user.type(screen.getByLabelText(/distance/i), '100');
+    await user.type(screen.getByLabelText(/elevation/i), '1200');
+    await user.click(screen.getByRole('radio', { name: /goal: Raise FTP/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
+    await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+
+    const submission = onConfirm.mock.calls[0][0];
+    expect(submission.rider_corrections).not.toHaveProperty('event_date');
+    expect(submission.rider_corrections).not.toHaveProperty('event_distance_kilometers');
+    expect(submission.rider_corrections).not.toHaveProperty('event_elevation_meters');
+    expect(submission.rider_corrections).not.toHaveProperty('duration_weeks');
+    expect(submission.rider_corrections).not.toHaveProperty('removed_fields');
+  });
+
+  it('resets confirmation when the rider goes back and edits details', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(<OnboardingFlow onConfirm={onConfirm} />);
+
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    const confirmation = screen.getByRole('checkbox', { name: /i confirm these onboarding details/i });
+    await user.click(confirmation);
+    expect(confirmation).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    await user.clear(screen.getByLabelText(/max sessions/i));
+    await user.type(screen.getByLabelText(/max sessions/i), '5');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    expect(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i })).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/confirm/i);
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
+    await user.click(screen.getByRole('button', { name: /confirm onboarding/i }));
+    expect(onConfirm.mock.calls[0][0].rider_corrections.max_sessions_per_week).toBe(5);
+  });
+
+  it('rejects fractional heart rate and availability minutes', async () => {
+    const user = userEvent.setup();
+    render(<OnboardingFlow />);
+
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    await user.clear(screen.getByLabelText(/heart rate/i));
+    await user.type(screen.getByLabelText(/heart rate/i), '165.5');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/heart rate/i);
+
+    await user.clear(screen.getByLabelText(/heart rate/i));
+    await user.type(screen.getByLabelText(/heart rate/i), '165');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('heading', { name: /availability/i })).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/monday/i));
+    await user.type(screen.getByLabelText(/monday/i), '60.5');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/whole numbers/i);
   });
 });
