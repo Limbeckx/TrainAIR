@@ -19,8 +19,7 @@ classifies mapping diagnostics and withholds generated test-only or otherwise
 non-actionable output; it does not modify the pure engine or contracted
 `engine-input`/`engine-output` objects.
 
-Related documents: `REVIEW_PR51.md` (independent review of merged PR #51) and
-`AVAILABILITY_DECISIONS.md` (open availability decisions for Eyup).
+Related documents: `REVIEW_PR51.md` (historical review of merged PR #51), `AVAILABILITY_DECISIONS.md` (recorded availability decisions: AV-01/AV-06 confirmed; remaining items confirmed-with-open-detail with narrower open details), and `AV10_CONTRACT_MIGRATION_PROPOSAL.md` (proposed unregistered versioned request contract and migration plan pending review).
 
 ## Dependency direction
 
@@ -197,7 +196,7 @@ sorted deterministically:
 | Code | Status | Meaning |
 |---|---|---|
 | `PROFILE_FIELDS_UNMAPPED` | `working-assumption` | `display_name`/`email` cannot enter `engine-input`. |
-| `AVAILABILITY_UNMAPPED` | `open` | Weekly availability/scheduling fields omitted because no approved plan-start-date/timezone mapping exists. |
+| `AVAILABILITY_UNMAPPED` | `open` | Weekly availability/scheduling fields omitted because the approved weekly-to-dated mapping does not exist yet; recorded product decisions and narrower open details are in `AVAILABILITY_DECISIONS.md`. |
 | `SAFETY_SCREENING_OPEN` | `open` | Adult confirmation is not clinical clearance; no approved screening mapping exists, so `safety_restrictions` is omitted. |
 | `CRITICAL_POWER_NOT_SUBSTITUTED` | `proposed` | Critical-power data was not mapped or substituted for FTP. |
 | `UNMAPPED_ONBOARDING_FIELDS` | `open` | Other unsupported effective fields were preserved in the original submission only. |
@@ -240,7 +239,7 @@ produced. Codes: `ONBOARDING_SCHEMA_INVALID`, `SUBMISSION_NOT_OBJECT`,
 | Non-fatal mapping diagnostic | Status | Classification | Blocks actionable | Rationale |
 |---|---|---|---|---|
 | `PROFILE_FIELDS_UNMAPPED` | `working-assumption` | `non-blocking` | No | `display_name`/`email` are profile fields intentionally excluded from `engine-input`; they do not change planning semantics. |
-| `AVAILABILITY_UNMAPPED` | `open` | `requires_product_decision` | Yes | Dated availability, plan-start-date, and timezone semantics are open product decisions; actionable planning cannot proceed without an approved mapping. See `AVAILABILITY_DECISIONS.md`. |
+| `AVAILABILITY_UNMAPPED` | `open` | `requires_product_decision` | Yes | Weekly-to-dated availability mapping is not implemented. Recorded decisions: AV-01/AV-06 confirmed; AV-02/03/04/05/07/08/09/10 confirmed-with-open-detail, with narrower open details in `AVAILABILITY_DECISIONS.md`. Actionable planning cannot proceed without the approved mapping/AV-10 proposal. |
 | `SAFETY_SCREENING_OPEN` | `open` | `requires_product_decision` | Yes | Adult confirmation is eligibility only, not clinical clearance; screening wording/outcomes require qualified review and a product decision. |
 | `UNMAPPED_ONBOARDING_FIELDS` | `open` | `blocking` | Yes | Unknown/unsupported effective fields cannot be silently ignored for actionable planning; each must be mapped or explicitly resolved. |
 | `CRITICAL_POWER_NOT_SUBSTITUTED` | `proposed` | `blocking` | Yes | Critical power is not FTP; actionable planning requires resolved FTP semantics rather than an alternate metric. |
@@ -292,16 +291,26 @@ synthetic/test-only tests for deterministic mechanics and fresh-process proof;
 it is never production or actionable output. The complete fixture is not
 modified or activated.
 
-## Availability and safety open points
+## Availability and safety status
 
 - **Availability:** `engine-input.availability` currently expects dated
   `{date, duration_minutes}` entries. Onboarding collects weekday minutes,
-  long-ride day, max sessions, preference, and notes. No approved plan-start
-  date or timezone mapping exists. The adapter omits the field, reports
-  `AVAILABILITY_UNMAPPED`, preserves the entire original submission, and the
-  safeguard blocks actionable output; it does not invent dates, add unapproved
-  properties, or weaken the schema. All decisions are **open** in
-  `AVAILABILITY_DECISIONS.md`.
+  long-ride day, max sessions, preference, and notes. Product decisions are
+  recorded in `AVAILABILITY_DECISIONS.md`: **AV-01/AV-06 confirmed** and
+  **AV-02/AV-03/AV-04/AV-05/AV-07/AV-08/AV-09/AV-10 confirmed-with-open-detail**.
+  The recorded choices include a rider-confirmed plan start date (not derived
+  from onboarding `confirmed_at`), a detected-but-rider-confirmed IANA timezone,
+  separate hard constraints and soft preferences, rider review for both hard
+  and soft conflicts, and explicit rider confirmation for any session outside
+  soft available-minute targets (soft must not become silent overbooking).
+  Narrower open details — too-short definition/numeric-minimum ownership,
+  assessment-cap counting, notes privacy/retention, timezone travel/history,
+  exact AV-10 fields/version/migration tests, and blocked-date range boundary
+  details — remain open in `AVAILABILITY_DECISIONS.md` and the AV-10 proposal.
+  No weekly-to-dated mapping is implemented. The adapter omits the field,
+  reports `AVAILABILITY_UNMAPPED`, preserves the entire original submission,
+  and the safeguard blocks actionable output; it does not invent dates, add
+  unapproved properties, or weaken the schema.
 - **Safety:** `adult_confirmed` is an eligibility confirmation, not clinical
   clearance. No screening questions, outcomes, restrictions, or clinical
   wording are invented. `safety_restrictions` is omitted with
@@ -382,9 +391,16 @@ changed.
 
 ## Adapter open points
 
-- Approved plan-start-date and timezone semantics for mapping weekly availability
-  into dated engine entries; all availability decisions are **open** in
-  `AVAILABILITY_DECISIONS.md`. No weekly-to-dated mapping is implemented.
+- Weekly-to-dated availability mapping is not implemented. Recorded decisions
+  are in `AVAILABILITY_DECISIONS.md`: **AV-01 and AV-06 confirmed**;
+  **AV-02, AV-03, AV-04, AV-05, AV-07, AV-08, AV-09, and AV-10
+  confirmed-with-open-detail**, with narrower open details still listed there.
+  The recorded semantics include rider-confirmed plan start date,
+  detected-but-rider-confirmed IANA timezone, separate hard constraints and soft
+  preferences, rider review for hard and soft conflicts, and explicit rider
+  confirmation for sessions outside soft available-minute targets. The AV-10
+  proposed contract/migration remains pending review in
+  `AV10_CONTRACT_MIGRATION_PROPOSAL.md`.
 - Reviewed safety screening behavior and wording; no clinical decision is made
   by this adapter, and `SAFETY_SCREENING_OPEN` blocks actionable output.
 - Broader engine support for `event`, `get_fit`, `ride_farther`, and 12-week

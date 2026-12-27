@@ -67,10 +67,21 @@ The mapping step is now implemented by `src/trainair_onboarding.py` and
 documented in `docs/engine/ONBOARDING_INTEGRATION.md`: confirmed onboarding
 submissions map to schema-valid `engine-input` and are passed to
 `ValidatedEngine`. `src/trainair_actionability.py` is the application-layer
-safeguard: it blocks actionable output while open availability, safety, unknown
-field, or other required open diagnostics remain, and it withholds generated
-synthetic/test-only output. The production draft remains blocked; the
-synthetic test-only fixture is exercised only in test/proof scope. The web
-prototype still only emits the local submission; it does not import or execute
-engine code. Availability semantics remain open in
-`docs/engine/AVAILABILITY_DECISIONS.md`.
+safeguard: it blocks actionable output while unresolved availability mapping,
+safety, unknown field, or other required open diagnostics remain, and it
+withholds generated synthetic/test-only output. The production draft remains
+blocked; the synthetic test-only fixture is exercised only in test/proof scope.
+The web prototype still only emits the local submission; it does not import or
+execute engine code.
+
+Availability product decisions are recorded in
+`docs/engine/AVAILABILITY_DECISIONS.md`: **AV-01 and AV-06 confirmed**;
+**AV-02, AV-03, AV-04, AV-05, AV-07, AV-08, AV-09, and AV-10
+confirmed-with-open-detail**, with narrower open details listed there. Recorded
+choices include rider-confirmed plan start date, detected-but-rider-confirmed
+IANA timezone, separate hard constraints and soft preferences, rider review for
+hard and soft conflicts, and explicit rider confirmation for sessions outside
+soft available-minute targets. Weekly-to-dated mapping is not implemented;
+`docs/engine/AV10_CONTRACT_MIGRATION_PROPOSAL.md` and the unregistered
+`docs/contracts/proposals/planning-request.schema.json` remain proposed pending
+review.
