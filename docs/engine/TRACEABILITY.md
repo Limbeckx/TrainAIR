@@ -11,7 +11,8 @@ Sources reviewed: `docs/requirements/Cycling_Training_App_Requirements_v2.docx`,
 | D03, D12, Section 7 | US-004, US-008, US-009, US-010, US-011; #4, #8, #9, #10, #11 | `src/trainair_onboarding.py` maps confirmed submissions through contracts; field mapping, diagnostics, availability/safety open points and synthetic integration proof in `ONBOARDING_INTEGRATION.md` |
 | D05, D06 | US-012; #12 | Confirmed submission -> `engine-input` schema validation -> `ValidatedEngine`; production draft blocked, test-only fixture generated only in synthetic tests |
 | D03, D12, Section 7 | US-009, US-010, US-011; #8, #9, #10, #11 | Actionability safeguard classifies all mapping diagnostics; availability/safety/unknown-field open diagnostics block actionable output; test-only generated output withheld from application result |
-| NFR-MOD-01 | US-045; #45 | Review findings and issue #37/#45 closure recommendations in `REVIEW_PR51.md`; actionability module outside engine/contracts; availability decision document `AVAILABILITY_DECISIONS.md` remains open |
+| NFR-MOD-01 | US-045; #45 | Review findings and issue #37/#45 closure recommendations in `REVIEW_PR51.md`; actionability module outside engine/contracts; availability decision record in `AVAILABILITY_DECISIONS.md` with AV-10 proposal pending review |
+| D03, D12, Section 7 | US-004, US-010; #4, #10 | Eyup availability decision record in `AVAILABILITY_DECISIONS.md`; proposed AV-10 unregistered `planning-request.schema.json` and migration plan in `AV10_CONTRACT_MIGRATION_PROPOSAL.md`; no weekly-to-dated scheduling implemented |
 | NFR-STUB-01 | US-044; #44 | Complete stub register |
 | ENG-D05 | Prototype decision | Start and week-8 placeholders with external-validation warning |
 | ENG-D11 | Prototype decision | Open numeric register and fail-closed behavior |

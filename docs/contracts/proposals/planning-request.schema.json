@@ -1,0 +1,304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/proposals/planning-request.schema.json",
+  "title": "Proposed versioned planning request for availability decisions",
+  "type": "object",
+  "x-contract-version": "0.2.0-proposed",
+  "x-status": "proposed",
+  "x-open-points": [
+    "This schema is an unregistered proposal under docs/contracts/proposals; it is not active in make_contract_validators, active contract tests, the onboarding adapter, or the engine until approved.",
+    "Exact field names, schema/contract version string, whether contract_version is a top-level required field, and the final schema ID require review.",
+    "Whether blocked-date end_date is inclusive and whether single-day blocks use start_date == end_date remains open.",
+    "Whether assessments count toward max_sessions_per_week remains open; recorded recommendation: they count. No assessment-count field is implemented here.",
+    "Ownership and value of any numeric minimum session duration remain open. No minimum is encoded; too-short windows must produce a conflict for rider review, never silent session movement or resizing.",
+    "IANA timezone validation against the IANA database, travel behavior, and historical-plan timezone behavior remain open implementation details.",
+    "Raw availability notes are rider-only and deliberately absent; retention, encryption, support access, and deletion remain open and must be decided before real rider data is collected.",
+    "Hard/soft conflict handling is confirmed behavior but is not enforceable by JSON Schema; the application/scheduling boundary must block hard conflicts and ask the rider for both hard and soft conflicts without silent ranking."
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "0.2.0-proposed",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Final version string and versioning scheme are proposed pending review."
+      ]
+    },
+    "request_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "source_submission_id": {
+      "$ref": "#/$defs/identifier",
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Traceability reference to the onboarding submission being reconfirmed; exact migration field naming remains proposed."
+      ]
+    },
+    "confirmed_at": {
+      "$ref": "#/$defs/timestamp",
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Timestamp of explicit reconfirmation of this planning request; it is not the plan start date. Exact field naming remains proposed."
+      ]
+    },
+    "confirmed_by_rider": {
+      "const": true,
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Explicit rider reconfirmation marker for migration; exact representation remains proposed."
+      ]
+    },
+    "plan_start_date": {
+      "$ref": "#/$defs/date",
+      "x-status": "confirmed",
+      "x-open-points": [
+        "Rider explicitly chooses or confirms the start date; onboarding confirmed_at must not be used to derive it."
+      ]
+    },
+    "time_zone": {
+      "type": "object",
+      "properties": {
+        "iana_id": {
+          "type": "string",
+          "minLength": 1,
+          "x-status": "confirmed-with-open-detail",
+          "x-open-points": [
+            "Application-boundary validation against the IANA timezone database is proposed; exact validation mechanism remains open."
+          ]
+        },
+        "rider_confirmed": {
+          "const": true,
+          "x-status": "confirmed",
+          "x-open-points": [
+            "Timezone may be detected by the app, but the rider must confirm it before storing it with the plan."
+          ]
+        }
+      },
+      "required": [
+        "iana_id",
+        "rider_confirmed"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Travel changes and historical-plan timezone retention/display behavior remain open."
+      ]
+    },
+    "hard_constraints": {
+      "type": "object",
+      "properties": {
+        "blocked_dates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start_date": {
+                "$ref": "#/$defs/date"
+              },
+              "end_date": {
+                "$ref": "#/$defs/date"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "additionalProperties": false,
+            "x-status": "confirmed-with-open-detail",
+            "x-open-points": [
+              "All-day blocked dates/ranges are supported; recurrence and timed blocks are deferred.",
+              "Inclusive versus exclusive end_date, ordering enforcement, and single-day representation remain open schema details."
+            ]
+          },
+          "x-status": "confirmed-with-open-detail",
+          "x-open-points": [
+            "All-day blocked dates and date ranges are supported; recurring commitments and timed blocks are deferred."
+          ]
+        },
+        "long_ride_day": {
+          "type": "string",
+          "enum": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "x-status": "confirmed-with-open-detail",
+          "x-open-points": [
+            "Hard constraint: the long ride cannot be moved silently; rider confirmation is required for any change."
+          ]
+        },
+        "max_sessions_per_week": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7,
+          "x-status": "confirmed-with-open-detail",
+          "x-open-points": [
+            "Hard cap: sessions cannot exceed this value; the upper bound (7) mirrors the current prototype validation and final range is open.",
+            "Whether FTP assessments count toward this hard cap remains open; recorded recommendation: they count."
+          ]
+        },
+        "equipment_capabilities": {
+          "type": "object",
+          "properties": {
+            "indoor_setup": {
+              "type": "boolean",
+              "x-status": "confirmed"
+            }
+          },
+          "required": [
+            "indoor_setup"
+          ],
+          "additionalProperties": false,
+          "x-status": "confirmed-with-open-detail",
+          "x-open-points": [
+            "Hard capability: when indoor_setup is false, indoor sessions cannot be prescribed; weather automation is deferred."
+          ]
+        }
+      },
+      "required": [
+        "blocked_dates",
+        "long_ride_day",
+        "max_sessions_per_week",
+        "equipment_capabilities"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Hard-constraint conflicts block scheduling and ask the rider to adjust; hard constraints are never silently relaxed.",
+        "Exact conflict response representation belongs to a separate application/result boundary proposal."
+      ]
+    },
+    "soft_preferences": {
+      "type": "object",
+      "properties": {
+        "weekday_targets": {
+          "type": "object",
+          "properties": {
+            "mon": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tue": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "wed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "thu": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fri": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sat": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sun": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "additionalProperties": false,
+          "x-status": "confirmed-with-open-detail",
+          "x-open-points": [
+            "Weekday available minutes are soft scheduling targets, not hard upper bounds.",
+            "Any session outside stated available minutes must be shown for explicit rider confirmation; soft must not become silent overbooking.",
+            "Whether all seven keys must be present or omitted days imply zero remains an exact schema detail for review."
+          ]
+        },
+        "indoor_outdoor_preference": {
+          "type": "string",
+          "enum": [
+            "indoor",
+            "outdoor",
+            "no_preference"
+          ],
+          "x-status": "confirmed-with-open-detail",
+          "x-open-points": [
+            "Soft preference only; equipment capability remains hard. Weather automation is deferred."
+          ]
+        }
+      },
+      "required": [
+        "weekday_targets",
+        "indoor_outdoor_preference"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed-with-open-detail",
+      "x-open-points": [
+        "Soft-preference conflicts ask the rider rather than applying a silent ranking.",
+        "Sessions outside soft weekday targets require explicit rider confirmation; no silent overbooking.",
+        "A too-short availability window produces a conflict for rider review and must not silently shorten, lengthen, or move a session. No numeric minimum or conflict field is encoded here."
+      ]
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Identifier format and generation remain proposed; synthetic UUID-like examples only."
+      ]
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "x-status": "working-assumption",
+      "x-open-points": [
+        "Identifier format is proposed.",
+        "Private isolation is a working assumption; sharing and authorization are not decided."
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$",
+      "x-status": "proposed",
+      "x-open-points": [
+        "The contract convention is UTC ISO 8601 timestamps ending in Z."
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "x-status": "proposed",
+      "x-open-points": [
+        "Dates use ISO 8601 YYYY-MM-DD in the confirmed rider timezone context; exact scheduling boundary semantics remain proposed."
+      ]
+    }
+  },
+  "required": [
+    "contract_version",
+    "request_id",
+    "rider_id",
+    "source_submission_id",
+    "confirmed_at",
+    "confirmed_by_rider",
+    "plan_start_date",
+    "time_zone",
+    "hard_constraints",
+    "soft_preferences"
+  ],
+  "additionalProperties": false
+}
