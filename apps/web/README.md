@@ -15,9 +15,21 @@ TrainAIR application.
 - Recent riding history with rider corrections.
 - Effort/equipment fields, including sensors, indoor setup, optional FTP with source/method/date
   provenance when FTP watts are entered, heart rate, weight and terrain.
-- Weekly training availability, long-ride day, maximum sessions, indoor/outdoor preference and
-  fixed-commitment notes.
+- Calendar planning inputs collect plan start date, rider-confirmed IANA time zone, weekly
+  availability minutes, long-ride day, session cap, equipment, and structured inclusive blocked date
+  ranges; rider-only notes stay out of scheduling requests.
 - Full review screen with explicit confirmation.
+- Local JSON API on `127.0.0.1:8787` that delegates to the existing `src/trainair_scheduling.py`
+  boundary with the current `planning-request` 0.2.0 and `scheduling-result` 0.1.0 contracts and
+  checked-in synthetic fixtures. It stores nothing and generates no engine plan.
+- Onboarding-to-calendar flow that posts the explicit planning request and rider decisions, shows
+  scheduling conflicts, and lets the rider adjust inputs or explicitly choose/confirm/decline
+  returned alternatives. It never silently moves, resizes, ranks or preselects sessions.
+- Eight-week calendar view with candidate, selected, confirmed, pending and declined states.
+  Assessment placeholders count toward the weekly cap and are no longer given invented dates,
+  durations or protocols.
+- Browser component tests for happy path, session-cap conflicts, blocked long rides, invalid inputs,
+  and pending/declined choices.
 - Contract-shaped local onboarding submission preview that keeps original imported values separate
   from rider corrections, lists cleared imported keys in `removed_fields`, and marks
   `submission_status: "confirmed"` with a fixed synthetic timestamp.
@@ -32,12 +44,28 @@ TrainAIR application.
 
 ## Run locally
 
-From `apps/web`:
+Start the local JSON API from the repository root using the project Python environment (terminal 1):
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python apps/web/local_api.py
+```
+
+If you already have an environment with the dependencies from `pyproject.toml`, activate it and run
+`python apps/web/local_api.py` instead. It listens only on `http://127.0.0.1:8787` (override the port
+with `TRAINAIR_LOCAL_API_PORT`). Check it with `curl http://127.0.0.1:8787/api/health`.
+
+Start the web app from `apps/web` (terminal 2):
 
 ```sh
 npm install
 npm run dev
 ```
+
+Vite serves the app on `http://127.0.0.1:5173` and proxies `/api` to the local API. The calendar
+currently supports the checked-in 8-week Raise FTP synthetic fixture; it uses fake/synthetic data
+and never deploys or writes persisted rider data.
 
 ## Verify
 
@@ -46,9 +74,16 @@ npm test
 npm run build
 ```
 
-The suite covers the standalone goal picker plus the onboarding flow: adult gate, goal/event/duration
-behavior, prefilled corrections, validation, FTP provenance and cleared-field removals, event-goal
-filtering, availability, review, explicit confirmation/reset and the emitted submission shape.
+From the repository root, verify the Python scheduling boundary and local API too:
+
+```sh
+python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q
+```
+
+The web suite covers the standalone goal picker, onboarding flow, and the calendar flow: happy path,
+cap conflicts, blocked long rides, invalid inputs, pending/declined choices, explicit alternative
+selection, and assessment placeholder/cap messaging. The Python test verifies the local API against
+the existing scheduling boundary, contracts, and fixtures.
 
 ## Scope and handoff
 
@@ -56,10 +91,12 @@ filtering, availability, review, explicit confirmation/reset and the emitted sub
 - Flowstep chat history confirmed that the DESIGN.md and React screens were canvas
   components, not standalone files; this prototype provides an actual repository implementation.
 - The Flowstep MCP file instructions are empty (`null`).
-- No backend, authentication, persistence, plan generation, training rules, clinical wording,
-  Strava integration, or Karoo integration is included.
-- “Confirm onboarding” emits a local contract-shaped submission object for testing only; nothing is
-  saved or sent to a server.
+- No deployed backend, authentication, persistence, or plan generation is included. The only server
+  is the local JSON API on `127.0.0.1`, which wraps the existing synthetic scheduling boundary and
+  keeps no state.
+- “Confirm onboarding” emits a local contract-shaped submission object. The calendar step sends an
+  explicit planning request to the local API and renders the returned synthetic scheduling result;
+  the flow ends at the calendar. No engine plan or actionable output is generated.
 - Safety screening is explicitly deferred. The prototype states that qualified review is required
   and does not collect or display clinical screening questions or outcomes.
 
@@ -71,8 +108,8 @@ safeguard: it blocks actionable output while unresolved availability mapping,
 safety, unknown field, or other required open diagnostics remain, and it
 withholds generated synthetic/test-only output. The production draft remains
 blocked; the synthetic test-only fixture is exercised only in test/proof scope.
-The web prototype still only emits the local submission; it does not import or
-execute engine code.
+The web calendar calls the local scheduling API, which delegates to
+`src/trainair_scheduling.py`; the web app does not import or execute engine code.
 
 Availability product decisions are recorded in
 `docs/engine/AVAILABILITY_DECISIONS.md`: **AV-01, AV-05, AV-06, and AV-07
