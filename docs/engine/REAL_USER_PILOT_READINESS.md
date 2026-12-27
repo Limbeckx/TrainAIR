@@ -96,7 +96,7 @@ approved charter**; they are not silently omitted:
   or automated FTP prediction;
 - automatic plan mutation/adaptation and approved-plan overwrites;
 - independent full accessibility certification/audit (the baseline
-  accessibility criteria in B15 cannot be deferred); and
+  accessibility criteria in B14 cannot be deferred); and
 - production-scale monitoring/operations beyond the pilot support runbook.
 
 ## 2. Blocker register
@@ -200,6 +200,9 @@ owners must review before the corresponding gate.
   invented in engineering/docs; safety data collection/storage is covered by
   B06/B07; safety reviewer sign-off is recorded before Gate A.
 - **Dependencies:** B06, B07, B16; B04 for assessment safety instructions.
+  **B05, B16, and B07 are co-design items and must be resolved jointly**:
+  screening/clearance, support/escalation, and consent/withdrawal wording
+  constrain one another and are not a strictly ordered dependency chain.
 - **Can it be explicitly deferred from pilot scope?** **No.** Real riders cannot
   be enrolled without approved screening/clearance and escalation.
 
@@ -240,7 +243,9 @@ owners must review before the corresponding gate.
   and deletion are available and tested; no rider is defaulted into consent;
   rider can stop participation without penalty; consent/withdrawal records are
   accessible only to authorized pilot roles.
-- **Dependencies:** B05, B06, B09, B10, B16.
+- **Dependencies:** B05, B06, B09, B10, B16. **B05, B16, and B07 are co-design
+  items and must be resolved jointly**; consent/withdrawal wording, screening,
+  and support/escalation are not a strictly ordered dependency chain.
 - **Can it be explicitly deferred from pilot scope?** **No.**
 
 ### B08 — Authentication, access control, and operator accounts
@@ -337,7 +342,11 @@ owners must review before the corresponding gate.
   results expose no planned slots; unresolved/pending/declined confirmations
   prevent `ready_for_engine`; no silent move/resize/drop; raw notes excluded;
   all conflict kinds and failure modes pass integration tests.
-- **Dependencies:** B01, B02, B04, B11, B13, B14, B15.
+- **Dependencies:** B01, B02, B04, B11, B13, B14, B15. **B12 and B13 are a
+  co-design pair and must be resolved together**: the production
+  scheduling/result conflict semantics and the rider-facing conflict/
+  confirmation flow constrain one another and are not a strictly ordered
+  dependency chain.
 - **Can it be explicitly deferred from pilot scope?** **No.** The pilot cannot
   safely resolve availability conflicts without the production conflict path;
   conflict-free enrollment can simplify the cohort but cannot remove the
@@ -359,7 +368,10 @@ owners must review before the corresponding gate.
   test-only plans are never displayed as actionable; UI uses active contract
   validation and displays blocked reasons/support contact; local/pilot flow is
   tested on the supported client before Gate A/B.
-- **Dependencies:** B05, B06, B07, B10, B11, B12, B14, B15, B16.
+- **Dependencies:** B05, B06, B07, B10, B11, B12, B14, B15, B16. **B12 and B13
+  are a co-design pair and must be resolved together**: the rider-facing
+  conflict/confirmation flow and the production scheduling/result semantics
+  constrain one another and are not a strictly ordered dependency chain.
 - **Can it be explicitly deferred from pilot scope?** **No for the minimal
   rider-facing flow.** Polished public UI, account administration, mobile
   clients, and marketing pages may be explicitly deferred.
@@ -420,7 +432,9 @@ owners must review before the corresponding gate.
   and access requests are logged and handled; stop criteria and rollback
   procedure are agreed before Gate A; support evidence is reviewed before Gate
   C.
-- **Dependencies:** B05, B06, B07, B08, B09, B10, B15.
+- **Dependencies:** B05, B06, B07, B08, B09, B10, B15. **B05, B16, and B07 are
+  co-design items and must be resolved jointly**; support/escalation, screening/
+  clearance, and consent/withdrawal are not a strictly ordered dependency chain.
 - **Can it be explicitly deferred from pilot scope?** **No for baseline support/
   escalation/stop criteria.** Helpdesk integrations, analytics, and
   production-scale on-call tooling may be explicitly deferred.
@@ -446,95 +460,145 @@ owners must review before the corresponding gate.
 Approvals in one gate do not imply approvals in later gates. No real data before
 Gate A; no actionable plan before Gate B; no expansion before Gate C.
 
+Gate item IDs use `GA-`, `GB-`, and `GC-` prefixes so they cannot be confused
+with blocker IDs `B01`–`B17`. Blocker `Dependencies` on the cards above identify
+design/evidence links, not a strictly ordered chain: **B12 and B13 are a
+co-design pair and must be resolved together**, and **B05, B16, and B07 are
+co-design items that must be resolved jointly**. Every gate item's blocker
+mapping is explicit in the item text and in the gate-to-blocker map below.
+
 ### Gate A — Approval needed before collecting any real rider data
 
-- [ ] **A1. Pilot charter and scope approved** by Eyup, with pilot shape (A or B)
-  and explicit in-scope/deferred list recorded; no unapproved feature or data
-  collection assumed.
-- [ ] **A2. Named owners and reviewers appointed** for product, engineering,
+- [ ] **GA-01. Pilot charter and scope approved** by Eyup, with pilot shape (A or
+  B) and explicit in-scope/deferred list recorded; no unapproved feature or data
+  collection assumed (governance prerequisite across B01–B17; no single blocker
+  ID).
+- [ ] **GA-02. Named owners and reviewers appointed** for product, engineering,
   qualified cycling/rules review, clinical/safety, privacy/legal, accessibility,
   security/infrastructure (if applicable), and pilot operations; responsibilities
-  and sign-off records agreed.
-- [ ] **A3. Safety screening and clearance pathway approved (B05)** before any
+  and sign-off records agreed (governance prerequisite across B01–B17; no single
+  blocker ID).
+- [ ] **GA-03. Safety screening and clearance pathway approved (B05)** before any
   rider is enrolled; adult confirmation is not treated as clinical clearance.
-- [ ] **A4. Privacy/data handling and notes exclusion approved (B06):**
+- [ ] **GA-04. Privacy/data handling and notes exclusion approved (B06):**
   privacy assessment/data map/notice, minimal structured data list, retention/
   encryption/access/deletion procedures, and explicit no-notes pilot decision.
-- [ ] **A5. Consent/withdrawal/deletion process approved (B07)** with versioned
+- [ ] **GA-05. Consent/withdrawal/deletion process approved (B07)** with versioned
   consent text and durable consent record.
-- [ ] **A6. Access/isolation/containment approved (B08/B09):** Option A local
+- [ ] **GA-06. Access/isolation/containment approved (B08/B09):** Option A local
   device/account/single-rider containment or Option B authentication and
   isolation design; no shared real-data credentials; support access limited and
   logged.
-- [ ] **A7. Minimal durable pilot storage and deletion/restore procedure
+- [ ] **GA-07. Minimal durable pilot storage and deletion/restore procedure
   approved (B10)** for the chosen pilot shape; no hidden cloud sync/public
   endpoint for Option A.
-- [ ] **A8. Pilot support, safety/data incident escalation, withdrawal
+- [ ] **GA-08. Pilot support, safety/data incident escalation, withdrawal
   handling, and stop criteria approved (B16).**
-- [ ] **A9. Pilot frontend/consent/safety/planning flow ready for supervised
+- [ ] **GA-09. Pilot frontend/consent/safety/planning flow ready for supervised
   synthetic verification (B13/B14)** before switching to real data; operator
   cannot decide for the rider.
-- [ ] **A10. Go decision recorded** by Eyup and required privacy/safety/security
-  owners; if any item fails, fail closed: collect no real data.
+- [ ] **GA-10. Go decision recorded** by Eyup and required privacy/safety/security
+  owners; if any item fails, fail closed: collect no real data (governance gate
+  for all GA items; no blocker ID waived).
 
 ### Gate B — Approval needed before generating an actionable plan for a real rider
 
-- [ ] **B1. Production numeric rules approved and activated for the pilot
+- [ ] **GB-01. Production numeric rules approved and activated for the pilot
   slice (B01)** with named qualified review evidence and approved rule-set
   version/content hash.
-- [ ] **B2. Planned-duration provenance approved and verified (B02)** with no
+- [ ] **GB-02. Planned-duration provenance approved and verified (B02)** with no
   test-only/unapproved/missing/non-finite/non-positive fallback.
-- [ ] **B3. Baseline feasibility decision approved and tested (B03)**;
+- [ ] **GB-03. Baseline feasibility decision approved and tested (B03);**
   unresolved cases remain blocked.
-- [ ] **B4. Start and week-8 FTP assessment protocols externally validated and
+- [ ] **GB-04. Start and week-8 FTP assessment protocols externally validated and
   approved (B04)**, counting toward the weekly cap without invented protocols/
   durations.
-- [ ] **B5. Resolved-slot engine-input/output contract approved (B11)** and pure
-  engine integration/test evidence accepted; no fixed synthetic dates in the
+- [ ] **GB-05. Resolved-slot engine-input/output contract approved (B11)** and
+  pure engine integration/test evidence accepted; no fixed synthetic dates in the
   pilot path.
-- [ ] **B6. Production scheduling/conflict resolution path approved and tested
+- [ ] **GB-06. Production scheduling/conflict resolution path approved and tested
   (B12)** with explicit rider confirmation, no silent ranking/move/resize, and
   fail-closed overlap/blocked behavior.
-- [ ] **B7. Minimal rider-facing frontend integrated and tested against the
+- [ ] **GB-07. Minimal rider-facing frontend integrated and tested against the
   active contracts (B13)** with consent/safety/conflicts/confirmations/plan and
   blocked/diagnostic states.
-- [ ] **B8. Accessibility baseline evidence accepted (B14)** with no blocking
+- [ ] **GB-08. Accessibility baseline evidence accepted (B14)** with no blocking
   defect in required flows; limitations recorded.
-- [ ] **B9. Actionability activation decision approved for the pilot scope
+- [ ] **GB-09. Actionability activation decision approved for the pilot scope
   (B15)** with rollback/stop conditions, cleared blocking diagnostics, and
   synthetic/test-only output still non-actionable.
-- [ ] **B10. Pre-plan verification:** schema/example/contract tests, deterministic
+- [ ] **GB-10. Pre-plan verification:** schema/example/contract tests, deterministic
   fresh-process tests, conflict/result invariant tests, synthetic quarantine
   tests, safety/privacy checks, and dry-run review pass; if any blocker remains,
-  **do not generate or expose an actionable plan**.
-- [ ] **B11. Go decision recorded** by Eyup and required clinical/rules/security/
-  privacy/engineering owners for the specific rider plan and rules version.
+  **do not generate or expose an actionable plan** (verification gate for
+  B01–B15; no blocker ID waived).
+- [ ] **GB-11. Go decision recorded** by Eyup and required clinical/rules/security/
+  privacy/engineering owners for the specific rider plan and rules version (go
+  decision for all B01–B15; no blocker ID waived).
 
 ### Gate C — Approval needed before expanding beyond the pilot
 
-- [ ] **C1. Pilot results and safety review complete:** approved post-pilot
+- [ ] **GC-01. Pilot results and safety review complete:** approved post-pilot
   report covering incidents, safety escalations, rider feedback, adherence,
   blocked/unresolved cases, withdrawals/deletions, and whether the 8-week
-  `raise_ftp` slice behaved as reviewed.
-- [ ] **C2. Rules/assessment external validation refreshed** and any revisions
-  reviewed/approved; no unresolved numeric, assessment, feasibility, or
-  clinical issue for expanded scope.
-- [ ] **C3. Privacy, consent, retention/deletion audit complete**, including
+  `raise_ftp` slice behaved as reviewed (pilot evidence for B01–B17 as
+  applicable; no blocker ID waived).
+- [ ] **GC-02. Rules/assessment external validation refreshed** and any revisions
+  reviewed/approved; no unresolved numeric, assessment, feasibility, or clinical
+  issue for expanded scope (B01, B03, B04).
+- [ ] **GC-03. Privacy, consent, retention/deletion audit complete**, including
   support-access/deletion evidence and any required updates for expanded data/
-  audience.
-- [ ] **C4. Security/isolation review complete** for expanded access; if
+  audience (B06, B07).
+- [ ] **GC-04. Security/isolation review complete** for expanded access; if
   remote/multi-rider/hosted, complete Option B authentication, persistence,
-  monitoring, backup/restore, and incident-response approvals (B17).
-- [ ] **C5. Accessibility review/audit expanded** beyond the pilot baseline;
-  known limitations accepted or fixed; no unapproved conformance claim.
-- [ ] **C6. Operations/support evidence:** support load, escalation outcomes,
-  rollback readiness, and stop/restart criteria reviewed.
-- [ ] **C7. Product decision approved** for any additional goals/durations,
+  monitoring, backup/restore, and incident-response approvals (B08, B09, B10,
+  B17).
+- [ ] **GC-05. Accessibility review/audit expanded** beyond the pilot baseline;
+  known limitations accepted or fixed; no unapproved conformance claim (B14).
+- [ ] **GC-06. Operations/support evidence:** support load, escalation outcomes,
+  rollback readiness, and stop/restart criteria reviewed (B16).
+- [ ] **GC-07. Product decision approved** for any additional goals/durations,
   travel/history, notes collection, integrations, sharing/roles, or plan
-  mutation; these remain unapproved until reviewed.
-- [ ] **C8. Explicit expansion go decision recorded** by Eyup and required
+  mutation; these remain unapproved until reviewed (scope-change governance;
+  does not waive B01–B17).
+- [ ] **GC-08. Explicit expansion go decision recorded** by Eyup and required
   clinical/rules/privacy/security/accessibility/operations owners; otherwise
-  remain within the approved pilot scope or stop.
+  remain within the approved pilot scope or stop (expansion go decision covering
+  all applicable B01–B17).
+
+### Gate-to-blocker reference map
+
+| Gate item | Blocker reference(s) |
+|---|---|
+| GA-01 | Governance prerequisite across B01–B17; no single blocker ID |
+| GA-02 | Governance prerequisite across B01–B17; no single blocker ID |
+| GA-03 | B05 |
+| GA-04 | B06 |
+| GA-05 | B07 |
+| GA-06 | B08, B09 |
+| GA-07 | B10 |
+| GA-08 | B16 |
+| GA-09 | B13, B14 |
+| GA-10 | Governance gate for all GA items; no blocker ID waived |
+| GB-01 | B01 |
+| GB-02 | B02 |
+| GB-03 | B03 |
+| GB-04 | B04 |
+| GB-05 | B11 |
+| GB-06 | B12 |
+| GB-07 | B13 |
+| GB-08 | B14 |
+| GB-09 | B15 |
+| GB-10 | B01–B15 verification gate; no blocker ID waived |
+| GB-11 | All B01–B15; no blocker ID waived |
+| GC-01 | B01–B17 as applicable; no blocker ID waived |
+| GC-02 | B01, B03, B04 |
+| GC-03 | B06, B07 |
+| GC-04 | B08, B09, B10, B17 |
+| GC-05 | B14 |
+| GC-06 | B16 |
+| GC-07 | Scope-change governance; does not waive B01–B17 |
+| GC-08 | All applicable B01–B17 |
 
 ## 4. Approval status and non-claims
 
