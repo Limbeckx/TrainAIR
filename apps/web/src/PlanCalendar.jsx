@@ -469,6 +469,9 @@ export function PlanCalendar({
     generation
     && (generation.stale || generation.scheduling_input_hash !== result?.input_hash),
   );
+  const hasConfirmedPlacements = Boolean(
+    result && alternatives.some((alternative) => isConfirmedPlacement(result, alternative)),
+  );
   const generatedSessionsByKey = useMemo(() => {
     const map = new Map();
     if (!generation || isGenerationStale || generation.engine_output?.status !== 'generated') {
@@ -722,13 +725,21 @@ export function PlanCalendar({
           <button
             type="button"
             onClick={() => persistGeneration()}
-            disabled={loading || generationStatus === 'saving'}
+            disabled={loading || generationStatus === 'saving' || !hasConfirmedPlacements}
+            title={!hasConfirmedPlacements ? 'Confirm at least one calendar placement to generate a draft.' : undefined}
           >
             {generation ? 'Regenerate draft' : 'Generate draft'}
           </button>
         )}
         {generationStatus === 'saving' && <span role="status">Generating draft…</span>}
-        {generationStatus === 'saved' && <span role="status" className="save-status">Draft saved</span>}
+        {generationStatus === 'saved' && (
+          <span
+            role="status"
+            className={generation?.engine_output?.status === 'blocked' ? 'field-warning' : 'save-status'}
+          >
+            {generation?.engine_output?.status === 'blocked' ? 'Draft blocked' : 'Draft saved'}
+          </span>
+        )}
         {result && <span className="badge">Status: {result.status}</span>}
         {!isReadOnly && saveStatus === 'saving' && <span role="status">Saving decisions…</span>}
         {!isReadOnly && saveStatus === 'saved' && <span role="status" className="save-status">Saved</span>}

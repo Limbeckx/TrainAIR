@@ -28,6 +28,7 @@ from trainair_contracts import make_contract_validators, make_rule_set_validator
 from trainair_engine import deterministic_id
 from trainair_engine.canonical import canonical_hash
 from trainair_engine.rules import RuleSetError, sessions_for_experience, validate_rule_set
+from trainair_submission_values import OnboardingMappingError, effective_onboarding_values
 
 SOURCE = "trainair_scheduling"
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -234,16 +235,13 @@ def _validate_preserved_submission(submission: Any, request: dict[str, Any], val
         )
     if submission["rider_id"] != request["rider_id"]:
         _fail("SOURCE_SUBMISSION_MISMATCH", "planning request rider_id does not match the preserved source submission", fields=["rider_id"])
-    corrections = submission.get("rider_corrections") or {}
-    imported = submission.get("imported_values") or {}
-    removed = set(corrections.get("removed_fields") or [])
-    if "structured_experience" in removed:
-        actual_experience = None
-    elif "structured_experience" in corrections:
-        actual_experience = corrections["structured_experience"]
-    else:
-        actual_experience = imported.get("structured_experience")
+    try:
+        effective = effective_onboarding_values(submission)
+    except OnboardingMappingError as error:
+        _fail("SOURCE_SUBMISSION_INVALID", f"preserved source submission has invalid effective values: {error}")
+        raise AssertionError("unreachable")
     expected_experience = request.get("structured_experience")
+    actual_experience = effective.get("structured_experience")
     if expected_experience != actual_experience:
         _fail(
             "PLANNING_REQUEST_SUBMISSION_MISMATCH",

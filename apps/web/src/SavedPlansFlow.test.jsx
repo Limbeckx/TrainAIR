@@ -1172,9 +1172,11 @@ describe('Saved plans, resume and version history', () => {
     render(<OnboardingFlow />);
     expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
     expect(await screen.findAllByTestId(/^candidate-card-/)).toHaveLength(4);
+    expect(screen.getByRole('button', { name: /^generate draft$/i })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
     await within(await screen.findByTestId('candidate-card-alt-a-mon')).findByText('confirmed');
+    expect(screen.getByRole('button', { name: /^generate draft$/i })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: /choose option 2027-01-06/i }));
     const cardB = await screen.findByTestId('candidate-card-alt-b-wed');
     await within(cardB).findByText('confirmed');

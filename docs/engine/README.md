@@ -54,6 +54,9 @@ The core is `src/trainair_engine/`:
 - `src/trainair_generation.py`: server-side generation adapter building resolved-slot engine inputs
   from confirmed placements and calling only `ValidatedEngine`; produces draft/test-only,
   non-actionable output; see `DRAFT_GENERATION.md`.
+- `src/trainair_submission_values.py`: dependency-light shared resolution of confirmed onboarding
+  effective values (import/removal/correction semantics) reused by both the onboarding adapter and
+  the scheduling boundary so profile consistency checks cannot drift.
 
 **No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, `STRUCTURED_EXPERIENCE.md` and `DRAFT_GENERATION.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts `planning-request` 0.4.0 / `engine-input` 0.3.0-draft / `scheduling-result` 0.2.0, exact structured-experience session-template behavior, synthetic-only scheduling mechanics, draft generation flow, open future-engine/travel/privacy details, and the docs-only real-user pilot readiness/approval gates.
 

@@ -575,6 +575,109 @@ def test_api_conflict_free_plan_preserves_placements_and_generates_draft(api):
     )
 
 
+def test_api_pending_and_declined_placements_excluded_from_resolved_slots(api):
+    _saved, _plan, created = create_plan(api)
+    result = created["scheduling_result"]
+    assert result["status"] == "confirmation_required"
+    pending_sessions = {
+        conflict["planned_session_key"]
+        for conflict in result["conflicts"]
+        if conflict.get("requires_alternative_selection")
+    }
+    all_sessions = {item["session_key"] for item in result["placement_alternatives"]}
+    auto_confirmed = all_sessions - pending_sessions
+    assert len(auto_confirmed) == 1
+
+    # Pending multi-option placements must not enter resolved_slots.
+    status, generated = api.post(f"/api/plans/{created['plan_id']}/generate", {
+        "expected_revision": created["revision"],
+    })
+    assert status == 200, generated
+    first_slots = generated["generation"]["engine_input"]["resolved_slots"]
+    assert {slot["session_key"] for slot in first_slots} == auto_confirmed
+    assert pending_sessions.isdisjoint({slot["session_key"] for slot in first_slots})
+
+    # Declining a selection keeps it excluded as well.
+    conflict = next(
+        item for item in result["conflicts"] if item.get("requires_alternative_selection")
+    )
+    status, declined = api.post(f"/api/plans/{created['plan_id']}/decisions", {
+        "rider_decisions": {"confirmations": [{
+            "conflict_id": conflict["conflict_id"],
+            "status": "declined",
+            "explicit_rider_confirmation": False,
+        }]},
+        "expected_revision": generated["plan"]["revision"],
+    })
+    assert status == 200, declined
+    declined_result = declined["scheduling_result"]
+    assert declined_result["status"] == "confirmation_required"
+    declined_confirmation = next(
+        item for item in declined_result["confirmations"]
+        if item["conflict_id"] == conflict["conflict_id"]
+    )
+    assert declined_confirmation["status"] == "declined"
+    status, regenerated = api.post(f"/api/plans/{created['plan_id']}/generate", {
+        "expected_revision": declined["plan"]["revision"],
+    })
+    assert status == 200, regenerated
+    second_slots = regenerated["generation"]["engine_input"]["resolved_slots"]
+    assert {slot["session_key"] for slot in second_slots} == auto_confirmed
+    declined_session = next(
+        item["session_key"] for item in declined_result["placement_alternatives"]
+        if item["session_key"] == conflict["planned_session_key"]
+    )
+    assert declined_session not in {slot["session_key"] for slot in second_slots}
+    assert len(regenerated["generation"]["engine_output"]["sessions"]) == 1
+
+
+def test_api_unmatched_template_returns_blocked_generation_without_partial_output(api):
+    _saved, _plan, created = create_plan(api)
+    plan_id = created["plan_id"]
+    version = api.server.store.get_plan_version(plan_id, 1)
+    result = deepcopy(version["scheduling_result"])
+    grouped = placements_by_session(result)
+    single_session_key = next(key for key, alternatives in grouped.items() if len(alternatives) == 1)
+    unknown_session_key = "99999999-9999-4999-8999-999999999999"
+    for alternative in result["placement_alternatives"]:
+        if alternative["session_key"] == single_session_key:
+            alternative["session_key"] = unknown_session_key
+    result["result_id"] = str(uuid4())
+    modified_version = deepcopy(version)
+    modified_version["scheduling_result"] = result
+    updated_plan = api.server.store.update_saved_plan_decisions(
+        plan_id,
+        created["revision"],
+        version=modified_version,
+        result=result,
+        decisions=version["rider_decisions"],
+    )
+    assert updated_plan["revision"] == created["revision"] + 1
+
+    status, generated = api.post(f"/api/plans/{plan_id}/generate", {
+        "expected_revision": updated_plan["revision"],
+    })
+    assert status == 200, generated
+    assert generated["plan"]["revision"] == updated_plan["revision"] + 1
+    generation = generated["generation"]
+    assert generation["stale"] is False
+    assert generation["engine_output"]["status"] == "blocked"
+    assert not {"plan_id", "sessions", "workouts"} & set(generation["engine_output"])
+    assert "TEMPLATE_NOT_FOUND" in {
+        item["code"] for item in generation["engine_output"]["diagnostics"]
+    }
+    resolved = generation["engine_input"]["resolved_slots"]
+    assert len(resolved) == 1
+    assert resolved[0]["session_key"] == unknown_session_key
+    assert resolved[0]["family"] == "__unmatched_template__"
+    assert resolved[0]["template_index"] == 999999
+    assert generation["actionability_assessment"]["actionable"] is False
+    status, restored = api.get(f"/api/plans/{plan_id}")
+    assert status == 200
+    assert restored["latest_generation"]["generation_id"] == generation["generation_id"]
+    assert restored["latest_generation"]["engine_output"]["status"] == "blocked"
+
+
 def test_generation_rejects_saved_plan_request_submission_profile_mismatch():
     from trainair_generation import generate_draft_from_saved_plan
     from trainair_scheduling import run_synthetic_scheduling_mechanics
