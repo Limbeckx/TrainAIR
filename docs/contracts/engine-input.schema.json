@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schema.trainair.local/engine-input.schema.json",
-  "title": "Deterministic engine input envelope (0.2.0-draft)",
+  "title": "Deterministic engine input envelope (0.3.0-draft)",
   "type": "object",
-  "x-contract-version": "0.2.0-draft",
+  "x-contract-version": "0.3.0-draft",
   "x-status": "proposed",
   "x-open-points": [
+    "0.3.0-draft adds optional resolved_slots and planning_reference metadata for draft generation from confirmed calendar placements. Legacy inputs without resolved_slots remain valid for legacy engine tests, but runtime saved-plan generation requires resolved_slots.",
     "0.2.0-draft adds the canonical structured_experience enum required by the deterministic engine and removes weekly_hours, recent_break and other_training. Existing inputs must be migrated and reconfirmed; no silent migration is applied.",
     "Detailed engine inputs, progression rules, fitness metrics, dated availability semantics, and safety screening remain open.",
     "Daily availability hours are carried by the active planning-request/scheduling boundary; dated engine availability remains open and is not fabricated from weekly availability.",
@@ -223,8 +224,74 @@
       ],
       "additionalProperties": false,
       "x-status": "working-assumption"
+    },
+    "planning_reference": {
+      "type": "object",
+      "properties": {
+        "plan_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "plan_version_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "plan_version_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scheduling_result_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "scheduling_input_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "plan_id",
+        "plan_version_id",
+        "plan_version_number",
+        "scheduling_result_id",
+        "scheduling_input_hash"
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed"
+    },
+    "resolved_slots": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/resolved_slot"
+      },
+      "x-status": "proposed"
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "resolved_slots"
+        ]
+      },
+      "then": {
+        "required": [
+          "resolved_slots",
+          "planning_reference"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "planning_reference"
+        ]
+      },
+      "then": {
+        "required": [
+          "resolved_slots",
+          "planning_reference"
+        ]
+      }
+    }
+  ],
   "required": [
     "rider_id",
     "engine_input_id",
@@ -270,6 +337,125 @@
       "x-open-points": [
         "Hash algorithm, encoding, and canonicalization are not decided."
       ]
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "indoor",
+        "outdoor",
+        "unspecified"
+      ],
+      "x-status": "confirmed-with-open-detail"
+    },
+    "duration_source": {
+      "type": "object",
+      "properties": {
+        "rule_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "rule_set_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "approval_status": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "test-only"
+          ]
+        },
+        "duration_rule": {
+          "const": "session_duration_minutes"
+        },
+        "duration_rule_status": {
+          "type": "string",
+          "enum": [
+            "confirmed",
+            "test-only"
+          ]
+        }
+      },
+      "required": [
+        "rule_set_id",
+        "rule_set_version",
+        "content_hash",
+        "approval_status",
+        "duration_rule",
+        "duration_rule_status"
+      ],
+      "additionalProperties": false,
+      "x-status": "confirmed"
+    },
+    "resolved_slot": {
+      "type": "object",
+      "properties": {
+        "session_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alternative_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "slot_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "week": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variant": {
+          "type": "string"
+        },
+        "template_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scheduled_date": {
+          "$ref": "#/$defs/date"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_source": {
+          "$ref": "#/$defs/duration_source"
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        }
+      },
+      "required": [
+        "session_key",
+        "week",
+        "family",
+        "template_index",
+        "scheduled_date",
+        "duration_minutes",
+        "duration_source",
+        "environment"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "alternative_id"
+          ]
+        },
+        {
+          "required": [
+            "slot_id"
+          ]
+        }
+      ],
+      "additionalProperties": false,
+      "x-status": "proposed"
     }
   }
 }

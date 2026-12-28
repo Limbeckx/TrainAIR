@@ -48,10 +48,14 @@ The core is `src/trainair_engine/`:
 - `src/trainair_plans.py`: application service for actual onboarding submission persistence, saved
   plans, rider decisions, reload/resume and retained version history (current version mutable for
   decisions until superseded; earlier versions immutable/read-only); migration 003 adds manual
-  session status/RPE feedback for confirmed placements (`MANUAL_SESSION_FEEDBACK.md`); IDs and timestamps are
-  assigned in this application layer. See `SAVED_PLANS.md`.
+  session status/RPE feedback for confirmed placements (`MANUAL_SESSION_FEEDBACK.md`); migration 004
+  adds append-only draft generations; IDs and timestamps are assigned in this application layer. See
+  `SAVED_PLANS.md` and `DRAFT_GENERATION.md`.
+- `src/trainair_generation.py`: server-side generation adapter building resolved-slot engine inputs
+  from confirmed placements and calling only `ValidatedEngine`; produces draft/test-only,
+  non-actionable output; see `DRAFT_GENERATION.md`.
 
-**No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, `STRUCTURED_EXPERIENCE.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts `planning-request` 0.4.0 / `engine-input` 0.2.0-draft / `scheduling-result` 0.2.0, exact structured-experience session-template behavior, synthetic-only scheduling mechanics, open future-engine/travel/privacy details, and the docs-only real-user pilot readiness/approval gates.
+**No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, `STRUCTURED_EXPERIENCE.md` and `DRAFT_GENERATION.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts `planning-request` 0.4.0 / `engine-input` 0.3.0-draft / `scheduling-result` 0.2.0, exact structured-experience session-template behavior, synthetic-only scheduling mechanics, draft generation flow, open future-engine/travel/privacy details, and the docs-only real-user pilot readiness/approval gates.
 
 ## Deterministic identifiers and hashes
 
@@ -83,7 +87,13 @@ Absent values are represented by omission, never `null`. Timestamps use ISO 8601
 6. Start and week-8 FTP assessments are placeholders only when present in a rule fixture. They retain `confirmed-with-open-detail+external-validation` metadata and warnings and never overwrite FTP.
 7. Keep session intent separate from intensity zone. The five families are recovery, endurance, threshold development (including sweet-spot and threshold variants), VO2 max, and long endurance. Their unresolved doses are not assigned by production rules.
 8. Select session templates from the fixture using `recent_riding.structured_experience` and the shared `sessions_for_experience` selector. The canonical levels and exact test-fixture templates are documented in `STRUCTURED_EXPERIENCE.md`: New = endurance + long endurance (3 week-1 sessions), Some = balanced endurance/sweet-spot/VO2 max/long endurance (4), Experienced = adds threshold (5). Missing or unknown values block with diagnostics. Availability, caps, blocked dates, long-ride day, equipment and rider confirmations remain scheduling-boundary constraints.
-9. Use the canonical **Coggan seven-zone model**. Zone 1 is active recovery, Zone 2 endurance, Zone 3 tempo, Zone 4 lactate threshold, Zone 5 `VO2 max`, Zone 6 `anaerobic capacity`, and Zone 7 `neuromuscular power`. Zone gaps and overlaps are rejected using the explicit fixture policy. Sweet-spot range work crosses the Zone 3/4 boundary, and session intent is never inferred from a zone number. A proposed five-zone presentation projection is documented in `ZONE_PRESENTATION.md`; it does not change canonical zones.
+9. When optional `resolved_slots` are present, generate only those slots using each slot's
+   confirmed date, duration, environment, and template identity through `ValidatedEngine`.
+   Missing/duplicate/ambiguous template matches return a blocked diagnostic result with no partial
+   sessions or workouts. Runtime saved-plan generation requires `resolved_slots`; legacy inputs
+   without it keep the existing behavior. Session IDs derive deterministically from `session_key`.
+   All runtime draft output remains test-only and non-actionable (`DRAFT_GENERATION.md`).
+10. Use the canonical **Coggan seven-zone model**. Zone 1 is active recovery, Zone 2 endurance, Zone 3 tempo, Zone 4 lactate threshold, Zone 5 `VO2 max`, Zone 6 `anaerobic capacity`, and Zone 7 `neuromuscular power`. Zone gaps and overlaps are rejected using the explicit fixture policy. Sweet-spot range work crosses the Zone 3/4 boundary, and session intent is never inferred from a zone number. A proposed five-zone presentation projection is documented in `ZONE_PRESENTATION.md`; it does not change canonical zones.
 10. Return canonical output deterministically for identical canonical input and rule content, including across fresh processes.
 11. Do not automatically progress after missed sessions, illness or pain. Feedback produces only a pending proposal requiring rider confirmation; it does not mutate an approved plan.
 12. Feasibility remains `open` with explicit diagnostics; no thresholds are invented.
@@ -95,9 +105,10 @@ onboarding simplification, revises the active contracts: `planning-request`
 0.4.0 (removed `time_zone`; required `structured_experience`, positive
 `weekday_targets` = available target, `0` = unavailable/no placement),
 `scheduling-result` 0.2.0 (removed `time_zone_iana`), and `engine-input`
-0.2.0-draft (required `structured_experience`, removed
-`weekly_hours`/`recent_break`/`other_training`). Migration and exact engine
-mappings are in `STRUCTURED_EXPERIENCE.md`.
+0.3.0-draft (required `structured_experience`, removed
+`weekly_hours`/`recent_break`/`other_training`; optional `resolved_slots`
+and `planning_reference` added for draft generation). Migration and exact engine
+mappings are in `STRUCTURED_EXPERIENCE.md` and `DRAFT_GENERATION.md`.
 
 The previous output contract allowed missing or unknown statuses and did not
 consistently describe blocked results. This PR proposes `x-revision:

@@ -21,7 +21,7 @@ CONTRACTS = [
 SCHEMA_VERSIONS = {
     "planning-request": "0.4.0",
     "scheduling-result": "0.2.0",
-    "engine-input": "0.2.0-draft",
+    "engine-input": "0.3.0-draft",
     "saved-plan": "0.1.0",
     "plan-version": "0.1.0",
     "session-feedback": "0.1.0",
@@ -359,6 +359,54 @@ def test_engine_output_requires_input_hash_even_with_input_reference(validators)
     reference_only = deepcopy(generated)
     del reference_only["input_hash"]
     assert not validators["engine-output"].is_valid(reference_only)
+
+
+def test_engine_input_resolved_slots_and_planning_reference_contract(validators):
+    schema = load_schema("engine-input")
+    assert schema["x-contract-version"] == "0.3.0-draft"
+    examples = load_examples("valid")["engine-input"]
+    legacy = next(example for example in examples if "resolved_slots" not in example)
+    assert validators["engine-input"].is_valid(legacy)
+    resolved = next(example for example in examples if "resolved_slots" in example)
+    assert validators["engine-input"].is_valid(resolved)
+    assert set(schema["properties"]) >= {"resolved_slots", "planning_reference"}
+
+    missing_reference = deepcopy(resolved)
+    del missing_reference["planning_reference"]
+    assert not validators["engine-input"].is_valid(missing_reference)
+    missing_slots = deepcopy(resolved)
+    del missing_slots["resolved_slots"]
+    assert not validators["engine-input"].is_valid(missing_slots)
+    both_ids = deepcopy(resolved)
+    both_ids["resolved_slots"][0]["slot_id"] = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    assert not validators["engine-input"].is_valid(both_ids)
+    neither_id = deepcopy(resolved)
+    del neither_id["resolved_slots"][0]["alternative_id"]
+    assert not validators["engine-input"].is_valid(neither_id)
+    for field in ("session_key", "week", "family", "template_index", "scheduled_date", "duration_minutes", "duration_source", "environment"):
+        missing = deepcopy(resolved)
+        del missing["resolved_slots"][0][field]
+        assert not validators["engine-input"].is_valid(missing), field
+    bad_environment = deepcopy(resolved)
+    bad_environment["resolved_slots"][0]["environment"] = "underwater"
+    assert not validators["engine-input"].is_valid(bad_environment)
+    bad_duration = deepcopy(resolved)
+    bad_duration["resolved_slots"][0]["duration_minutes"] = 0
+    assert not validators["engine-input"].is_valid(bad_duration)
+    bad_reference = deepcopy(resolved)
+    bad_reference["planning_reference"]["scheduling_input_hash"] = "not-a-hash"
+    assert not validators["engine-input"].is_valid(bad_reference)
+
+    session = deepcopy(load_examples("valid")["training-session"][0])
+    session.update({
+        "session_key": "synthetic-session-1",
+        "session_family": "endurance",
+        "environment": "indoor",
+        "template_reference": {"week": 1, "family": "endurance", "variant": "sweet_spot", "template_index": 0},
+    })
+    assert validators["training-session"].is_valid(session)
+    session["environment"] = "underwater"
+    assert not validators["training-session"].is_valid(session)
 
 
 def test_engine_input_recent_riding_structured_experience_and_removed_fields(validators):

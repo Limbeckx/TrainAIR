@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getSavedPlan, nowTimestamp, saveRiderDecisions, saveSessionFeedback, schedulePilot } from './pilotApi';
+import { generateDraftPlan, getSavedPlan, nowTimestamp, saveRiderDecisions, saveSessionFeedback, schedulePilot } from './pilotApi';
 
 const WEEKDAY_LABELS = {
   mon: 'Monday',
@@ -101,6 +101,28 @@ const FEEDBACK_STATUS_LABELS = {
 function feedbackForIdentity(feedbackList, identity) {
   const key = identityKey(identity);
   return (feedbackList || []).find((item) => identityKey(item.session_identity) === key) || null;
+}
+
+function GeneratedWorkoutPanel({ session, workout }) {
+  if (!session) return null;
+  const target = session.target_power_range;
+  const targetText = target
+    ? `${Math.round(target.low * 100)}–${Math.round(target.high * 100)}% FTP (${target.low}–${target.high} FTP fraction)`
+    : session.intensity?.power_ftp_fraction != null
+      ? `${session.intensity.power_ftp_fraction} FTP fraction`
+      : 'Not recorded';
+  return (
+    <section className="generated-workout" aria-label="Generated draft workout">
+      <h3>{workout?.name || `Synthetic ${session.session_intent || session.purpose || 'workout'}`}</h3>
+      <p><strong>Purpose:</strong> {session.purpose}</p>
+      <p><strong>Scheduled date:</strong> {session.scheduled_date}</p>
+      <p><strong>Duration:</strong> {session.duration_minutes} min</p>
+      <p><strong>Target:</strong> {targetText}</p>
+      <p><strong>Zone:</strong> {session.zone_label || session.zone || 'Not recorded'}</p>
+      {session.environment && <p><strong>Environment:</strong> {session.environment}</p>}
+      <p className="helper">Draft/test-only generation — not an approved training plan.</p>
+    </section>
+  );
 }
 
 function SessionFeedbackControls({
@@ -287,6 +309,11 @@ export function PlanCalendar({
   const [feedback, setFeedback] = useState(initialVersion ? (initialState?.sessionFeedback || []) : []);
   const [feedbackSaveStates, setFeedbackSaveStates] = useState({});
   const [pendingFeedback, setPendingFeedback] = useState({});
+  const [generation, setGeneration] = useState(initialState?.generation || null);
+  const [generationStatus, setGenerationStatus] = useState(
+    initialVersion && initialState?.generation ? 'saved' : 'idle',
+  );
+  const [generationError, setGenerationError] = useState('');
   const [plan, setPlan] = useState(initialPlan);
   const [currentVersion, setCurrentVersion] = useState(initialVersion);
   const [loading, setLoading] = useState(!initialVersion);
@@ -314,6 +341,11 @@ export function PlanCalendar({
     if (Array.isArray(payload.session_feedback)) {
       setFeedback(payload.session_feedback);
     }
+    if (Object.prototype.hasOwnProperty.call(payload, 'latest_generation')) {
+      setGeneration(payload.latest_generation);
+    } else if (payload.generation) {
+      setGeneration(payload.generation);
+    }
   }
 
   function applySavedPlanPayload(payload) {
@@ -327,13 +359,33 @@ export function PlanCalendar({
     if (Array.isArray(payload.session_feedback)) {
       setFeedback(payload.session_feedback);
     }
-    onPlanSavedRef.current(payload.plan, version, payload.session_feedback || []);
+    if (Object.prototype.hasOwnProperty.call(payload, 'latest_generation')) {
+      setGeneration(payload.latest_generation);
+    } else if (payload.generation) {
+      setGeneration(payload.generation);
+    }
+    onPlanSavedRef.current(
+      payload.plan,
+      version,
+      payload.session_feedback || [],
+      Object.prototype.hasOwnProperty.call(payload, 'latest_generation')
+        ? payload.latest_generation
+        : undefined,
+    );
     return true;
   }
 
   function notifyPlanSaved(payload) {
     if (payload.plan && payload.current_version) {
-      onPlanSavedRef.current(payload.plan, payload.current_version, payload.session_feedback || []);
+      const nextGeneration = Object.prototype.hasOwnProperty.call(payload, 'latest_generation')
+        ? payload.latest_generation
+        : (payload.generation || undefined);
+      onPlanSavedRef.current(
+        payload.plan,
+        payload.current_version,
+        payload.session_feedback || [],
+        nextGeneration,
+      );
     }
   }
 
@@ -413,6 +465,30 @@ export function PlanCalendar({
   const planStart = result?.plan_start_date || planRequest.plan_start_date;
   const structuredExperience = planRequest?.structured_experience
     || currentVersion?.planning_request?.structured_experience;
+  const isGenerationStale = Boolean(
+    generation
+    && (generation.stale || generation.scheduling_input_hash !== result?.input_hash),
+  );
+  const generatedSessionsByKey = useMemo(() => {
+    const map = new Map();
+    if (!generation || isGenerationStale || generation.engine_output?.status !== 'generated') {
+      return map;
+    }
+    for (const session of generation.engine_output.sessions || []) {
+      if (session.session_key) map.set(session.session_key, session);
+    }
+    return map;
+  }, [generation, isGenerationStale]);
+  const generatedWorkoutsById = useMemo(() => {
+    const map = new Map();
+    if (!generation || isGenerationStale || generation.engine_output?.status !== 'generated') {
+      return map;
+    }
+    for (const workout of generation.engine_output.workouts || []) {
+      if (workout.workout_id) map.set(workout.workout_id, workout);
+    }
+    return map;
+  }, [generation, isGenerationStale]);
 
   const alternativesByDate = useMemo(() => {
     const grouped = new Map();
@@ -470,6 +546,40 @@ export function PlanCalendar({
         },
       }));
     }
+  }
+
+  async function persistGeneration(expectedRevision = plan.revision) {
+    if (isReadOnly || loading || !plan?.plan_id) return;
+    setGenerationStatus('saving');
+    setGenerationError('');
+    try {
+      const payload = await generateDraftPlan(plan.plan_id, expectedRevision);
+      applyPayload(payload);
+      if (payload.generation) setGeneration(payload.generation);
+      setGenerationStatus('saved');
+      notifyPlanSaved(payload);
+    } catch (requestError) {
+      setGenerationStatus('error');
+      setGenerationError(requestError.message || 'Unable to generate draft workouts.');
+    }
+  }
+
+  async function retryGeneration() {
+    if (isReadOnly || loading || !plan?.plan_id) return;
+    setGenerationStatus('saving');
+    setGenerationError('');
+    let expectedRevision = plan.revision;
+    try {
+      const latest = await getSavedPlan(plan.plan_id);
+      if (applySavedPlanPayload(latest)) {
+        expectedRevision = latest.plan.revision;
+      }
+    } catch (refreshError) {
+      setGenerationStatus('error');
+      setGenerationError(refreshError.message || 'Unable to refresh the latest plan revision before retry.');
+      return;
+    }
+    await persistGeneration(expectedRevision);
   }
 
   async function retryFeedback(identity) {
@@ -608,6 +718,17 @@ export function PlanCalendar({
         {!isReadOnly && onAdjust && (
           <button type="button" className="secondary" onClick={onAdjust} disabled={loading}>Adjust inputs</button>
         )}
+        {!isReadOnly && plan?.plan_id && (
+          <button
+            type="button"
+            onClick={() => persistGeneration()}
+            disabled={loading || generationStatus === 'saving'}
+          >
+            {generation ? 'Regenerate draft' : 'Generate draft'}
+          </button>
+        )}
+        {generationStatus === 'saving' && <span role="status">Generating draft…</span>}
+        {generationStatus === 'saved' && <span role="status" className="save-status">Draft saved</span>}
         {result && <span className="badge">Status: {result.status}</span>}
         {!isReadOnly && saveStatus === 'saving' && <span role="status">Saving decisions…</span>}
         {!isReadOnly && saveStatus === 'saved' && <span role="status" className="save-status">Saved</span>}
@@ -645,6 +766,30 @@ export function PlanCalendar({
               Retry save
             </button>
           )}
+        </div>
+      )}
+
+      {!isReadOnly && generationStatus === 'error' && (
+        <div role="alert" className="error-box" data-testid="generation-error">
+          <p>Generate draft failed: {generationError || 'Unable to generate draft workouts.'}</p>
+          <button type="button" className="secondary" onClick={retryGeneration}>Retry generate</button>
+        </div>
+      )}
+
+      {!isReadOnly && generation && isGenerationStale && (
+        <div role="status" className="error-box" data-testid="generation-stale">
+          <p>Generation is stale because scheduling decisions changed. Regenerate draft to refresh workouts.</p>
+        </div>
+      )}
+
+      {generation && !isGenerationStale && generation.engine_output?.status === 'blocked' && (
+        <div role="alert" className="error-box" data-testid="generation-blocked">
+          <p>Draft generation blocked.</p>
+          <ul>
+            {(generation.engine_output.diagnostics || []).map((item) => (
+              <li key={`${item.code}-${item.message}`}><strong>{item.code}</strong>: {item.message}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -815,6 +960,16 @@ export function PlanCalendar({
                                     { clearRpe: true },
                                   )}
                                   onRetry={() => retryFeedback(alternativeIdentity(alternative))}
+                                />
+                              )}
+                              {plan?.plan_id
+                                && isConfirmedPlacement(result, alternative)
+                                && generatedSessionsByKey.get(alternative.session_key) && (
+                                <GeneratedWorkoutPanel
+                                  session={generatedSessionsByKey.get(alternative.session_key)}
+                                  workout={generatedWorkoutsById.get(
+                                    generatedSessionsByKey.get(alternative.session_key)?.workout_id,
+                                  )}
                                 />
                               )}
                             </article>

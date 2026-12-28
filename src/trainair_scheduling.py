@@ -64,6 +64,42 @@ ENGINE_GATE_MESSAGE = (
 )
 
 
+def planned_session_templates(
+    planning_request: dict[str, Any],
+    rule_set: dict[str, Any],
+    *,
+    duration_minutes: int,
+    identity_seed: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return stable planned-session identities and template identity metadata.
+
+    Template index is the zero-based index in the structured-experience-filtered
+    session-template list used by the scheduling boundary. Session identity is
+    the same deterministic ``session_key`` formula the scheduler uses.
+    """
+    experience = planning_request["structured_experience"]
+    seed = identity_seed or planning_request["request_id"]
+    prototype = rule_set["rules"]["prototype"]
+    specs = sessions_for_experience(prototype["synthetic_plan"], experience)
+    templates: list[dict[str, Any]] = []
+    for index, spec in enumerate(specs):
+        week = spec["week"]
+        family = spec["family"]
+        variant = spec.get("variant", "")
+        session_key = deterministic_id(
+            "planned-session", seed, experience, week, family, variant, duration_minutes, index
+        )
+        templates.append({
+            "session_key": session_key,
+            "week": week,
+            "family": family,
+            "variant": variant,
+            "template_index": index,
+            "duration_minutes": duration_minutes,
+        })
+    return templates
+
+
 def diagnostic(
     code: str,
     message: str,
@@ -655,22 +691,22 @@ def _evaluate_scheduling(
         )]
         _validate_result_schema(result, available_validators)
         return result
-    planned_sessions = []
-    for index, spec in enumerate(specs):
-        week = spec["week"]
-        family = spec["family"]
-        variant = spec.get("variant", "")
-        session_key = deterministic_id(
-            "planned-session", session_identity_seed, experience, week, family, variant, duration_minutes, index
-        )
-        planned_sessions.append({
-            "session_key": session_key,
-            "week": week,
-            "family": family,
-            "variant": variant,
+    planned_sessions = [
+        {
+            "session_key": template["session_key"],
+            "week": template["week"],
+            "family": template["family"],
+            "variant": template["variant"],
             "duration_minutes": duration_minutes,
-            "index": index,
-        })
+            "index": template["template_index"],
+        }
+        for template in planned_session_templates(
+            planning_request,
+            rule_set,
+            duration_minutes=duration_minutes,
+            identity_seed=session_identity_seed,
+        )
+    ]
     planned_sessions.sort(key=lambda item: (item["week"], item["family"], item["variant"], item["index"]))
 
     session_counts = Counter(item["week"] for item in planned_sessions)

@@ -27,7 +27,7 @@ TrainAIR application.
   schedules against that saved submission (never the checked-in onboarding fixture), and persists
   saved plans, rider decisions and retained plan versions in local SQLite storage outside the pure
   engine (current version mutable for decisions until superseded; earlier versions immutable/read-only).
-  It uses `planning-request` 0.4.0, `engine-input` 0.2.0-draft, `scheduling-result` 0.2.0,
+  It uses `planning-request` 0.4.0, `engine-input` 0.3.0-draft, `scheduling-result` 0.2.0,
   `saved-plan` 0.1.0 and `plan-version` 0.1.0 and generates no production engine plan. Structured
   experience changes actual engine/scheduling session template selection (New = 3 week-1 templates,
   Some = 4, Experienced = 5 in the test-only complete fixture) without bypassing availability,
@@ -136,6 +136,13 @@ local SQLite database and never deploys or calls external services.
   rejects candidates/pending/declined/placeholders/unknown/other-plan references, and clears RPE only
   with explicit `clear_rpe: true` (never `null`). `GET /api/plans/{id}` and version responses return
   a top-level `session_feedback` projection without changing saved-plan/plan-version schemas.
+- `POST /api/plans/{plan_id}/generate` — generate and save draft workouts from confirmed calendar
+  placements for the current plan version. Requires `expected_revision`; all engine input/output is
+  derived server-side (client-supplied engine input/output is rejected) and only `ValidatedEngine`
+  is called. Returns 409 for stale revisions, increments plan revision on save, and returns
+  `generation`/`latest_generation`. `GET /api/plans/{id}` and version responses include
+  `latest_generation` (stale after scheduling decision changes, not after status/RPE feedback alone;
+  new versions start without a generation; earlier generations are read-only).
 - Write requests require `Content-Type: application/json`, a body up to 256 KiB, an allowlisted
   local `Host`/optional `Origin`, and are bounded by a request-concurrency semaphore. Errors return
   JSON with `validation_error`/`PLANNING_REQUEST_SCHEMA_INVALID` (422), `submission_not_found`/
@@ -176,11 +183,13 @@ From the repository root, verify Python storage/API/contracts and local browser 
 The Python suite now includes migration repeatability/migration-003 preservation (`test_storage.py`),
 restart persistence, actual submission-driven scheduling, all rider-decision states, validation/security
 errors, concurrent optimistic writes, note exclusion and version retention (`test_saved_plans.py`),
-plus manual session status/RPE contract and API behavior (`test_session_feedback.py`) and the existing
+plus manual session status/RPE contract and API behavior (`test_session_feedback.py`), draft
+generation contract/engine/storage/API coverage (`test_generation.py`), and the existing
 engine/contract suites. The web suite covers the standalone goal picker, onboarding flow, daily
 availability and structured-experience picklist, calendar lifecycle, manual session feedback
-save/edit/clear/retry/read-only/weekly counts, and the saved-plan/resume/version journey with loading,
-empty, save-failure and load-failure states.
+save/edit/clear/retry/read-only/weekly counts, draft generation retry/reload/stale/regenerate and
+read-only historical generations, and the saved-plan/resume/version journey with loading, empty,
+save-failure and load-failure states.
 
 ### Clean-checkout browser verification
 
@@ -209,6 +218,13 @@ empty, save-failure and load-failure states.
    carry-forward only for unchanged confirmed placements (source version recorded) with the
    previous version retaining its own feedback.
    Rider-only notes never appear in plan/history responses, SQLite rows or API logs.
+10. On the calendar click `Generate draft`; verify `Generating draft…`/`Draft saved`, generated
+    workout name/purpose, scheduled date, duration and target information appear only on confirmed
+    cards, and pending/declined cards do not show generated workouts. Reload and restart the API
+    with the same database: the generation and workouts return. Save status/RPE and verify the
+    generation is not stale; change a scheduling decision and verify the stale state and
+    `Regenerate draft` action, then regenerate. Adjust to version 2 and verify it starts without a
+    generation (Generate draft required) while version 1 shows its generation read-only.
 
 ## Scope and handoff
 
@@ -222,8 +238,8 @@ empty, save-failure and load-failure states.
   pure engine, and excludes rider-only notes from saved data.
 - “Confirm onboarding” posts the actual contract-shaped submission to `POST /api/onboarding`, keeps
   the API-assigned submission ID/confirmation timestamp, and uses that saved ID when creating the
-  saved plan. The calendar persists versions, decisions and rider choices; no engine plan or
-  actionable output is generated.
+  saved plan. The calendar persists versions, decisions, rider choices and saved draft generations;
+  draft workouts are generated through `ValidatedEngine` but remain test-only and non-actionable.
 - Safety screening is explicitly deferred. The prototype states that qualified review is required
   and does not collect or display clinical screening questions or outcomes.
 
@@ -234,7 +250,9 @@ submissions map to schema-valid `engine-input` and are passed to
 safeguard: it blocks actionable output while unresolved availability mapping,
 safety, unknown field, or other required open diagnostics remain, and it
 withholds generated synthetic/test-only output. The production draft remains
-blocked; the synthetic test-only fixture is exercised only in test/proof scope.
+blocked; the synthetic test-only fixture is exercised only in test/proof scope. Runtime
+`POST /api/plans/{id}/generate` uses validated resolved-slot draft generation and persists a
+non-actionable `latest_generation` for the calendar (`docs/engine/DRAFT_GENERATION.md`).
 The web calendar calls the local scheduling API, which delegates to
 `src/trainair_scheduling.py`; the web app does not import or execute engine code.
 
@@ -257,8 +275,7 @@ positive minutes = available soft target and `0` = unavailable/no placement;
 `time_zone` is removed because planning is day-level only. Weekly-to-dated
 production mapping is not implemented; pending confirmation/selection is returned
 as `confirmation_required` with competing alternatives and no planned slots.
-Active application contracts `planning-request` 0.4.0, `engine-input`
-0.2.0-draft, and `scheduling-result` 0.2.0 and synthetic-only mechanics are
+Active application contracts `planning-request` 0.4.0, `engine-input` 0.3.0-draft, and `scheduling-result` 0.2.0 and synthetic-only mechanics are
 implemented; structured-experience profiles are documented in
 `docs/engine/STRUCTURED_EXPERIENCE.md`; production engine scheduling and runtime
 `ready_for_engine` remain unimplemented/gated. See

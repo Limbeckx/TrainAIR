@@ -51,7 +51,7 @@ JSON with explicit validation (400/422), not-found (404), conflict (409), media/
 ## 2. Contracts and data model
 
 Existing active contracts are unchanged: `planning-request` 0.4.0, `scheduling-result` 0.2.0 and
-`engine-input` 0.2.0-draft. New versioned contracts:
+`engine-input` 0.3.0-draft. New versioned contracts:
 
 - `saved-plan.schema.json` **0.1.0** — saved plan record: `plan_id`, `rider_id`, created/updated
   timestamps, `current_version_number`, `current_version_id`, `status`, optimistic `revision`,

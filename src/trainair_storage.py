@@ -769,6 +769,90 @@ class SQLiteSingleRiderStore(SavedPlanStore):
                 raise SaveConflict("saved plan changed concurrently")
         return self.get_saved_plan(plan_id)
 
+    def get_latest_plan_generation(self, plan_id: str, version_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            if self._plan_row(plan_id) is None:
+                raise PlanNotFound(plan_id)
+            version_row = self._connection.execute(
+                "SELECT 1 FROM plan_versions WHERE plan_id = ? AND version_id = ?",
+                (plan_id, version_id),
+            ).fetchone()
+            if version_row is None:
+                raise PlanNotFound(f"{plan_id} version {version_id}")
+            row = self._connection.execute(
+                "SELECT * FROM plan_generations WHERE plan_id = ? AND version_id = ? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (plan_id, version_id),
+            ).fetchone()
+            return None if row is None else deepcopy(self._generation_from_row(row))
+
+    @staticmethod
+    def _generation_from_row(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "generation_id": row["generation_id"],
+            "plan_id": row["plan_id"],
+            "version_id": row["version_id"],
+            "version_number": row["version_number"],
+            "rider_id": row["rider_id"],
+            "engine_input": _load(row["engine_input"]),
+            "engine_output": _load(row["engine_output"]),
+            "input_hash": row["input_hash"],
+            "scheduling_input_hash": row["scheduling_input_hash"],
+            "actionability_assessment": _load(row["actionability_assessment"]),
+            "created_at": row["created_at"],
+        }
+
+    def save_plan_generation(
+        self,
+        plan_id: str,
+        expected_revision: int,
+        *,
+        generation: dict[str, Any],
+    ) -> dict[str, Any]:
+        with self._transaction() as connection:
+            plan_row = connection.execute(
+                "SELECT * FROM saved_plans WHERE plan_id = ?", (plan_id,)
+            ).fetchone()
+            if plan_row is None:
+                raise PlanNotFound(plan_id)
+            if plan_row["revision"] != expected_revision:
+                raise SaveConflict("saved plan revision does not match expected revision")
+            if (
+                generation["plan_id"] != plan_id
+                or generation["version_id"] != plan_row["current_version_id"]
+                or generation["version_number"] != plan_row["current_version_number"]
+                or generation["rider_id"] != plan_row["rider_id"]
+            ):
+                raise SaveConflict("plan generation must target the current plan version")
+            connection.execute(
+                "INSERT INTO plan_generations ("
+                "generation_id, plan_id, version_id, version_number, rider_id, "
+                "engine_input, engine_output, input_hash, scheduling_input_hash, "
+                "actionability_assessment, created_at"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    generation["generation_id"],
+                    plan_id,
+                    generation["version_id"],
+                    generation["version_number"],
+                    generation["rider_id"],
+                    _dump(generation["engine_input"]),
+                    _dump(generation["engine_output"]),
+                    generation["input_hash"],
+                    generation["scheduling_input_hash"],
+                    _dump(generation["actionability_assessment"]),
+                    generation["created_at"],
+                ),
+            )
+            updated = connection.execute(
+                "UPDATE saved_plans SET revision = revision + 1, updated_at = ? "
+                "WHERE plan_id = ? AND revision = ?",
+                (generation["created_at"], plan_id, expected_revision),
+            )
+            if updated.rowcount != 1:
+                raise SaveConflict("saved plan changed concurrently")
+        return self.get_saved_plan(plan_id)
+
     def list_saved_plans(self) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._connection.execute(

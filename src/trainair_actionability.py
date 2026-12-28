@@ -150,6 +150,30 @@ ENGINE_DIAGNOSTIC_POLICY: dict[str, DiagnosticPolicy] = {
         BLOCKING, True,
         "Synthetic/test-only mechanics output is quarantined and never actionable.",
     ),
+    "MISSING_PLANNING_REFERENCE": DiagnosticPolicy(
+        BLOCKING, True,
+        "Resolved-slot generation requires saved-plan/version/scheduling reference metadata.",
+    ),
+    "RESOLVED_SLOTS_EMPTY": DiagnosticPolicy(
+        BLOCKING, True,
+        "Generation requires at least one resolved confirmed slot; fail closed.",
+    ),
+    "INVALID_RESOLVED_SLOT": DiagnosticPolicy(
+        BLOCKING, True,
+        "A resolved slot is malformed or has ambiguous placement identity; fail closed.",
+    ),
+    "DUPLICATE_RESOLVED_SLOT": DiagnosticPolicy(
+        BLOCKING, True,
+        "Duplicate confirmed placement/session identity is not accepted; fail closed.",
+    ),
+    "TEMPLATE_NOT_FOUND": DiagnosticPolicy(
+        BLOCKING, True,
+        "Resolved slot template identity did not match a selected template; fail closed.",
+    ),
+    "AMBIGUOUS_TEMPLATE_MATCH": DiagnosticPolicy(
+        BLOCKING, True,
+        "Resolved slot template identity matched multiple/duplicate templates; fail closed.",
+    ),
 }
 _ENGINE_UNCLASSIFIED_POLICY = DiagnosticPolicy(
     BLOCKING,

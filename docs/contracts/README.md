@@ -2,7 +2,7 @@
 
 Draft V1 data contracts for the cycling training app. These remain **schema and documentation drafts**. The deterministic-engine foundation PR adds a pure Python implementation and proposed contract revisions; it is not a production application.
 
-- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.2.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`; saved local persistence contracts `saved-plan` `0.1.0` and `plan-version` `0.1.0`; manual session feedback `session-feedback` `0.1.0`
+- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.3.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`; saved local persistence contracts `saved-plan` `0.1.0` and `plan-version` `0.1.0`; manual session feedback `session-feedback` `0.1.0`
 - Schema dialect: JSON Schema 2020-12
 - Scope: 18 contracts, synthetic examples, documentation, and contract tests
 - Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
@@ -37,7 +37,7 @@ No contradiction has been silently resolved. Open source details remain listed b
 
 ## Common conventions
 
-- Every schema declares `$schema: https://json-schema.org/draft/2020-12/schema`. Remaining foundations contracts use `x-contract-version: 0.1.0-draft`; the revised engine input uses `engine-input: 0.2.0-draft`, and the approved application scheduling contracts use `planning-request: 0.4.0` and `scheduling-result: 0.2.0`.
+- Every schema declares `$schema: https://json-schema.org/draft/2020-12/schema`. Remaining foundations contracts use `x-contract-version: 0.1.0-draft`; the revised engine input uses `engine-input: 0.3.0-draft`, and the approved application scheduling contracts use `planning-request: 0.4.0` and `scheduling-result: 0.2.0`.
 - Every schema has an `$id` under `https://schema.trainair.local/`; these are document identifiers, not published HTTP resources. Tests resolve them through an in-memory registry.
 - **Absent values are represented by omission, not `null`.** Do not mix the two without revising this convention.
 - Timestamps are ISO 8601 UTC values ending in `Z`; dates use ISO 8601 `YYYY-MM-DD`.
@@ -56,7 +56,7 @@ Requirement IDs below come from the supplied user stories and matching issue met
 | `rider.schema.json` | Rider identity, profile metadata, age eligibility | D01, D02, D13, NFR-SEC-01, O01 | US-001/2/3 — #1, #2, #3 |
 | `onboarding-submission.schema.json` | Import-first values, rider corrections, confirmation | D03, D12, D14, Sections 7.1–7.5, O02, O12 | US-004–US-011 — #4–#11 |
 | `goal.schema.json` | Four-way goal union; non-event 8/12 weeks | D03, D12, Section 6, Section 7.1, O03 | US-005–US-007, US-014–US-017 — #5–#7, #14–#17 |
-| `engine-input.schema.json` | Structured deterministic input envelope | D05, D06, Sections 7.2–7.5, NFR-MOD-01, NFR-ENG-01, O02/O09/O12 | US-008–US-012, US-037/39 — #8–#12, #37, #39 |
+| `engine-input.schema.json` | Structured deterministic input envelope; optional `resolved_slots`/`planning_reference` for draft generation | D05, D06, Sections 7.2–7.5, NFR-MOD-01, NFR-ENG-01, O02/O09/O12 | US-008–US-012, US-037/39 — #8–#12, #37, #39 |
 | `engine-output.schema.json` | Structured plan output, diagnostics, determinism requirement | D03–D06, Section 6, Section 8, NFR-MOD-01, O03 | US-012–US-018 — #12–#18 |
 | `training-session.schema.json` | Planned calendar session and version reference | D04, D10, Section 9, Section 8.1, Section 12, NFR-MOD-01, O04 | US-013, US-019, US-029, US-036 — #13, #19, #29, #36 |
 | `structured-workout.schema.json` | Device-independent ordered workout steps | D04, D07, Sections 9/9.1/10, NFR-MOD-01, O08 | US-019–US-022 — #19–#22 |
@@ -150,6 +150,17 @@ inputs are adjusted with a change reason. Rider-only notes are excluded from sav
 responses, logs and hashes. Existing `planning-request` 0.4.0 and `scheduling-result` 0.2.0 are
 unchanged. See `docs/engine/SAVED_PLANS.md` and `apps/web/README.md`.
 
+### Draft generation from confirmed calendar placements
+
+Issue #65 extends `engine-input` to `0.3.0-draft` with optional `resolved_slots` and
+`planning_reference` metadata. Legacy inputs without resolved slots remain valid for legacy engine
+tests; runtime saved-plan generation requires resolved slots built server-side from confirmed
+calendar placements and stable session identity/template metadata. Generated sessions/workouts
+remain draft/test-only and non-actionable; no numeric training rules or actionability checks are
+changed. Migration 004 adds append-only `plan_generations` records and
+`POST /api/plans/{plan_id}/generate` returns the updated plan with `latest_generation` also
+included in GET plan/version responses. See `docs/engine/DRAFT_GENERATION.md`.
+
 ### Manual session status and RPE
 
 Issue #63 introduces the separate active `session-feedback` **0.1.0** contract without changing
@@ -167,7 +178,8 @@ No production training rules, clinical rules, authentication provider, real Stra
 export adapter, automatic plan mutation, activity import/matching, training-load calculation,
 progression/adaptation recommendation, missed-session stacking, rescheduling, pain/illness workflow or
 production engine generation is implemented. The local single-rider SQLite adapter is prototype
-persistence only, not a production database or multi-rider release.
+persistence only, not a production database or multi-rider release. Draft generation is local
+prototype/test-only output and remains non-actionable.
 
 ## Run the contract tests
 
@@ -218,6 +230,12 @@ commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`).
   `structured_experience` and no longer accepts `weekly_hours`, `recent_break`,
   or `other_training`. The onboarding adapter rejects these legacy fields with
   `REMOVED_ONBOARDING_FIELDS`; fixtures and UI were migrated.
+- `engine-input` 0.2.0-draft → **0.3.0-draft**: adds optional `resolved_slots`
+  and `planning_reference` metadata for draft generation from confirmed calendar
+  placements. Legacy inputs without resolved slots stay valid for legacy engine
+  tests; runtime saved-plan generation requires resolved slots and only uses
+  `ValidatedEngine` with draft/test-only, non-actionable output
+  (`docs/engine/DRAFT_GENERATION.md`).
 - `onboarding-submission` remains `0.1.0-draft` as an open import/corrections
   envelope; the active fixtures remove the legacy fields.
 - Exact level-to-template mapping and behavior are documented in
@@ -225,7 +243,8 @@ commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`).
 
 Application validation and synthetic-only scheduling mechanics live in
 `src/trainair_scheduling.py`; runtime `ready_for_engine` remains unreachable
-until a separate resolved-slot engine-input contract is approved. The pure
+until production rules and approval gates are resolved, even though draft
+resolved-slot generation now exists behind `ValidatedEngine`. The pure
 engine now selects session templates using the same structured-experience
 mapping as the scheduling boundary; production rules remain unresolved and
 blocked.

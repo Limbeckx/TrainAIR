@@ -20,6 +20,7 @@ import uuid
 
 from trainair_contracts import make_contract_validators
 from trainair_engine.ports import PlanNotFound, SaveConflict, SubmissionNotFound
+from trainair_generation import GenerationError, generate_draft_from_saved_plan
 from trainair_rules import load_rule_set
 from trainair_scheduling import SchedulingValidationError, run_synthetic_scheduling_mechanics
 from trainair_storage import SQLiteSingleRiderStore, utc_now
@@ -34,6 +35,7 @@ DECISION_BODY_KEYS = frozenset({"rider_decisions", "expected_revision", "expecte
 SESSION_FEEDBACK_BODY_KEYS = frozenset({
     "session_identity", "status", "rpe", "clear_rpe", "expected_revision",
 })
+GENERATE_BODY_KEYS = frozenset({"expected_revision"})
 FEEDBACK_STATUSES = frozenset({"scheduled", "completed", "skipped", "missed"})
 INITIAL_CHANGE_REASON = "Initial plan"
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
@@ -575,6 +577,22 @@ class SavedPlanService:
             "versions": deepcopy(versions),
         }
 
+    def _latest_generation_for_version(
+        self,
+        plan: dict[str, Any],
+        version: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        generation = self.store.get_latest_plan_generation(plan["plan_id"], version["version_id"])
+        if generation is None:
+            return None
+        projection = deepcopy(generation)
+        projection["draft"] = True
+        projection["stale"] = (
+            generation["scheduling_input_hash"] != version["scheduling_result"]["input_hash"]
+        )
+        projection["read_only"] = version["version_id"] != plan["current_version_id"]
+        return projection
+
     def _response_payload(
         self,
         *,
@@ -591,6 +609,7 @@ class SavedPlanService:
             "plan": deepcopy(plan),
             "current_version": deepcopy(version),
             "session_feedback": deepcopy(feedback),
+            "latest_generation": self._latest_generation_for_version(plan, version),
             "plan_id": plan["plan_id"],
             "version_number": plan["current_version_number"],
             "version_id": plan["current_version_id"],
@@ -944,6 +963,114 @@ class SavedPlanService:
             rule_set=rule_set,
         )
 
+    def generate_draft(self, plan_id: str, payload: Any) -> dict[str, Any]:
+        if not isinstance(plan_id, str) or not plan_id:
+            raise PlanValidationError("plan_id must be a non-empty string.", code="invalid_plan_id", status_code=400)
+        body = self._validate_envelope(self._require_object(payload, "request body"), GENERATE_BODY_KEYS)
+        expected_revision = body.get("expected_revision")
+        if expected_revision is None:
+            raise PlanValidationError(
+                "expected_revision is required to prevent lost updates.",
+                code="MISSING_EXPECTED_REVISION",
+                status_code=400,
+            )
+        if not isinstance(expected_revision, int) or isinstance(expected_revision, bool):
+            raise PlanValidationError("expected_revision must be an integer.", code="INVALID_EXPECTED_REVISION", status_code=400)
+        plan = self.store.get_saved_plan(plan_id)
+        if plan["revision"] != expected_revision:
+            raise SaveConflict("saved plan revision does not match expected revision")
+        current_version = self.store.get_plan_version(plan_id, plan["current_version_number"])
+        planning_request = current_version["planning_request"]
+        submission = self.store.get_onboarding_submission(planning_request["source_submission_id"])
+        if (
+            submission.get("submission_id") != planning_request.get("source_submission_id")
+            or submission.get("rider_id") != planning_request.get("rider_id")
+        ):
+            raise PlanValidationError(
+                "Saved submission does not match the current planning request.",
+                code="SOURCE_SUBMISSION_MISMATCH",
+                status_code=422,
+            )
+        rule_set = self._load_rule_set()
+        actual_reference = current_version.get("rule_set_reference", {})
+        if (
+            actual_reference.get("rule_set_id"),
+            actual_reference.get("rule_set_version"),
+            actual_reference.get("content_hash"),
+        ) != (
+            rule_set.get("rule_set_id"),
+            rule_set.get("version"),
+            rule_set.get("content_hash"),
+        ):
+            raise PlanValidationError(
+                "Saved plan rule-set reference no longer matches the loaded rule fixture.",
+                code="RULE_SET_REFERENCE_MISMATCH",
+                diagnostics=[{"code": "RULE_SET_REFERENCE_MISMATCH", "message": "saved plan rule set mismatch"}],
+                status_code=409,
+            )
+        result = current_version["scheduling_result"]
+        confirmed_placements = _confirmed_placements(result)
+        if not confirmed_placements:
+            raise PlanValidationError(
+                "At least one confirmed calendar placement is required to generate a draft.",
+                code="RESOLVED_SLOTS_REQUIRED",
+                diagnostics=[{"code": "RESOLVED_SLOTS_REQUIRED", "message": "no confirmed placements"}],
+                status_code=422,
+            )
+        identity_seed = self._identity_seed_for_version(plan_id, plan, current_version, rule_set)
+        try:
+            outcome = generate_draft_from_saved_plan(
+                submission=submission,
+                plan_id=plan_id,
+                version=current_version,
+                result=result,
+                confirmed_placements=confirmed_placements,
+                rule_set=rule_set,
+                identity_seed=identity_seed,
+                validators=self.validators,
+            )
+        except GenerationError as error:
+            raise PlanValidationError(
+                str(error),
+                code=error.code,
+                diagnostics=error.diagnostics,
+                status_code=error.status_code,
+            ) from error
+        placeholders = current_version.get("assessment_placeholders") or _assessment_placeholders(rule_set)
+        now = self.now()
+        generation = {
+            "generation_id": self.new_id(),
+            "plan_id": plan_id,
+            "version_id": current_version["version_id"],
+            "version_number": current_version["version_number"],
+            "rider_id": plan["rider_id"],
+            "engine_input": deepcopy(outcome.engine_input),
+            "engine_output": deepcopy(outcome.engine_output),
+            "input_hash": outcome.input_hash,
+            "scheduling_input_hash": outcome.scheduling_input_hash,
+            "actionability_assessment": {
+                "actionable": outcome.actionability.actionable,
+                "blockers": deepcopy(outcome.actionability.blockers),
+                "diagnostic_classifications": deepcopy(outcome.actionability.diagnostic_classifications),
+            },
+            "created_at": now,
+        }
+        stored_plan = self.store.save_plan_generation(
+            plan_id,
+            expected_revision,
+            generation=generation,
+        )
+        stored_version = self.store.get_plan_version(plan_id, stored_plan["current_version_number"])
+        response = self._response_payload(
+            result=stored_version["scheduling_result"],
+            placeholders=placeholders,
+            plan=stored_plan,
+            version=stored_version,
+            rule_set=rule_set,
+        )
+        response["generation"] = deepcopy(response["latest_generation"])
+        return response
+
     def list_saved_plans(self) -> dict[str, Any]:
         plans = self.store.list_saved_plans()
         for plan in plans:
@@ -963,6 +1090,7 @@ class SavedPlanService:
             "plan": plan,
             "current_version": current_version,
             "session_feedback": self._session_feedback_for_version(plan_id, current_version),
+            "latest_generation": self._latest_generation_for_version(plan, current_version),
         }
 
     def get_plan_version(self, plan_id: str, version_number: int) -> dict[str, Any]:
@@ -977,6 +1105,7 @@ class SavedPlanService:
             "version": version,
             "read_only": version_number != plan["current_version_number"],
             "session_feedback": self._session_feedback_for_version(plan_id, version),
+            "latest_generation": self._latest_generation_for_version(plan, version),
         }
 
     def save_session_feedback(self, plan_id: str, payload: Any) -> dict[str, Any]:

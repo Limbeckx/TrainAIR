@@ -606,6 +606,16 @@ def _build_mapping(
     )
 
 
+def map_confirmed_onboarding_with_rule_set(
+    submission: dict[str, Any],
+    rule_set: dict[str, Any],
+    *,
+    validators: dict[str, Any] | None = None,
+) -> OnboardingMapping:
+    """Map a confirmed submission using an already-loaded verified rule set."""
+    return _build_mapping(submission, rule_set, validators=validators)
+
+
 def map_confirmed_onboarding(
     submission: dict[str, Any],
     rule_set_path: str | Path,
