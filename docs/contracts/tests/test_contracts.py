@@ -584,6 +584,18 @@ def test_scheduling_result_conditional_schema_invariants():
         if item["kind"] != "resolved_slot_engine_contract_unavailable"
     ]
     assert not validator.is_valid(no_engine_gate)
+    mixed_blocking = deepcopy(terminal_confirmed)
+    mixed_blocking["conflicts"].append({
+        "conflict_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "kind": "hard_constraint",
+        "blocks_scheduling": True,
+        "rider_action": "adjust_schedule",
+        "requires_explicit_rider_confirmation": False,
+        "requires_alternative_selection": False,
+        "reason_code": "SYNTHETIC_HARD_BLOCK",
+        "message": "Synthetic mixed blocking conflict.",
+    })
+    assert not validator.is_valid(mixed_blocking)
 
     non_blocking_hard = deepcopy(pending)
     non_blocking_hard["conflicts"] = [{

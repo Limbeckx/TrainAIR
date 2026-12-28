@@ -682,20 +682,44 @@
         "then": {
           "properties": {
             "conflicts": {
-              "contains": {
-                "properties": {
-                  "kind": {
-                    "const": "resolved_slot_engine_contract_unavailable"
-                  },
-                  "blocks_scheduling": {
-                    "const": true
+              "allOf": [
+                {
+                  "contains": {
+                    "properties": {
+                      "kind": {
+                        "const": "resolved_slot_engine_contract_unavailable"
+                      },
+                      "blocks_scheduling": {
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "blocks_scheduling"
+                    ]
                   }
                 },
-                "required": [
-                  "kind",
-                  "blocks_scheduling"
-                ]
-              }
+                {
+                  "not": {
+                    "contains": {
+                      "properties": {
+                        "kind": {
+                          "not": {
+                            "const": "resolved_slot_engine_contract_unavailable"
+                          }
+                        },
+                        "blocks_scheduling": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "blocks_scheduling"
+                      ]
+                    }
+                  }
+                }
+              ]
             },
             "confirmations": {
               "items": {

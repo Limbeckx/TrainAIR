@@ -403,6 +403,19 @@ def test_explicit_rider_confirmations_and_runtime_ready_gate():
     assert final["confirmations"] and all(item["status"] == "confirmed" for item in final["confirmations"])
     assert final["status"] != "ready_for_engine"
     assert not {"plan_id", "sessions", "workouts"} & set(final)
+    mixed_blocked = deepcopy(final)
+    mixed_blocked["conflicts"].append({
+        "conflict_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "kind": "hard_constraint",
+        "blocks_scheduling": True,
+        "rider_action": "adjust_schedule",
+        "requires_explicit_rider_confirmation": False,
+        "requires_alternative_selection": False,
+        "reason_code": "SYNTHETIC_HARD_BLOCK",
+        "message": "Synthetic mixed blocking conflict.",
+    })
+    with pytest.raises(SchedulingValidationError):
+        validate_scheduling_result(mixed_blocked)
 
     declined_decisions = []
     for conflict in initial["conflicts"]:
