@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { nowTimestamp, saveRiderDecisions, saveSessionFeedback, schedulePilot } from './pilotApi';
+import { getSavedPlan, nowTimestamp, saveRiderDecisions, saveSessionFeedback, schedulePilot } from './pilotApi';
 
 const WEEKDAY_LABELS = {
   mon: 'Monday',
@@ -50,9 +50,10 @@ function outsideConflictFor(result, alternativeId) {
   ) || null;
 }
 
-function identityKey(identity) {
-  if (identity?.alternative_id) return `alternative:${identity.alternative_id}`;
-  if (identity?.slot_id) return `slot:${identity.slot_id}`;
+export function identityKey(identity) {
+  const sessionKey = identity?.session_key || '';
+  if (identity?.alternative_id) return `${sessionKey}|alternative:${identity.alternative_id}`;
+  if (identity?.slot_id) return `${sessionKey}|slot:${identity.slot_id}`;
   return '';
 }
 
@@ -315,6 +316,21 @@ export function PlanCalendar({
     }
   }
 
+  function applySavedPlanPayload(payload) {
+    const version = payload?.current_version;
+    if (!payload?.plan || !version) return false;
+    setPlan(payload.plan);
+    setCurrentVersion(version);
+    setResult(version.scheduling_result);
+    setPlaceholders(version.assessment_placeholders || []);
+    setDecisions(version.rider_decisions || { confirmations: [] });
+    if (Array.isArray(payload.session_feedback)) {
+      setFeedback(payload.session_feedback);
+    }
+    onPlanSavedRef.current(payload.plan, version, payload.session_feedback || []);
+    return true;
+  }
+
   function notifyPlanSaved(payload) {
     if (payload.plan && payload.current_version) {
       onPlanSavedRef.current(payload.plan, payload.current_version, payload.session_feedback || []);
@@ -421,7 +437,7 @@ export function PlanCalendar({
     return counts;
   }, [alternatives, result, feedback]);
 
-  async function persistFeedback(identity, desired, { clearRpe = false } = {}) {
+  async function persistFeedback(identity, desired, { clearRpe = false, expectedRevision = plan.revision } = {}) {
     if (isReadOnly || loading || !plan?.plan_id) return;
     const key = identityKey(identity);
     setPendingFeedback((current) => ({
@@ -435,7 +451,7 @@ export function PlanCalendar({
         status: desired.status,
         rpe: clearRpe ? undefined : desired.rpe,
         clearRpe,
-        expectedRevision: plan.revision,
+        expectedRevision,
       });
       applyPayload(payload);
       setFeedbackSaveStates((current) => ({ ...current, [key]: { status: 'saved' } }));
@@ -456,11 +472,32 @@ export function PlanCalendar({
     }
   }
 
-  function retryFeedback(identity) {
-    const pending = pendingFeedback[identityKey(identity)];
-    if (!pending) return;
-    persistFeedback(pending.identity, { status: pending.status, rpe: pending.rpe }, {
+  async function retryFeedback(identity) {
+    const key = identityKey(identity);
+    const pending = pendingFeedback[key];
+    if (!pending || loading || !plan?.plan_id) return;
+    setFeedbackSaveStates((current) => ({ ...current, [key]: { status: 'saving' } }));
+    let expectedRevision = plan.revision;
+    try {
+      // Refresh the latest saved revision before retrying so a 409 conflict
+      // does not resend the same stale expected_revision forever.
+      const latest = await getSavedPlan(plan.plan_id);
+      if (applySavedPlanPayload(latest)) {
+        expectedRevision = latest.plan.revision;
+      }
+    } catch (refreshError) {
+      setFeedbackSaveStates((current) => ({
+        ...current,
+        [key]: {
+          status: 'error',
+          message: refreshError.message || 'Unable to refresh the latest plan revision before retry.',
+        },
+      }));
+      return;
+    }
+    await persistFeedback(pending.identity, { status: pending.status, rpe: pending.rpe }, {
       clearRpe: pending.clearRpe,
+      expectedRevision,
     });
   }
 

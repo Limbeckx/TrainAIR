@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OnboardingFlow } from './OnboardingFlow';
+import { identityKey } from './PlanCalendar';
 
 const RIDER_ID = '11111111-1111-4111-8111-111111111111';
 const RULE_REFERENCE = {
@@ -232,6 +233,7 @@ function createMockApi({
   initialStatus = 'confirmation_required',
   submissionSeed = 0,
   feedbackFailures = 0,
+  feedbackConflicts = 0,
 } = {}) {
   const state = {
     currentVersion: makeVersion({ result: { ...initialResult(), status: initialStatus } }),
@@ -244,6 +246,7 @@ function createMockApi({
     versionFeedback: { 1: [], 2: [] },
     feedbackCounter: 0,
     failFeedback: feedbackFailures,
+    feedbackConflicts,
   };
   state.currentPlan = makePlan(state.currentVersion);
   state.plans = [state.currentPlan];
@@ -346,9 +349,23 @@ function createMockApi({
         state.failFeedback -= 1;
         return response(500, { error: 'internal_error', message: 'Simulated feedback save failure.' });
       }
+      if (state.feedbackConflicts > 0) {
+        state.feedbackConflicts -= 1;
+        const bumped = {
+          ...state.currentPlan,
+          revision: state.currentPlan.revision + 1,
+          updated_at: '2027-01-02T10:39:00.000Z',
+        };
+        state.currentPlan = bumped;
+        state.plans = [bumped];
+        return response(409, { error: 'conflict', message: 'saved plan revision does not match expected revision' });
+      }
+      if (body.expected_revision !== state.currentPlan.revision) {
+        return response(409, { error: 'conflict', message: 'saved plan revision does not match expected revision' });
+      }
       const keyOf = (identity) => (identity.alternative_id
-        ? `alternative:${identity.alternative_id}`
-        : `slot:${identity.slot_id}`);
+        ? `${identity.session_key}|alternative:${identity.alternative_id}`
+        : `${identity.session_key}|slot:${identity.slot_id}`);
       const existing = state.currentFeedback.find(
         (item) => keyOf(item.session_identity) === keyOf(body.session_identity),
       );
@@ -651,6 +668,38 @@ describe('Saved plans, resume and version history', () => {
       'Scheduled: 0 · Completed: 0 · Skipped: 0 · Missed: 1',
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('refreshes the latest revision before retrying feedback after a 409 conflict', async () => {
+    const user = userEvent.setup();
+    const { state } = createMockApi({ feedbackConflicts: 1 });
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    await screen.findAllByTestId(/^candidate-card-/);
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    const card = await screen.findByTestId('candidate-card-alt-a-mon');
+    await within(card).findByText('confirmed');
+    await user.selectOptions(within(card).getByLabelText(/status$/i), 'completed');
+    await user.type(within(card).getByLabelText(/rpe for session/i), '7');
+    await user.click(within(card).getByRole('button', { name: /save session feedback/i }));
+    expect(await within(card).findByText(/save failed/i)).toBeInTheDocument();
+    expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback')).toHaveLength(1);
+    await user.click(within(card).getByRole('button', { name: /retry save/i }));
+    expect(await within(card).findByText(/^Saved$/)).toBeInTheDocument();
+    const feedbackCalls = state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback');
+    expect(feedbackCalls).toHaveLength(2);
+    expect(feedbackCalls[0].body.expected_revision).toBe(2);
+    expect(feedbackCalls[1].body.expected_revision).toBe(3);
+    expect(feedbackCalls[1].body).toMatchObject({ status: 'completed', rpe: 7 });
+    expect(screen.getByLabelText('Saved plan details')).toHaveTextContent(/Revision\s*4/);
+  });
+
+  it('includes session_key when keying feedback identities', () => {
+    expect(identityKey({ session_key: 'session-a', alternative_id: 'shared-id' }))
+      .not.toBe(identityKey({ session_key: 'session-b', alternative_id: 'shared-id' }));
+    expect(identityKey({ session_key: 'session-a', slot_id: 'shared-slot' }))
+      .not.toBe(identityKey({ session_key: 'session-b', slot_id: 'shared-slot' }));
   });
 
   it('shows recorded feedback read-only on an earlier version', async () => {

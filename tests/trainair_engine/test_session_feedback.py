@@ -6,6 +6,7 @@ from copy import deepcopy
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import threading
 import urllib.error
 import urllib.request
@@ -14,6 +15,10 @@ from uuid import uuid4
 import pytest
 
 from trainair_contracts import make_contract_validators
+from trainair_engine.ports import SaveConflict
+from trainair_plans import SavedPlanService, _confirmed_placements
+from trainair_scheduling import run_synthetic_scheduling_mechanics
+from trainair_storage import SQLiteSingleRiderStore, migrate_database
 
 ROOT = Path(__file__).resolve().parents[2]
 API_PATH = ROOT / "apps" / "web" / "local_api.py"
@@ -178,6 +183,153 @@ def feedback_payload(expected_revision: int, identity: dict, status: str = "comp
     return body
 
 
+def test_pre_existing_base_plan_decisions_feedback_and_adjustment_carry_forward(tmp_path):
+    """A populated database created before the feedback PR must keep working.
+
+    Base-commit session/alternative IDs are derived from that version's request_id.
+    After migrating to schema 3, decisions must still reference those stored IDs,
+    and feedback recorded on a confirmed placement must carry forward to an
+    adjustment that keeps the same placement.
+    """
+    db_path = tmp_path / "legacy-base.sqlite3"
+    old_migrations = tmp_path / "old_migrations"
+    old_migrations.mkdir()
+    for name in ("001_initial.sql", "002_indexes.sql"):
+        shutil.copy(ROOT / "migrations" / name, old_migrations / name)
+    rule_set = load(
+        ROOT / "docs" / "engine" / "rules" / "test-fixtures" / "raise-ftp-8w.complete.test-only.json"
+    )
+    old_store = SQLiteSingleRiderStore(db_path, migrations_dir=old_migrations)
+    try:
+        saved = load(SUBMISSION_FIXTURE)
+        saved["submission_id"] = str(uuid4())
+        saved["confirmed_at"] = "2026-12-27T21:55:00.000Z"
+        old_store.save_onboarding_submission(saved)
+        plan_request = make_plan(saved["submission_id"])
+        plan_request["request_id"] = str(uuid4())
+        plan_request["confirmed_at"] = "2026-12-27T21:55:00.000Z"
+        decisions = {"confirmations": []}
+        # Base-commit code derived session/alternative IDs from request_id,
+        # which is the scheduler's default identity seed.
+        result = run_synthetic_scheduling_mechanics(plan_request, saved, rule_set, decisions)
+        now = "2026-12-27T22:00:00.000Z"
+        plan_id = str(uuid4())
+        version_id = str(uuid4())
+        version = {
+            "contract_version": "0.1.0",
+            "version_id": version_id,
+            "plan_id": plan_id,
+            "rider_id": saved["rider_id"],
+            "version_number": 1,
+            "created_at": now,
+            "change_reason": "Initial plan",
+            "source": "initial",
+            "onboarding_submission": saved,
+            "planning_request": plan_request,
+            "scheduling_result": result,
+            "rider_decisions": decisions,
+            "rule_set_reference": result["rule_set_reference"],
+            "assessment_placeholders": [{"timing": "start", "week": 1}, {"timing": "week_8", "week": 8}],
+        }
+        plan = {
+            "contract_version": "0.1.0",
+            "plan_id": plan_id,
+            "rider_id": saved["rider_id"],
+            "created_at": now,
+            "updated_at": now,
+            "current_version_number": 1,
+            "current_version_id": version_id,
+            "status": result["status"],
+            "revision": 1,
+            "rule_set_reference": result["rule_set_reference"],
+            "versions": [{
+                "version_number": 1,
+                "version_id": version_id,
+                "created_at": now,
+                "change_reason": "Initial plan",
+                "source": "initial",
+            }],
+        }
+        old_store.create_saved_plan(
+            plan,
+            version,
+            submission=saved,
+            planning_request=plan_request,
+            result=result,
+            decisions=decisions,
+        )
+        assert old_store.schema_versions() == [1, 2]
+        old_grouped = placements_by_session(result)
+        old_single_identity = next(
+            {"session_key": alternatives[0]["session_key"], "alternative_id": alternatives[0]["alternative_id"]}
+            for alternatives in old_grouped.values() if len(alternatives) == 1
+        )
+    finally:
+        old_store.close()
+
+    assert migrate_database(db_path) == [3]
+    store = SQLiteSingleRiderStore(db_path)
+    try:
+        assert store.schema_versions() == [1, 2, 3]
+        service = SavedPlanService(store)
+        restored = service.get_saved_plan(plan_id)
+        assert restored["plan"]["status"] == "confirmation_required"
+        restored_result = restored["current_version"]["scheduling_result"]
+        selection = next(
+            item for item in restored_result["conflicts"] if item["requires_alternative_selection"]
+        )
+        alternatives = placements_by_session(restored_result)[selection["planned_session_key"]]
+        decision = {
+            "conflict_id": selection["conflict_id"],
+            "status": "confirmed",
+            "explicit_rider_confirmation": True,
+            "confirmed_at": "2026-12-28T09:00:00Z",
+            "selected_alternative_id": alternatives[0]["alternative_id"],
+        }
+        decided = service.save_rider_decisions(plan_id, {
+            "rider_decisions": {"confirmations": [decision]},
+            "expected_revision": 1,
+        })
+        assert decided["revision"] == 2
+        assert {alt["session_key"] for alt in decided["scheduling_result"]["placement_alternatives"]} == {
+            alt["session_key"] for alt in restored_result["placement_alternatives"]
+        }
+        assert decided["current_version"]["scheduling_result"]["status"] == "confirmation_required"
+
+        saved_feedback = service.save_session_feedback(plan_id, {
+            "expected_revision": 2,
+            "session_identity": old_single_identity,
+            "status": "completed",
+            "rpe": 6,
+        })
+        assert saved_feedback["revision"] == 3
+        assert saved_feedback["session_feedback"][0]["session_identity"] == old_single_identity
+
+        current_request = deepcopy(decided["current_version"]["planning_request"])
+        current_request["hard_constraints"]["max_sessions_per_week"] = 7
+        adjusted = service.schedule({
+            "planning_request": current_request,
+            "rider_decisions": {"confirmations": []},
+            "plan_id": plan_id,
+            "expected_revision": 3,
+            "expected_version": 1,
+            "change_reason": "Adjust pre-existing plan",
+        })
+        assert adjusted["plan"]["current_version_number"] == 2
+        assert len(adjusted["session_feedback"]) == 1
+        carried = adjusted["session_feedback"][0]
+        assert carried["session_identity"] == old_single_identity
+        assert carried["status"] == "completed" and carried["rpe"] == 6
+        assert carried["source_version_number"] == 1
+        old_version = service.get_plan_version(plan_id, 1)
+        assert old_version["read_only"] is True
+        assert old_version["session_feedback"][0]["feedback_id"] == (
+            saved_feedback["session_feedback"][0]["feedback_id"]
+        )
+    finally:
+        store.close()
+
+
 def test_session_feedback_contract_statuses_and_rpe_boundaries():
     validators = make_contract_validators()
     valid = load(ROOT / "docs" / "contracts" / "examples" / "valid-examples.json")["session-feedback"]
@@ -234,7 +386,7 @@ def test_save_edit_clear_persist_across_api_restart(api, tmp_path):
     assert revision == created["revision"] + 1
 
     # Editing keeps the feedback identity and created timestamp while changing values.
-    status, edited = api.post(f"/api/plans/{plan_id}/session-feedback", feedback_payload(
+    status, edited = api.request("PUT", f"/api/plans/{plan_id}/session-feedback", feedback_payload(
         revision, identity, "completed", rpe=8,
     ))
     assert status == 200, edited
@@ -271,6 +423,152 @@ def test_save_edit_clear_persist_across_api_restart(api, tmp_path):
         assert restored["session_feedback"] == [cleared_record]
     finally:
         restarted.close()
+
+
+def test_session_feedback_slot_id_confirmed_planned_slot_api(tmp_path):
+    ready = load(ROOT / "docs" / "contracts" / "examples" / "scheduling-result.ready-for-engine.synthetic-example.json")
+    assert _confirmed_placements(ready) == [{
+        "session_key": "synthetic-session-1",
+        "slot_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    }]
+    not_ready = deepcopy(ready)
+    not_ready["status"] = "confirmation_required"
+    assert _confirmed_placements(not_ready) == []
+
+    db_path = tmp_path / "slot-plan.sqlite3"
+    store = SQLiteSingleRiderStore(db_path)
+    try:
+        saved = load(SUBMISSION_FIXTURE)
+        plan_request = load(PLAN_EXAMPLE)
+        decisions = {"confirmations": []}
+        now = "2026-12-27T22:00:00.000Z"
+        plan_id = str(uuid4())
+        version_id = str(uuid4())
+        version = {
+            "contract_version": "0.1.0",
+            "version_id": version_id,
+            "plan_id": plan_id,
+            "rider_id": saved["rider_id"],
+            "version_number": 1,
+            "created_at": now,
+            "change_reason": "Initial plan",
+            "source": "initial",
+            "onboarding_submission": saved,
+            "planning_request": plan_request,
+            "scheduling_result": ready,
+            "rider_decisions": decisions,
+            "rule_set_reference": ready["rule_set_reference"],
+            "assessment_placeholders": [],
+        }
+        plan = {
+            "contract_version": "0.1.0",
+            "plan_id": plan_id,
+            "rider_id": saved["rider_id"],
+            "created_at": now,
+            "updated_at": now,
+            "current_version_number": 1,
+            "current_version_id": version_id,
+            "status": "ready_for_engine",
+            "revision": 1,
+            "rule_set_reference": ready["rule_set_reference"],
+            "versions": [{
+                "version_number": 1,
+                "version_id": version_id,
+                "created_at": now,
+                "change_reason": "Initial plan",
+                "source": "initial",
+            }],
+        }
+        store.create_saved_plan(
+            plan,
+            version,
+            submission=saved,
+            planning_request=plan_request,
+            result=ready,
+            decisions=decisions,
+        )
+    finally:
+        store.close()
+
+    server = LocalApi(db_path)
+    try:
+        identity = {
+            "session_key": "synthetic-session-1",
+            "slot_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        }
+        status, payload = server.post(f"/api/plans/{plan_id}/session-feedback", feedback_payload(
+            1, identity, "completed", rpe=7,
+        ))
+        assert status == 200, payload
+        record = payload["session_feedback"][0]
+        assert record["session_identity"] == identity
+        assert record["status"] == "completed" and record["rpe"] == 7
+        status, payload = server.request("PUT", f"/api/plans/{plan_id}/session-feedback", feedback_payload(
+            2, identity, "skipped", clear_rpe=True,
+        ))
+        assert status == 200, payload
+        assert payload["session_feedback"][0]["status"] == "skipped"
+        assert "rpe" not in payload["session_feedback"][0]
+    finally:
+        server.close()
+
+
+def test_feedback_outside_target_confirmation_path(api):
+    _saved, _plan, created = create_plan(api, **{
+        "soft_preferences.weekday_targets": {
+            "mon": 30, "tue": 0, "wed": 0, "thu": 0, "fri": 0, "sat": 120, "sun": 60,
+        },
+    })
+    plan_id = created["plan_id"]
+    result = created["scheduling_result"]
+    selection = next(
+        item for item in result["conflicts"]
+        if item.get("requires_alternative_selection") and item.get("planned_session_key")
+    )
+    alternatives = [
+        item for item in result["placement_alternatives"]
+        if item["session_key"] == selection["planned_session_key"]
+    ]
+    chosen = next(item for item in alternatives if item["weekday"] == "mon")
+    identity = {"session_key": chosen["session_key"], "alternative_id": chosen["alternative_id"]}
+    selection_decision = {
+        "conflict_id": selection["conflict_id"],
+        "status": "confirmed",
+        "explicit_rider_confirmation": True,
+        "confirmed_at": "2026-12-28T10:10:00Z",
+        "selected_alternative_id": chosen["alternative_id"],
+    }
+    status, selected = api.post(f"/api/plans/{plan_id}/decisions", {
+        "rider_decisions": {"confirmations": [selection_decision]},
+        "expected_revision": created["revision"],
+    })
+    assert status == 200, selected
+    outside = next(
+        item for item in selected["scheduling_result"]["conflicts"]
+        if item.get("alternative_id") == chosen["alternative_id"]
+        and item.get("requires_explicit_rider_confirmation")
+    )
+    status, payload = api.post(f"/api/plans/{plan_id}/session-feedback", feedback_payload(
+        selected["plan"]["revision"], identity, "completed",
+    ))
+    assert status == 422 and payload["error"] == "PLACEMENT_NOT_CONFIRMED"
+
+    outside_decision = {
+        "conflict_id": outside["conflict_id"],
+        "status": "confirmed",
+        "explicit_rider_confirmation": True,
+        "confirmed_at": "2026-12-28T10:11:00Z",
+    }
+    status, confirmed = api.post(f"/api/plans/{plan_id}/decisions", {
+        "rider_decisions": {"confirmations": [selection_decision, outside_decision]},
+        "expected_revision": selected["plan"]["revision"],
+    })
+    assert status == 200, confirmed
+    status, payload = api.post(f"/api/plans/{plan_id}/session-feedback", feedback_payload(
+        confirmed["plan"]["revision"], identity, "completed", rpe=7,
+    ))
+    assert status == 200, payload
+    assert payload["session_feedback"][0]["rpe"] == 7
 
 
 def test_feedback_validation_statuses_rpe_and_revision(api):

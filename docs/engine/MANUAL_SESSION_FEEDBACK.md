@@ -54,10 +54,15 @@ argument for new versions.
 ### Stable session identity
 
 Session identity is the pair `session_key` plus either `alternative_id` or `slot_id` — never an array
-index or a date alone. In the synthetic scheduling boundary, `session_key` and `alternative_id`
-derivation intentionally excludes the per-request `request_id`, so the same logical session and civil
-placement keep the same identity across plan versions/adjustments. A different placement date,
-duration, session template or rule-set reference produces a different identity.
+index or a date alone. In the synthetic scheduling boundary, a new plan derives `session_key` and
+`alternative_id` from its planning request's `request_id` exactly as before, preserving IDs for
+pre-existing saved plans. When a plan is adjusted, the service finds the identity seed that
+reproduces the superseded version's stored result IDs and passes that seed into the new scheduling
+evaluation; an unchanged logical session and civil placement therefore keep the same
+`session_key`/`alternative_id` across versions while changed dates, durations, templates or
+rule-set references produce different identities. Stored plans from before migration 003 are never
+rewritten: decisions and adjustments reconcile with their existing IDs, and feedback carry-forward
+compares the inherited identity against the new confirmed placements.
 
 ## 3. Contract
 
@@ -180,12 +185,56 @@ and leaves superseded versions untouched.
 
 ## 8. Verification
 
-- `tests/trainair_engine/test_session_feedback.py`: contract status/RPE boundaries; save/edit/clear;
-  persistence across API restart; rejection of invalid status/RPE/clear combinations, stale
-  revisions, concurrent writes, candidates/pending/declined/unknown/cross-plan references; current
-  mutable vs historical read-only; carry-forward and non-carry-forward with source version.
+- `tests/trainair_engine/test_session_feedback.py`: contract status/RPE boundaries; save/edit/clear
+  including POST/PUT aliases; persistence across API restart; rejection of invalid status/RPE/clear
+  combinations, stale revisions, concurrent writes, candidates/pending/declined/unknown/cross-plan
+  references; outside-target confirmation path; confirmed `slot_id` planned-slot API path; current
+  mutable vs historical read-only; carry-forward and non-carry-forward with source version;
+  pre-existing base-commit populated-database decisions, feedback and adjustment carry-forward.
 - `tests/trainair_engine/test_storage.py`: migration 003 preserves a populated pre-003 database,
   schema versions `[1, 2, 3]`, feedback FK/unique constraint.
 - `docs/contracts/tests/test_contracts.py`, `apps/web/src/SavedPlansFlow.test.jsx` (web save failure,
-  retry, reload, historical read-only, weekly counts, Saved plans → Back), existing flow tests, and a
-  real-browser journey against the actual local API and a fresh SQLite database.
+  retry, 409-conflict revision refresh, reload, historical read-only, weekly counts, feedback
+  identity key including session_key, Saved plans → Back), existing flow tests, and the manual
+  browser journey below.
+
+### Reproducible real-browser journey (manual smoke)
+
+The repository's committed web tests use Vitest/jsdom with a mock API; there is no Playwright/
+Puppeteer dependency in the repository. To reproduce the manual browser verification against the
+actual loopback API and SQLite:
+
+1. From the repository root, with the Python environment used in `apps/web/README.md`:
+   ```bash
+   rm -rf /tmp/trainair-feedback-smoke && mkdir -p /tmp/trainair-feedback-smoke
+   python apps/web/local_api.py --db /tmp/trainair-feedback-smoke/trainair.sqlite3 --migrate
+   TRAINAIR_DB_PATH=/tmp/trainair-feedback-smoke/trainair.sqlite3 python apps/web/local_api.py
+   ```
+   Confirm `Applied migrations: [1, 2, 3]` and health `schema_versions` `[1, 2, 3]`. In another
+   terminal run `cd apps/web && npm run dev -- --host 127.0.0.1 --port 5173` and open
+   `http://127.0.0.1:5173` in a fresh browser profile/localStorage.
+2. Complete onboarding: display name `Feedback Rider`, 18+ checked, Raise FTP 8 weeks, keep
+   Mon/Wed 1h, Sat 2h, Sun 1h, enter max sessions per week `6`, optional rider-only notes
+   `DOD_FEEDBACK_SECRET_NOTE`, keep the rest of the synthetic defaults, confirm onboarding, then
+   `Open scheduling calendar`. Verify `confirmation_required`, the weekly summary starts with one
+   confirmed placement, and the confirmed single-option Saturday long-ride card (its short session
+   label depends on the generated plan) has status/RPE controls. Click `Choose this option` on one
+   Monday candidate (for example the first short-session card) to confirm it.
+3. On the confirmed Saturday card select `Completed`, enter RPE `7`, click `Save session feedback`:
+   verify `Saved`, Revision `3`, and Week 1 summary updates. Reload the browser: same status/RPE and
+   Revision `3` return from `GET /api/plans/{id}`.
+4. Stop the API process and start the same command against the same SQLite path; reload the browser:
+   same status/RPE and Revision return. Change the Saturday card to `Skipped`, click `Clear RPE`, and
+   verify Saved and no RPE value (Revision `4`); save `Completed` with RPE `6` on the confirmed
+   Monday card (Revision `5`).
+5. Click `Adjust inputs`, change max sessions per week to `7`, continue through review, enter change
+   reason `Raise cap after manual feedback`, check confirmation and click
+   `Confirm adjustment and create new version`: verify Version `2`, Revision `6`, Week 1 summary
+   `Scheduled: 0 · Completed: 0 · Skipped: 1 · Missed: 0`; the Saturday card remains confirmed with
+   `Skipped` and no RPE; the Monday card is now a candidate without feedback controls.
+6. Open `Saved plans`, click `Open version 1 (read-only)`: verify `Viewing version 1` read-only mode,
+   no status/RPE controls or adjust button, Saturday `Recorded status: Skipped · RPE not recorded`,
+   Monday `Recorded status: Completed · RPE 6`, and summary Completed `1` / Skipped `1`. Click
+   `Back to current plan`: Version 2 controls and Revision `6` return. Verify
+   `DOD_FEEDBACK_SECRET_NOTE` is absent from `GET /api/plans/{id}`, version responses and the SQLite
+   file bytes. Stop both temporary servers after the smoke run.

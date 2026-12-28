@@ -140,10 +140,43 @@ def _confirmed_placements(result: dict[str, Any]) -> list[dict[str, Any]]:
     """
     slots = result.get("planned_slots") or []
     if slots:
-        return [
-            {"session_key": slot["session_key"], "slot_id": slot["slot_id"]}
-            for slot in slots
-        ]
+        conflicts = result.get("conflicts") or []
+        confirmations = {
+            item["conflict_id"]: item for item in (result.get("confirmations") or [])
+        }
+        if result.get("status") != "ready_for_engine":
+            return []
+        confirmed_slots: list[dict[str, Any]] = []
+        for slot in slots:
+            eligible = True
+            for conflict in conflicts:
+                conflict_id = conflict.get("conflict_id")
+                confirmation = confirmations.get(conflict_id) or {}
+                confirmed = (
+                    confirmation.get("status") == "confirmed"
+                    and confirmation.get("explicit_rider_confirmation") is True
+                )
+                if (
+                    conflict.get("requires_alternative_selection")
+                    and conflict.get("planned_session_key") == slot.get("session_key")
+                ):
+                    if not confirmed or confirmation.get("selected_alternative_id") != slot.get("alternative_id"):
+                        eligible = False
+                        break
+                elif (
+                    conflict.get("requires_explicit_rider_confirmation")
+                    and not conflict.get("requires_alternative_selection")
+                    and conflict.get("alternative_id") == slot.get("alternative_id")
+                ):
+                    if not confirmed:
+                        eligible = False
+                        break
+            if eligible:
+                confirmed_slots.append({
+                    "session_key": slot["session_key"],
+                    "slot_id": slot["slot_id"],
+                })
+        return confirmed_slots
     alternatives = result.get("placement_alternatives") or []
     by_session: dict[str, list[dict[str, Any]]] = {}
     for alternative in alternatives:
@@ -401,6 +434,7 @@ class SavedPlanService:
         rule_set: dict[str, Any],
         *,
         rule_reference: dict[str, str] | None = None,
+        identity_seed: str | None = None,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         if not isinstance(decisions, dict):
             raise PlanValidationError(
@@ -414,6 +448,7 @@ class SavedPlanService:
             rule_set,
             decisions,
             validators=self.validators,
+            identity_seed=identity_seed,
         )
         if rule_reference is not None:
             actual = result.get("rule_set_reference", {})
@@ -429,6 +464,55 @@ class SavedPlanService:
                     status_code=409,
                 )
         return result, _normalize_decisions(decisions)
+
+    def _identity_seed_for_version(
+        self,
+        plan_id: str,
+        plan: dict[str, Any],
+        version: dict[str, Any],
+        rule_set: dict[str, Any],
+    ) -> str:
+        """Find the identity seed that reproduces a stored version's result IDs.
+
+        Pre-existing plans were created with session/alternative IDs derived from
+        that version's planning request_id. Newer versions inherit their seed
+        from the version being superseded so a placement that survives keeps its
+        identity. The legacy fixed-salt seed covers plans created by the brief
+        unmerged branch before this compatibility fallback existed.
+        """
+        candidates: list[str] = ["stable-session"]
+        for summary in plan.get("versions") or []:
+            try:
+                stored_version = self.store.get_plan_version(plan_id, summary["version_number"])
+            except PlanNotFound:
+                continue
+            request_id = stored_version.get("planning_request", {}).get("request_id")
+            if isinstance(request_id, str) and request_id and request_id not in candidates:
+                candidates.append(request_id)
+        current_request_id = version.get("planning_request", {}).get("request_id")
+        if isinstance(current_request_id, str) and current_request_id and current_request_id not in candidates:
+            candidates.append(current_request_id)
+        stored_result = version.get("scheduling_result") or {}
+        stored_decisions = version.get("rider_decisions") or {"confirmations": []}
+        submission = version.get("onboarding_submission")
+        planning_request = version.get("planning_request")
+        if not isinstance(submission, dict) or not isinstance(planning_request, dict):
+            return current_request_id or ""
+        for candidate in candidates:
+            try:
+                result = run_synthetic_scheduling_mechanics(
+                    deepcopy(planning_request),
+                    deepcopy(submission),
+                    rule_set,
+                    deepcopy(stored_decisions),
+                    validators=self.validators,
+                    identity_seed=candidate,
+                )
+            except Exception:
+                continue
+            if result == stored_result:
+                return candidate
+        return current_request_id or ""
 
     def _version_snapshot(
         self,
@@ -679,6 +763,12 @@ class SavedPlanService:
             submission,
             rider_decisions,
             rule_set,
+            identity_seed=self._identity_seed_for_version(
+                plan_id,
+                plan,
+                current_version,
+                rule_set,
+            ),
             rule_reference=current_version["rule_set_reference"],
         )
         version_number = plan["current_version_number"] + 1
@@ -823,6 +913,12 @@ class SavedPlanService:
             body["rider_decisions"],
             rule_set,
             rule_reference=current_version["rule_set_reference"],
+            identity_seed=self._identity_seed_for_version(
+                plan_id,
+                plan,
+                current_version,
+                rule_set,
+            ),
         )
         updated_version = deepcopy(current_version)
         updated_version["scheduling_result"] = deepcopy(result)

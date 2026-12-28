@@ -101,6 +101,13 @@ sets and manual session feedback records. Fixed fixture IDs/timestamps supplied 
 overridden on save and never reused for new records. The pure engine/scheduling mechanics remain
 deterministic for identical inputs; only application records receive fresh IDs/time.
 
+Session/alternative IDs derive from a per-plan identity seed: a new plan uses its planning request's
+`request_id` (retaining pre-existing behavior/IDs), and adjustments inherit the seed that reproduces
+the superseded version's stored result IDs. Unchanged placements therefore keep stable
+`session_key`/`alternative_id` values across versions, while populated databases created before
+migration 003 keep their stored IDs for decisions, feedback and adjustment carry-forward without
+rewriting version rows. See `MANUAL_SESSION_FEEDBACK.md`.
+
 ### Rider-only notes
 
 `strip_rider_notes` removes any `notes`/`*notes` keys recursively (including `availability_notes` and

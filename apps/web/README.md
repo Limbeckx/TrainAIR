@@ -41,10 +41,12 @@ TrainAIR application.
   plan requires a change reason and creates version 2 while version 1 stays unchanged.
 - Manual session status/RPE feedback for confirmed calendar placements (issue #63, US-029/US-030):
   status control (Scheduled, Completed, Skipped, Missed), optional whole-number RPE 1–10 with
-  explicit clear operation, per-card Saving/Saved/Save failed + Retry, weekly scheduled/completed/
-  skipped/missed counts, persistence across reload/API restart, read-only historical display, and
-  carry-forward on adjustment only when session identity and confirmed placement remain unchanged.
-  No training-load, progression, adaptation or activity-matching behavior is included.
+  explicit clear operation, per-card Saving/Saved/Save failed + Retry (Retry refreshes the latest
+  plan revision before resubmitting so a 409 conflict can be retried safely), weekly scheduled/
+  completed/skipped/missed counts, persistence across reload/API restart, read-only historical
+  display, and carry-forward on adjustment only when session identity and confirmed placement remain
+  unchanged (per-plan identity seed inheritance preserves pre-existing stored IDs). No training-load,
+  progression, adaptation or activity-matching behavior is included.
 - Onboarding-to-calendar flow that posts the explicit planning request and rider decisions, shows
   scheduling conflicts, and lets the rider adjust inputs or explicitly choose/confirm/decline
   returned alternatives. It never silently moves, resizes, ranks or preselects sessions.

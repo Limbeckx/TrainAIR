@@ -70,7 +70,7 @@ Requirement IDs below come from the supplied user stories and matching issue met
 | `scheduling-result.schema.json` | Application scheduling conflict/rider-confirmation result and invariants | D04, D12, NFR-MOD-01, US-010/012/034 | AV-03, AV-05–AV-10; PR #54 approval |
 | `saved-plan.schema.json` | Saved single-rider plan record with status, timestamps, rule-set reference and version summaries | D04, D10, Section 12, US-036, US-041; issue #61 | US-036, US-041 |
 | `plan-version.schema.json` | Validated saved-plan version snapshot; current version mutable for decisions until superseded, earlier versions immutable/read-only | D04, D10, D12, US-036, US-041; issue #61 | US-036, US-041 |
-| `session-feedback.schema.json` | Manual rider-reported session status (`scheduled`/`completed`/`skipped`/`missed`) and optional RPE 1–10 per confirmed placement; not activity-matched completion | D04, D10, Section 8.1, US-029, US-030; issue #63 | US-029, US-030 |
+| `session-feedback.schema.json` | Manual rider-reported session status (`scheduled`/`completed`/`skipped`/`missed`) and optional RPE 1–10 per confirmed placement; not activity-matched completion | D04, D10, Section 8.5, US-029, US-030; issue #63 | US-029, US-030 |
 
 Cross-cutting modular and security boundaries also trace to US-041–US-045 / #41–#45: D02, D04, NFR-SEC-01, NFR-STUB-01, NFR-MOD-01, Section 11, and O10/O11/O13 as supplied by those issues.
 
