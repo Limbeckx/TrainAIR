@@ -210,22 +210,51 @@ function response(status, payload) {
   };
 }
 
+function mockHash(text) {
+  let value = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    value ^= text.charCodeAt(index);
+    value = Math.imul(value, 0x01000193) >>> 0;
+  }
+  return `sha256:${value.toString(16).padStart(8, '0').repeat(8)}`;
+}
+
 function resultWithDecision(result, decisions) {
   const selectedByConflict = new Map(decisions.confirmations.map((item) => [item.conflict_id, item]));
+  const confirmations = result.confirmations.map((confirmation) => {
+    const decision = selectedByConflict.get(confirmation.conflict_id);
+    if (!decision) return confirmation;
+    return {
+      ...confirmation,
+      status: decision.status,
+      explicit_rider_confirmation: decision.explicit_rider_confirmation,
+      ...(decision.status === 'confirmed' ? { confirmed_at: decision.confirmed_at } : {}),
+      ...(decision.selected_alternative_id ? { selected_alternative_id: decision.selected_alternative_id } : {}),
+    };
+  });
+  const allConfirmed = confirmations.length > 0 && confirmations.every((item) => item.status === 'confirmed');
+  const conflicts = allConfirmed
+    ? [{
+      conflict_id: 'conflict-engine-gate',
+      kind: 'resolved_slot_engine_contract_unavailable',
+      blocks_scheduling: true,
+      rider_action: 'resolve_blocking_condition',
+      requires_explicit_rider_confirmation: false,
+      requires_alternative_selection: false,
+      reason_code: 'RESOLVED_SLOT_ENGINE_INPUT_CONTRACT_NOT_APPROVED',
+      message: 'Scheduling mechanics are synthetic/test-only and ready_for_engine is unreachable in runtime.',
+    }, ...result.conflicts]
+    : result.conflicts;
   return {
     ...result,
     result_id: `result-after-${decisions.confirmations.length}`,
-    confirmations: result.confirmations.map((confirmation) => {
-      const decision = selectedByConflict.get(confirmation.conflict_id);
-      if (!decision) return confirmation;
-      return {
-        ...confirmation,
-        status: decision.status,
-        explicit_rider_confirmation: decision.explicit_rider_confirmation,
-        ...(decision.status === 'confirmed' ? { confirmed_at: decision.confirmed_at } : {}),
-        ...(decision.selected_alternative_id ? { selected_alternative_id: decision.selected_alternative_id } : {}),
-      };
-    }),
+    input_hash: mockHash(JSON.stringify(decisions.confirmations.map((item) => [
+      item.conflict_id, item.status, item.selected_alternative_id || null,
+    ]))),
+    status: allConfirmed ? 'blocked' : 'confirmation_required',
+    conflicts,
+    confirmations,
+    placement_alternatives: result.placement_alternatives,
   };
 }
 
@@ -234,6 +263,8 @@ function createMockApi({
   submissionSeed = 0,
   feedbackFailures = 0,
   feedbackConflicts = 0,
+  generationFailures = 0,
+  generationConflicts = 0,
 } = {}) {
   const state = {
     currentVersion: makeVersion({ result: { ...initialResult(), status: initialStatus } }),
@@ -247,11 +278,115 @@ function createMockApi({
     feedbackCounter: 0,
     failFeedback: feedbackFailures,
     feedbackConflicts,
+    versionGenerations: { 1: [], 2: [] },
+    generationCounter: 0,
+    failGeneration: generationFailures,
+    generationConflicts,
   };
   state.currentPlan = makePlan(state.currentVersion);
   state.plans = [state.currentPlan];
   state.versionSnapshots[1] = structuredClone(state.currentVersion);
   let submissionCounter = submissionSeed;
+
+  function latestGenerationFor(version, plan, { record } = {}) {
+    const versionGenerations = state.versionGenerations[version.version_number] || [];
+    const raw = record || versionGenerations[versionGenerations.length - 1];
+    if (!raw) return null;
+    return {
+      ...raw,
+      draft: true,
+      stale: raw.scheduling_input_hash !== version.scheduling_result.input_hash,
+      read_only: raw.version_id !== plan.current_version_id,
+    };
+  }
+
+  function buildMockGeneration() {
+    const result = state.currentVersion.scheduling_result;
+    const alternatives = result.placement_alternatives || [];
+    const confirmed = (result.confirmations || [])
+      .filter((confirmation) => confirmation.status === 'confirmed' && confirmation.selected_alternative_id)
+      .map((confirmation) => alternatives.find(
+        (item) => item.alternative_id === confirmation.selected_alternative_id,
+      ))
+      .filter(Boolean);
+    const resolvedSlots = confirmed.map((alternative, index) => ({
+      session_key: alternative.session_key,
+      alternative_id: alternative.alternative_id,
+      week: alternative.week,
+      family: index === 0 ? 'endurance' : 'threshold_development',
+      template_index: index,
+      scheduled_date: alternative.scheduled_date,
+      duration_minutes: alternative.duration_minutes,
+      duration_source: alternative.duration_source,
+      environment: alternative.environment,
+    }));
+    const sessions = resolvedSlots.map((slot) => ({
+      rider_id: RIDER_ID,
+      session_id: `generated-session-${slot.session_key}`,
+      workout_id: `generated-workout-${slot.session_key}`,
+      session_key: slot.session_key,
+      scheduled_date: slot.scheduled_date,
+      duration_minutes: slot.duration_minutes,
+      environment: slot.environment,
+      purpose: `Endurance draft ${slot.session_key}`,
+      session_intent: 'endurance',
+      session_family: slot.family,
+      target_power_range: { low: 0.56, high: 0.75 },
+      intensity: { power_ftp_fraction: 0.655 },
+      zone: 'zone_2',
+      zone_label: 'Zone 2 · Endurance',
+      synthetic: true,
+      test_only: true,
+    }));
+    const workouts = sessions.map((session) => ({
+      rider_id: RIDER_ID,
+      workout_id: session.workout_id,
+      canonical_version: '0.1.0-test',
+      name: `Synthetic draft ${session.session_key}`,
+      steps: [{
+        order: 1,
+        step_type: 'synthetic_steady',
+        duration_seconds: session.duration_minutes * 60,
+        target: { power_ftp_fraction: 0.655 },
+      }],
+      synthetic: true,
+      test_only: true,
+    }));
+    state.generationCounter += 1;
+    return {
+      generation_id: `generation-${state.generationCounter}`,
+      plan_id: state.currentPlan.plan_id,
+      version_id: state.currentVersion.version_id,
+      version_number: state.currentVersion.version_number,
+      rider_id: RIDER_ID,
+      engine_input: {
+        planning_reference: {
+          plan_id: state.currentPlan.plan_id,
+          plan_version_id: state.currentVersion.version_id,
+          plan_version_number: state.currentVersion.version_number,
+          scheduling_result_id: result.result_id,
+          scheduling_input_hash: result.input_hash,
+        },
+        resolved_slots: resolvedSlots,
+      },
+      engine_output: {
+        status: 'generated',
+        synthetic: true,
+        test_only: true,
+        sessions,
+        workouts,
+        diagnostics: [],
+      },
+      input_hash: mockHash(JSON.stringify(resolvedSlots)),
+      scheduling_input_hash: result.input_hash,
+      actionability_assessment: {
+        actionable: false,
+        blockers: ['SYNTHETIC_TEST_FIXTURE'],
+        diagnostic_classifications: [],
+      },
+      created_at: '2027-01-02T10:50:00.000Z',
+    };
+  }
 
   const fetchMock = vi.fn(async (url, options = {}) => {
     const method = options.method || 'GET';
@@ -280,6 +415,7 @@ function createMockApi({
           version_id: state.currentVersion.version_id,
           revision: state.currentPlan.revision,
           session_feedback: state.currentFeedback,
+          latest_generation: latestGenerationFor(state.currentVersion, state.currentPlan),
         });
       }
       const newVersion = makeVersion({
@@ -308,6 +444,7 @@ function createMockApi({
       state.currentFeedback = [];
       state.versionFeedback[2] = [];
       state.versionSnapshots[2] = structuredClone(newVersion);
+      state.versionGenerations[2] = [];
       state.plans = [plan];
       return response(200, {
         scheduling_result: newVersion.scheduling_result,
@@ -319,6 +456,7 @@ function createMockApi({
         version_id: newVersion.version_id,
         revision: plan.revision,
         session_feedback: [],
+        latest_generation: null,
       });
     }
     if (url === '/api/plans/plan-1/decisions' && method === 'POST') {
@@ -341,6 +479,7 @@ function createMockApi({
         version_id: version.version_id,
         revision: plan.revision,
         session_feedback: state.currentFeedback,
+        latest_generation: latestGenerationFor(version, plan),
       });
     }
     if (url === '/api/plans/plan-1/session-feedback' && method === 'POST') {
@@ -419,6 +558,57 @@ function createMockApi({
         version_id: state.currentVersion.version_id,
         revision: plan.revision,
         session_feedback: state.currentFeedback,
+        latest_generation: latestGenerationFor(state.currentVersion, plan),
+      });
+    }
+    if (url === '/api/plans/plan-1/generate' && method === 'POST') {
+      state.requests.push({ url, body });
+      if (state.failGeneration > 0) {
+        state.failGeneration -= 1;
+        return response(500, { error: 'internal_error', message: 'Simulated generation failure.' });
+      }
+      if (state.generationConflicts > 0) {
+        state.generationConflicts -= 1;
+        const bumped = {
+          ...state.currentPlan,
+          revision: state.currentPlan.revision + 1,
+          updated_at: '2027-01-02T10:44:00.000Z',
+        };
+        state.currentPlan = bumped;
+        state.plans = [bumped];
+        return response(409, { error: 'conflict', message: 'saved plan revision does not match expected revision' });
+      }
+      if (body.expected_revision !== state.currentPlan.revision) {
+        return response(409, { error: 'conflict', message: 'saved plan revision does not match expected revision' });
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'engine_input') || Object.prototype.hasOwnProperty.call(body, 'engine_output')) {
+        return response(400, { error: 'invalid_request_shape', message: 'Generated inputs are derived server-side.' });
+      }
+      const record = buildMockGeneration();
+      state.versionGenerations[state.currentVersion.version_number] = [
+        ...(state.versionGenerations[state.currentVersion.version_number] || []),
+        record,
+      ];
+      const plan = {
+        ...state.currentPlan,
+        revision: state.currentPlan.revision + 1,
+        updated_at: '2027-01-02T10:50:00.000Z',
+      };
+      state.currentPlan = plan;
+      state.plans = [plan];
+      const latest = latestGenerationFor(state.currentVersion, plan, { record });
+      return response(200, {
+        scheduling_result: state.currentVersion.scheduling_result,
+        assessment_placeholders: state.currentVersion.assessment_placeholders,
+        plan,
+        current_version: state.currentVersion,
+        plan_id: plan.plan_id,
+        version_number: state.currentVersion.version_number,
+        version_id: state.currentVersion.version_id,
+        revision: plan.revision,
+        session_feedback: state.currentFeedback,
+        latest_generation: latest,
+        generation: latest,
       });
     }
     if (url === '/api/plans' && method === 'GET') {
@@ -429,6 +619,7 @@ function createMockApi({
         plan: state.currentPlan,
         current_version: state.currentVersion,
         session_feedback: state.currentFeedback,
+        latest_generation: latestGenerationFor(state.currentVersion, state.currentPlan),
       });
     }
     const versionMatch = url.match(/^\/api\/plans\/plan-1\/versions\/(\d+)$/);
@@ -440,6 +631,7 @@ function createMockApi({
         version: snapshot,
         read_only: Number(versionMatch[1]) !== Number(state.currentPlan.current_version_number),
         session_feedback: state.versionFeedback[Number(versionMatch[1])] || [],
+        latest_generation: latestGenerationFor(snapshot, state.currentPlan),
       });
     }
     return response(404, { error: 'not_found' });
@@ -907,5 +1099,140 @@ describe('Saved plans, resume and version history', () => {
     expect(await screen.findByText(/Unable to load saved plans/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByText(/No saved plans yet/i)).toBeInTheDocument();
+  });
+
+  it('generates draft workouts on confirmed dates, retries failure, survives reload, and marks stale after decision changes', async () => {
+    const user = userEvent.setup();
+    const { state } = createMockApi({ generationFailures: 1 });
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findAllByTestId(/^candidate-card-/)).toHaveLength(4);
+
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    const confirmedCard = await screen.findByTestId('candidate-card-alt-a-mon');
+    await within(confirmedCard).findByText('confirmed');
+
+    await user.click(screen.getByRole('button', { name: /^generate draft$/i }));
+    expect(await screen.findByTestId('generation-error')).toHaveTextContent(/Generate draft failed/i);
+    expect(screen.getByRole('button', { name: /retry generate/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /retry generate/i }));
+    expect(await screen.findByText('Draft saved')).toBeInTheDocument();
+    const generatedCard = screen.getByTestId('candidate-card-alt-a-mon');
+    const panel = await within(generatedCard).findByLabelText('Generated draft workout');
+    expect(panel).toHaveTextContent(/Synthetic draft session-a/);
+    expect(panel).toHaveTextContent(/Endurance draft session-a/);
+    expect(panel).toHaveTextContent(/2027-01-04/);
+    expect(panel).toHaveTextContent(/45 min/);
+    expect(panel).toHaveTextContent(/56–75% FTP/);
+    expect(panel).toHaveTextContent(/Draft\/test-only/);
+    expect(within(screen.getByTestId('candidate-card-alt-a-tue')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('candidate-card-alt-b-wed')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('candidate-card-alt-b-thu')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^regenerate draft$/i })).toBeInTheDocument();
+    expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/generate')).toHaveLength(2);
+
+    // Status/RPE feedback must not make the generation stale.
+    await user.selectOptions(within(generatedCard).getByLabelText(/status$/i), 'completed');
+    await user.click(within(generatedCard).getByRole('button', { name: /save session feedback/i }));
+    await within(generatedCard).findByText(/^Saved$/);
+    expect(screen.queryByTestId('generation-stale')).not.toBeInTheDocument();
+    expect(within(generatedCard).getByLabelText('Generated draft workout')).toBeInTheDocument();
+
+    // Reload restores the saved generation and workouts.
+    cleanup();
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    const reloadedCard = await screen.findByTestId('candidate-card-alt-a-mon');
+    expect(await within(reloadedCard).findByLabelText('Generated draft workout')).toHaveTextContent(/Synthetic draft session-a/);
+    expect(screen.getByRole('button', { name: /^regenerate draft$/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('generation-stale')).not.toBeInTheDocument();
+
+    // A scheduling decision change marks the generation stale and hides stale workouts.
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-06/i }));
+    const stale = await screen.findByTestId('generation-stale');
+    expect(stale).toHaveTextContent(/stale because scheduling decisions changed/i);
+    expect(screen.queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^regenerate draft$/i }));
+    expect(await screen.findByText('Draft saved')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(screen.getByTestId('candidate-card-alt-a-mon')).getByLabelText('Generated draft workout')).toBeInTheDocument();
+      expect(within(screen.getByTestId('candidate-card-alt-b-wed')).getByLabelText('Generated draft workout')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('generation-stale')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('candidate-card-alt-a-tue')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('candidate-card-alt-b-thu')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+  });
+
+  it('generates a draft after confirming all calendar placements and keeps confirmed cards visible', async () => {
+    const user = userEvent.setup();
+    createMockApi();
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findAllByTestId(/^candidate-card-/)).toHaveLength(4);
+    expect(screen.getByRole('button', { name: /^generate draft$/i })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    await within(await screen.findByTestId('candidate-card-alt-a-mon')).findByText('confirmed');
+    expect(screen.getByRole('button', { name: /^generate draft$/i })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-06/i }));
+    const cardB = await screen.findByTestId('candidate-card-alt-b-wed');
+    await within(cardB).findByText('confirmed');
+
+    // All selections confirmed still blocks runtime ready_for_engine but preserves
+    // confirmed cards/placement context for draft generation.
+    expect(screen.getByText(/Status: blocked/)).toBeInTheDocument();
+    expect(screen.getByTestId('candidate-card-alt-a-mon')).toBeInTheDocument();
+    expect(screen.getByTestId('candidate-card-alt-b-wed')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^generate draft$/i }));
+    expect(await screen.findByText('Draft saved')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(screen.getByTestId('candidate-card-alt-a-mon')).getByLabelText('Generated draft workout')).toHaveTextContent(/Synthetic draft session-a/);
+      expect(within(screen.getByTestId('candidate-card-alt-b-wed')).getByLabelText('Generated draft workout')).toHaveTextContent(/Synthetic draft session-b/);
+    });
+    expect(within(screen.getByTestId('candidate-card-alt-a-tue')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('candidate-card-alt-b-thu')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+  });
+
+  it('starts a new version without a generation and shows earlier generations read-only', async () => {
+    const user = userEvent.setup();
+    createMockApi({ submissionSeed: 1 });
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findAllByTestId(/^candidate-card-/)).toHaveLength(4);
+
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    const confirmedCard = await screen.findByTestId('candidate-card-alt-a-mon');
+    await within(confirmedCard).findByText('confirmed');
+    await user.click(screen.getByRole('button', { name: /^generate draft$/i }));
+    expect(await screen.findByText('Draft saved')).toBeInTheDocument();
+    expect(within(screen.getByTestId('candidate-card-alt-a-mon')).getByLabelText('Generated draft workout')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /adjust inputs/i }));
+    await user.clear(screen.getByLabelText(/max sessions per week/i));
+    await user.type(screen.getByLabelText(/max sessions per week/i), '5');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
+    await user.type(screen.getByLabelText(/change reason/i), 'Regenerate on version 2');
+    await user.click(screen.getByRole('button', { name: /confirm adjustment and create new version/i }));
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Saved plan details')).toHaveTextContent(/Version 2/);
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /^generate draft$/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /saved plans/i }));
+    expect(await screen.findByRole('heading', { name: /saved plans/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /open version 1 \(read-only\)/i }));
+    expect(await screen.findByText(/Viewing version 1/i)).toBeInTheDocument();
+    const historicalCard = await screen.findByTestId('candidate-card-alt-a-mon');
+    expect(within(historicalCard).getByLabelText('Generated draft workout')).toHaveTextContent(/Synthetic draft session-a/);
+    expect(screen.queryByRole('button', { name: /generate draft|regenerate draft/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('generation-stale')).not.toBeInTheDocument();
   });
 });

@@ -651,14 +651,91 @@
       },
       "then": {
         "properties": {
-          "confirmations": {
-            "maxItems": 0
-          },
-          "placement_alternatives": {
-            "maxItems": 0
-          },
           "planned_slots": {
             "maxItems": 0
+          }
+        },
+        "if": {
+          "anyOf": [
+            {
+              "properties": {
+                "confirmations": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "confirmations"
+              ]
+            },
+            {
+              "properties": {
+                "placement_alternatives": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "placement_alternatives"
+              ]
+            }
+          ]
+        },
+        "then": {
+          "properties": {
+            "conflicts": {
+              "allOf": [
+                {
+                  "contains": {
+                    "properties": {
+                      "kind": {
+                        "const": "resolved_slot_engine_contract_unavailable"
+                      },
+                      "blocks_scheduling": {
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "blocks_scheduling"
+                    ]
+                  }
+                },
+                {
+                  "not": {
+                    "contains": {
+                      "properties": {
+                        "kind": {
+                          "not": {
+                            "const": "resolved_slot_engine_contract_unavailable"
+                          }
+                        },
+                        "blocks_scheduling": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "blocks_scheduling"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "confirmations": {
+              "items": {
+                "properties": {
+                  "status": {
+                    "const": "confirmed"
+                  },
+                  "explicit_rider_confirmation": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "confirmed_at"
+                ]
+              }
+            }
           }
         }
       }

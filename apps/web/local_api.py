@@ -51,6 +51,7 @@ PLAN_PATH_RE = re.compile(r"^/api/plans/([^/]+)$")
 PLAN_VERSION_PATH_RE = re.compile(r"^/api/plans/([^/]+)/versions/([^/]+)$")
 PLAN_DECISIONS_PATH_RE = re.compile(r"^/api/plans/([^/]+)/decisions$")
 SESSION_FEEDBACK_PATH_RE = re.compile(r"^/api/plans/([^/]+)/session-feedback$")
+PLAN_GENERATE_PATH_RE = re.compile(r"^/api/plans/([^/]+)/generate$")
 
 
 def _reject_non_finite_json(value: str) -> Any:
@@ -247,6 +248,12 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
             plan_id = unquote(match.group(1))
             payload = self._read_json_body()
             self._send_json(200, self.local_server.service.save_rider_decisions(plan_id, payload))
+            return
+        match = PLAN_GENERATE_PATH_RE.match(path)
+        if match:
+            plan_id = unquote(match.group(1))
+            payload = self._read_json_body()
+            self._send_json(200, self.local_server.service.generate_draft(plan_id, payload))
             return
         match = SESSION_FEEDBACK_PATH_RE.match(path)
         if match:

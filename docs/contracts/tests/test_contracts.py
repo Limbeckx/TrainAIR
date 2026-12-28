@@ -21,7 +21,7 @@ CONTRACTS = [
 SCHEMA_VERSIONS = {
     "planning-request": "0.4.0",
     "scheduling-result": "0.2.0",
-    "engine-input": "0.2.0-draft",
+    "engine-input": "0.3.0-draft",
     "saved-plan": "0.1.0",
     "plan-version": "0.1.0",
     "session-feedback": "0.1.0",
@@ -361,6 +361,54 @@ def test_engine_output_requires_input_hash_even_with_input_reference(validators)
     assert not validators["engine-output"].is_valid(reference_only)
 
 
+def test_engine_input_resolved_slots_and_planning_reference_contract(validators):
+    schema = load_schema("engine-input")
+    assert schema["x-contract-version"] == "0.3.0-draft"
+    examples = load_examples("valid")["engine-input"]
+    legacy = next(example for example in examples if "resolved_slots" not in example)
+    assert validators["engine-input"].is_valid(legacy)
+    resolved = next(example for example in examples if "resolved_slots" in example)
+    assert validators["engine-input"].is_valid(resolved)
+    assert set(schema["properties"]) >= {"resolved_slots", "planning_reference"}
+
+    missing_reference = deepcopy(resolved)
+    del missing_reference["planning_reference"]
+    assert not validators["engine-input"].is_valid(missing_reference)
+    missing_slots = deepcopy(resolved)
+    del missing_slots["resolved_slots"]
+    assert not validators["engine-input"].is_valid(missing_slots)
+    both_ids = deepcopy(resolved)
+    both_ids["resolved_slots"][0]["slot_id"] = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    assert not validators["engine-input"].is_valid(both_ids)
+    neither_id = deepcopy(resolved)
+    del neither_id["resolved_slots"][0]["alternative_id"]
+    assert not validators["engine-input"].is_valid(neither_id)
+    for field in ("session_key", "week", "family", "template_index", "scheduled_date", "duration_minutes", "duration_source", "environment"):
+        missing = deepcopy(resolved)
+        del missing["resolved_slots"][0][field]
+        assert not validators["engine-input"].is_valid(missing), field
+    bad_environment = deepcopy(resolved)
+    bad_environment["resolved_slots"][0]["environment"] = "underwater"
+    assert not validators["engine-input"].is_valid(bad_environment)
+    bad_duration = deepcopy(resolved)
+    bad_duration["resolved_slots"][0]["duration_minutes"] = 0
+    assert not validators["engine-input"].is_valid(bad_duration)
+    bad_reference = deepcopy(resolved)
+    bad_reference["planning_reference"]["scheduling_input_hash"] = "not-a-hash"
+    assert not validators["engine-input"].is_valid(bad_reference)
+
+    session = deepcopy(load_examples("valid")["training-session"][0])
+    session.update({
+        "session_key": "synthetic-session-1",
+        "session_family": "endurance",
+        "environment": "indoor",
+        "template_reference": {"week": 1, "family": "endurance", "variant": "sweet_spot", "template_index": 0},
+    })
+    assert validators["training-session"].is_valid(session)
+    session["environment"] = "underwater"
+    assert not validators["training-session"].is_valid(session)
+
+
 def test_engine_input_recent_riding_structured_experience_and_removed_fields(validators):
     schema = load_schema("engine-input")
     recent = schema["properties"]["recent_riding"]
@@ -495,6 +543,59 @@ def test_scheduling_result_conditional_schema_invariants():
     pending_with_slots = deepcopy(pending)
     pending_with_slots["planned_slots"] = [deepcopy(ready["planned_slots"][0])]
     assert not validator.is_valid(pending_with_slots)
+
+    terminal_confirmed = deepcopy(pending)
+    terminal_confirmed["status"] = "blocked"
+    terminal_confirmed["conflicts"] = [{
+        "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "kind": "resolved_slot_engine_contract_unavailable",
+        "blocks_scheduling": True,
+        "rider_action": "resolve_blocking_condition",
+        "requires_explicit_rider_confirmation": False,
+        "requires_alternative_selection": False,
+        "reason_code": "RESOLVED_SLOT_ENGINE_INPUT_CONTRACT_NOT_APPROVED",
+        "message": "Synthetic engine gate with preserved confirmed placement context.",
+    }, *terminal_confirmed["conflicts"]]
+    conflict_by_id = {
+        item["conflict_id"]: item for item in terminal_confirmed["conflicts"]
+    }
+    alternatives_by_session = {}
+    for alternative in terminal_confirmed["placement_alternatives"]:
+        alternatives_by_session.setdefault(alternative["session_key"], []).append(alternative)
+    updated_confirmations = []
+    for item in terminal_confirmed["confirmations"]:
+        conflict = conflict_by_id[item["conflict_id"]]
+        confirmation = {
+            **item,
+            "status": "confirmed",
+            "explicit_rider_confirmation": True,
+            "confirmed_at": "2027-01-02T10:00:00Z",
+        }
+        if conflict.get("requires_alternative_selection"):
+            confirmation["selected_alternative_id"] = alternatives_by_session[
+                conflict["planned_session_key"]
+            ][0]["alternative_id"]
+        updated_confirmations.append(confirmation)
+    terminal_confirmed["confirmations"] = updated_confirmations
+    assert validator.is_valid(terminal_confirmed)
+    no_engine_gate = deepcopy(terminal_confirmed)
+    no_engine_gate["conflicts"] = [
+        item for item in no_engine_gate["conflicts"]
+        if item["kind"] != "resolved_slot_engine_contract_unavailable"
+    ]
+    assert not validator.is_valid(no_engine_gate)
+    mixed_blocking = deepcopy(terminal_confirmed)
+    mixed_blocking["conflicts"].append({
+        "conflict_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "kind": "hard_constraint",
+        "blocks_scheduling": True,
+        "rider_action": "adjust_schedule",
+        "requires_explicit_rider_confirmation": False,
+        "requires_alternative_selection": False,
+        "reason_code": "SYNTHETIC_HARD_BLOCK",
+        "message": "Synthetic mixed blocking conflict.",
+    })
+    assert not validator.is_valid(mixed_blocking)
 
     non_blocking_hard = deepcopy(pending)
     non_blocking_hard["conflicts"] = [{

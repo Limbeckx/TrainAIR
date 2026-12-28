@@ -22,8 +22,12 @@ from trainair_actionability import ActionabilityAssessment, assess_actionability
 from trainair_contracts import ValidatedEngine, make_contract_validators
 from trainair_engine import deterministic_id
 from trainair_rules import load_rule_set
+from trainair_submission_values import (
+    CONTROL_FIELDS,
+    OnboardingMappingError,
+    effective_onboarding_values,
+)
 
-CONTROL_FIELDS = frozenset({"removed_fields", "adult_confirmed"})
 PROFILE_FIELDS = ("display_name", "email")
 AVAILABILITY_FIELDS = (
     "availability_minutes",
@@ -70,15 +74,6 @@ def diagnostic(
     if fields is not None:
         item["fields"] = list(fields)
     return item
-
-
-class OnboardingMappingError(ValueError):
-    """Raised when a submission cannot be mapped without silent repair."""
-
-    def __init__(self, diagnostics: list[dict[str, Any]]):
-        self.diagnostics = sorted(diagnostics, key=lambda item: (item["code"], item["message"]))
-        details = "; ".join(f"{item['code']}: {item['message']}" for item in self.diagnostics)
-        super().__init__(details)
 
 
 @dataclass(frozen=True)
@@ -247,68 +242,6 @@ def _validate_submission(
 
     if failures:
         raise OnboardingMappingError(failures)
-
-
-def _effective_values(submission: dict[str, Any]) -> dict[str, Any]:
-    imported = submission.get("imported_values")
-    corrections = submission.get("rider_corrections")
-    if not isinstance(imported, dict):
-        raise _fail(diagnostic(
-            "IMPORTED_VALUES_REQUIRED",
-            "imported_values must be a JSON object",
-            source="onboarding-submission.schema.json",
-        ))
-    if not isinstance(corrections, dict):
-        raise _fail(diagnostic(
-            "RIDER_CORRECTIONS_REQUIRED",
-            "rider_corrections must be a JSON object",
-            source="onboarding-submission.schema.json",
-        ))
-
-    removed_raw = corrections.get("removed_fields", [])
-    if not isinstance(removed_raw, list) or any(
-        not isinstance(field, str) or not field for field in removed_raw
-    ):
-        raise _fail(diagnostic(
-            "INVALID_REMOVED_FIELDS",
-            "rider_corrections.removed_fields must be an array of non-empty field names",
-            source="onboarding-submission.schema.json",
-        ))
-    removed = set(removed_raw)
-    if removed & CONTROL_FIELDS:
-        raise _fail(diagnostic(
-            "REMOVED_CONTROL_FIELD",
-            "removed_fields cannot contain control keys: "
-            + ", ".join(sorted(removed & CONTROL_FIELDS)),
-            source="US-004",
-        ))
-
-    corrected_fields = {field for field in corrections if field not in CONTROL_FIELDS}
-    conflicts = sorted(removed & corrected_fields)
-    if conflicts:
-        raise _fail(diagnostic(
-            "REMOVED_FIELD_ALSO_CORRECTED",
-            "field cannot be both removed and corrected: " + ", ".join(conflicts),
-            source="US-004",
-        ))
-    unknown_removals = sorted(field for field in removed if field not in imported)
-    if unknown_removals:
-        raise _fail(diagnostic(
-            "REMOVED_FIELD_NOT_IMPORTED",
-            "removed_fields names an absent imported field: " + ", ".join(unknown_removals),
-            source="US-004",
-        ))
-
-    effective = deepcopy(imported)
-    for field in removed:
-        effective.pop(field, None)
-    for field, value in corrections.items():
-        if field in CONTROL_FIELDS:
-            continue
-        effective[field] = deepcopy(value)
-    for field in CONTROL_FIELDS:
-        effective.pop(field, None)
-    return effective
 
 
 def _decimal_number(value: Any, field: str) -> Decimal:
@@ -587,7 +520,7 @@ def _build_mapping(
     _validate_submission(submission, available, rule_set)
     assert isinstance(submission, dict)
     preserved = deepcopy(submission)
-    effective = _effective_values(submission)
+    effective = effective_onboarding_values(submission)
     engine_input, diagnostics, unmapped = _map_fields(submission, effective, rule_set)
 
     input_messages = _schema_messages(available["engine-input"], engine_input)
@@ -604,6 +537,16 @@ def _build_mapping(
         unmapped_fields=unmapped,
         preserved_submission=preserved,
     )
+
+
+def map_confirmed_onboarding_with_rule_set(
+    submission: dict[str, Any],
+    rule_set: dict[str, Any],
+    *,
+    validators: dict[str, Any] | None = None,
+) -> OnboardingMapping:
+    """Map a confirmed submission using an already-loaded verified rule set."""
+    return _build_mapping(submission, rule_set, validators=validators)
 
 
 def map_confirmed_onboarding(

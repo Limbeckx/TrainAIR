@@ -337,6 +337,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           version: payload.current_version,
           readOnly: false,
           sessionFeedback: payload.session_feedback || [],
+          generation: payload.latest_generation ?? null,
         });
         setStep('calendar');
       })
@@ -355,7 +356,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restoreNonce]);
 
-  function handlePlanSaved(planSummary, version, feedback) {
+  function handlePlanSaved(planSummary, version, feedback, generation) {
     if (!planSummary) return;
     setSavedPlan(planSummary);
     const nextVersion = version || currentVersion;
@@ -371,6 +372,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           version: nextVersion,
           readOnly: false,
           sessionFeedback: nextFeedback,
+          generation: generation !== undefined ? generation : (current?.generation ?? null),
         };
       });
     }
@@ -393,6 +395,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       version: payload.current_version,
       readOnly: false,
       sessionFeedback: payload.session_feedback || [],
+      generation: payload.latest_generation ?? null,
     });
     setAdjustingPlan(null);
     setChangeReason('');
@@ -420,6 +423,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       version: payload.version,
       readOnly,
       sessionFeedback: payload.session_feedback || [],
+      generation: payload.latest_generation ?? null,
     });
     setAdjustingPlan(null);
     setChangeReason('');
@@ -441,6 +445,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         version: payload.current_version,
         readOnly: false,
         sessionFeedback: payload.session_feedback || [],
+        generation: payload.latest_generation ?? null,
       });
       setStep('calendar');
     } catch (requestError) {
@@ -474,6 +479,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         version: payload.current_version,
         readOnly: false,
         sessionFeedback: payload.session_feedback || [],
+        generation: payload.latest_generation ?? null,
       });
       setAdjustingPlan(null);
       setChangeReason('');
@@ -800,6 +806,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           version: payload.current_version,
           readOnly: false,
           sessionFeedback: payload.session_feedback || [],
+          generation: payload.latest_generation ?? null,
         });
         setAdjustingPlan(null);
         setChangeReason('');

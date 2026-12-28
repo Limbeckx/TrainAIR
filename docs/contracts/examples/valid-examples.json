@@ -192,6 +192,77 @@
         "restrictions": [],
         "screening_status": "pending"
       }
+    },
+    {
+      "availability": [
+        {
+          "date": "2026-12-27",
+          "duration_minutes": 60
+        }
+      ],
+      "effort_capabilities": {
+        "sensors": [
+          "power"
+        ]
+      },
+      "engine_input_id": "55555555-5555-4555-8555-555555555555",
+      "fitness_metrics": {
+        "ftp_date": "2027-01-01",
+        "ftp_method": "synthetic_method",
+        "ftp_source": "synthetic_field_test",
+        "ftp_watts": 250
+      },
+      "goal": {
+        "created_at": "2026-12-26T10:00:00Z",
+        "duration_weeks": 12,
+        "goal_id": "33333333-3333-4333-8333-333333333335",
+        "goal_type": "get_fit",
+        "rider_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "onboarding_reference": {
+        "submission_id": "44444444-4444-4444-8444-444444444444"
+      },
+      "recent_riding": {
+        "rides_per_week": 3,
+        "structured_experience": "Some structured rides"
+      },
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "rule_set_reference": {
+        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "version": "0.1.0"
+      },
+      "safety_restrictions": {
+        "restrictions": [],
+        "screening_status": "pending"
+      },
+      "planning_reference": {
+        "plan_id": "33333333-3333-4333-8333-333333333333",
+        "plan_version_id": "55555555-5555-4555-8555-555555555555",
+        "plan_version_number": 1,
+        "scheduling_result_id": "77777777-7777-4777-8777-777777777778",
+        "scheduling_input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "resolved_slots": [
+        {
+          "session_key": "synthetic-session-1",
+          "alternative_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "week": 1,
+          "family": "endurance",
+          "template_index": 0,
+          "scheduled_date": "2027-01-06",
+          "duration_minutes": 45,
+          "duration_source": {
+            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "rule_set_version": "0.1.0",
+            "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "approval_status": "test-only",
+            "duration_rule": "session_duration_minutes",
+            "duration_rule_status": "test-only"
+          },
+          "environment": "outdoor"
+        }
+      ]
     }
   ],
   "engine-output": [

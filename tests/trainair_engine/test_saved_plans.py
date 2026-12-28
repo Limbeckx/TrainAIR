@@ -138,7 +138,9 @@ def test_actual_submitted_values_drive_runtime_scheduling_and_fixture_fallback_i
             "rider_corrections.availability_notes": "SECRET_NOTE_VALUE must never persist",
         }
     )
-    saved, plan, payload = create_plan(api, custom)
+    saved, plan, payload = create_plan(api, custom, **{
+        "structured_experience": "Experienced with structured training",
+    })
     assert saved["submission_id"] != "44444444-4444-4444-8444-444444444444"
     assert saved["confirmed_at"] != "2026-12-26T10:10:00Z"
     version = payload["current_version"]
@@ -378,6 +380,7 @@ def test_versions_require_reason_and_retain_previous_version(api):
     ))
     adjusted_plan = make_plan(new_submission["submission_id"], **{
         "hard_constraints.max_sessions_per_week": 6,
+        "structured_experience": "New to structured training",
     })
 
     # Missing change reason is rejected and creates no version.
@@ -498,6 +501,7 @@ def test_current_version_is_mutable_for_decisions_until_superseded(api):
     }))
     adjusted_plan = make_plan(new_submission["submission_id"], **{
         "hard_constraints.max_sessions_per_week": 6,
+        "structured_experience": "New to structured training",
     })
     status, version_two = api.post("/api/schedule", {
         "planning_request": adjusted_plan,

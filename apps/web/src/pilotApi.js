@@ -93,6 +93,21 @@ export async function saveRiderDecisions(planId, riderDecisions, expectedRevisio
   }, fetchImpl, STORAGE_NETWORK_ERROR);
 }
 
+export async function generateDraftPlan(planId, expectedRevision, fetchImpl = fetch) {
+  const payload = await requestJson(`/api/plans/${encodeURIComponent(planId)}/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expected_revision: expectedRevision }),
+  }, fetchImpl, STORAGE_NETWORK_ERROR);
+  if (!payload.generation || !payload.generation.engine_output) {
+    const error = new Error('The local API returned an invalid generation response.');
+    error.code = 'invalid_response';
+    error.diagnostics = [];
+    throw error;
+  }
+  return payload;
+}
+
 export async function saveSessionFeedback(
   planId,
   { sessionIdentity, status, rpe, clearRpe = false, expectedRevision },

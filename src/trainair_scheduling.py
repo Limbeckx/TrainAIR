@@ -28,6 +28,7 @@ from trainair_contracts import make_contract_validators, make_rule_set_validator
 from trainair_engine import deterministic_id
 from trainair_engine.canonical import canonical_hash
 from trainair_engine.rules import RuleSetError, sessions_for_experience, validate_rule_set
+from trainair_submission_values import OnboardingMappingError, effective_onboarding_values
 
 SOURCE = "trainair_scheduling"
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -62,6 +63,42 @@ ENGINE_GATE_MESSAGE = (
     "until a separate resolved-slot engine-input contract is approved; no engine plan, sessions, "
     "or workouts were generated."
 )
+
+
+def planned_session_templates(
+    planning_request: dict[str, Any],
+    rule_set: dict[str, Any],
+    *,
+    duration_minutes: int,
+    identity_seed: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return stable planned-session identities and template identity metadata.
+
+    Template index is the zero-based index in the structured-experience-filtered
+    session-template list used by the scheduling boundary. Session identity is
+    the same deterministic ``session_key`` formula the scheduler uses.
+    """
+    experience = planning_request["structured_experience"]
+    seed = identity_seed or planning_request["request_id"]
+    prototype = rule_set["rules"]["prototype"]
+    specs = sessions_for_experience(prototype["synthetic_plan"], experience)
+    templates: list[dict[str, Any]] = []
+    for index, spec in enumerate(specs):
+        week = spec["week"]
+        family = spec["family"]
+        variant = spec.get("variant", "")
+        session_key = deterministic_id(
+            "planned-session", seed, experience, week, family, variant, duration_minutes, index
+        )
+        templates.append({
+            "session_key": session_key,
+            "week": week,
+            "family": family,
+            "variant": variant,
+            "template_index": index,
+            "duration_minutes": duration_minutes,
+        })
+    return templates
 
 
 def diagnostic(
@@ -198,6 +235,19 @@ def _validate_preserved_submission(submission: Any, request: dict[str, Any], val
         )
     if submission["rider_id"] != request["rider_id"]:
         _fail("SOURCE_SUBMISSION_MISMATCH", "planning request rider_id does not match the preserved source submission", fields=["rider_id"])
+    try:
+        effective = effective_onboarding_values(submission)
+    except OnboardingMappingError as error:
+        _fail("SOURCE_SUBMISSION_INVALID", f"preserved source submission has invalid effective values: {error}")
+        raise AssertionError("unreachable")
+    expected_experience = request.get("structured_experience")
+    actual_experience = effective.get("structured_experience")
+    if expected_experience != actual_experience:
+        _fail(
+            "PLANNING_REQUEST_SUBMISSION_MISMATCH",
+            "planning request structured_experience must match the confirmed onboarding submission effective value",
+            fields=["structured_experience"],
+        )
     return deepcopy(submission)
 
 
@@ -655,22 +705,22 @@ def _evaluate_scheduling(
         )]
         _validate_result_schema(result, available_validators)
         return result
-    planned_sessions = []
-    for index, spec in enumerate(specs):
-        week = spec["week"]
-        family = spec["family"]
-        variant = spec.get("variant", "")
-        session_key = deterministic_id(
-            "planned-session", session_identity_seed, experience, week, family, variant, duration_minutes, index
-        )
-        planned_sessions.append({
-            "session_key": session_key,
-            "week": week,
-            "family": family,
-            "variant": variant,
+    planned_sessions = [
+        {
+            "session_key": template["session_key"],
+            "week": template["week"],
+            "family": template["family"],
+            "variant": template["variant"],
             "duration_minutes": duration_minutes,
-            "index": index,
-        })
+            "index": template["template_index"],
+        }
+        for template in planned_session_templates(
+            planning_request,
+            rule_set,
+            duration_minutes=duration_minutes,
+            identity_seed=session_identity_seed,
+        )
+    ]
     planned_sessions.sort(key=lambda item: (item["week"], item["family"], item["variant"], item["index"]))
 
     session_counts = Counter(item["week"] for item in planned_sessions)
@@ -887,7 +937,9 @@ def _evaluate_scheduling(
         return result
 
     # All known mechanics are resolved, but runtime ready_for_engine is gated until
-    # a separate resolved-slot engine-input contract exists.
+    # production rules and approval gates are resolved. Keep the confirmed placement
+    # context on the blocked result so the calendar and draft generator can consume
+    # only confirmed placements without making ready_for_engine reachable.
     result["status"] = STATUS_BLOCKED
     result["conflicts"] = [_make_conflict(
         request_id,
@@ -898,7 +950,9 @@ def _evaluate_scheduling(
         rider_action=ACTION_RESOLVE,
         requires_explicit_rider_confirmation=False,
         requires_alternative_selection=False,
-    )]
+    )] + conflicts
+    result["confirmations"] = confirmations
+    result["placement_alternatives"] = all_alternatives
     _validate_result_schema(result, available_validators)
     return result
 
@@ -1108,12 +1162,34 @@ def validate_scheduling_result(
     if result["status"] == STATUS_BLOCKED:
         if not any(item["blocks_scheduling"] for item in conflicts):
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result requires at least one blocking conflict")
-        if confirmations:
-            _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result must not contain rider confirmations")
         if slots:
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result must have empty planned_slots")
-        if alternatives:
-            _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result must not expose placement_alternatives")
+        has_engine_gate = any(
+            item["kind"] == KIND_ENGINE_GATE and item["blocks_scheduling"] for item in conflicts
+        )
+        if (confirmations or alternatives) and not has_engine_gate:
+            _fail(
+                "SCHEDULING_RESULT_STATUS_INCONSISTENT",
+                "blocked result may expose placement context only for the engine gate",
+            )
+        if confirmations or alternatives:
+            if any(
+                item["blocks_scheduling"] and item["kind"] != KIND_ENGINE_GATE for item in conflicts
+            ):
+                _fail(
+                    "SCHEDULING_RESULT_STATUS_INCONSISTENT",
+                    "blocked result with placement context cannot contain other blocking conflicts",
+                )
+            if any(
+                item["status"] != "confirmed"
+                or item["explicit_rider_confirmation"] is not True
+                or "confirmed_at" not in item
+                for item in confirmations
+            ):
+                _fail(
+                    "SCHEDULING_RESULT_STATUS_INCONSISTENT",
+                    "blocked engine-gate placement context requires fully confirmed rider confirmations",
+                )
     elif result["status"] == STATUS_CONFIRMATION_REQUIRED:
         if any(item["blocks_scheduling"] for item in conflicts):
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "confirmation_required must not contain blocking conflicts")

@@ -191,6 +191,214 @@ def _generated(engine_input: dict[str, Any], rule_set: dict[str, Any]) -> dict[s
     return result
 
 
+def _resolved_slot_diagnostics(engine_input: dict[str, Any], rule_set: dict[str, Any]) -> list[dict[str, str]]:
+    diagnostics: list[dict[str, str]] = []
+    slots = engine_input.get("resolved_slots")
+    reference = engine_input.get("planning_reference")
+    if not isinstance(reference, dict) or not all(
+        field in reference for field in (
+            "plan_id", "plan_version_id", "plan_version_number",
+            "scheduling_result_id", "scheduling_input_hash",
+        )
+    ):
+        diagnostics.append(diagnostic(
+            "MISSING_PLANNING_REFERENCE",
+            "runtime generation with resolved_slots requires planning_reference metadata",
+            source="engine-input.schema.json",
+        ))
+    if not isinstance(slots, list) or not slots:
+        diagnostics.append(diagnostic(
+            "RESOLVED_SLOTS_EMPTY",
+            "resolved_slots must be a non-empty array for generation",
+            source="engine-input.schema.json",
+        ))
+        return diagnostics
+    experience = _structured_experience(engine_input)
+    if experience not in STRUCTURED_EXPERIENCE_LEVELS:
+        return diagnostics
+    templates = sessions_for_experience(rule_set["rules"]["prototype"]["synthetic_plan"], experience)
+    seen_sessions: set[str] = set()
+    seen_placements: set[str] = set()
+    seen_templates: set[int] = set()
+    for index, slot in enumerate(slots):
+        label = f"resolved_slots[{index}]"
+        if not isinstance(slot, dict):
+            diagnostics.append(diagnostic("INVALID_RESOLVED_SLOT", f"{label} must be an object", source="engine-input.schema.json"))
+            continue
+        session_key = slot.get("session_key")
+        alternative_id = slot.get("alternative_id")
+        slot_id = slot.get("slot_id")
+        if not isinstance(session_key, str) or not session_key:
+            diagnostics.append(diagnostic("INVALID_RESOLVED_SLOT", f"{label} requires session_key", source="engine-input.schema.json"))
+        elif session_key in seen_sessions:
+            diagnostics.append(diagnostic(
+                "DUPLICATE_RESOLVED_SLOT",
+                f"duplicate resolved slot session_key: {session_key}",
+                source="engine-input.schema.json",
+            ))
+        else:
+            seen_sessions.add(session_key)
+        if (alternative_id is None) == (slot_id is None):
+            diagnostics.append(diagnostic(
+                "INVALID_RESOLVED_SLOT",
+                f"{label} requires exactly one of alternative_id or slot_id",
+                source="engine-input.schema.json",
+            ))
+        else:
+            placement_key = f"alt:{alternative_id}" if alternative_id is not None else f"slot:{slot_id}"
+            if placement_key in seen_placements:
+                diagnostics.append(diagnostic(
+                    "DUPLICATE_RESOLVED_SLOT",
+                    f"duplicate resolved slot placement reference: {placement_key}",
+                    source="engine-input.schema.json",
+                ))
+            else:
+                seen_placements.add(placement_key)
+        required = ("week", "family", "template_index", "scheduled_date", "duration_minutes", "duration_source", "environment")
+        missing = [field for field in required if field not in slot]
+        if missing:
+            diagnostics.append(diagnostic(
+                "INVALID_RESOLVED_SLOT",
+                f"{label} is missing required fields: {', '.join(missing)}",
+                source="engine-input.schema.json",
+            ))
+            continue
+        template_index = slot.get("template_index")
+        if isinstance(template_index, bool) or not isinstance(template_index, int):
+            matching = [
+                (idx, spec) for idx, spec in enumerate(templates)
+                if spec["week"] == slot.get("week")
+                and spec["family"] == slot.get("family")
+                and spec.get("variant", "") == slot.get("variant", "")
+            ]
+            if len(matching) > 1:
+                diagnostics.append(diagnostic(
+                    "AMBIGUOUS_TEMPLATE_MATCH",
+                    f"{label} template identity matches multiple templates",
+                    source="engine-input.schema.json",
+                ))
+            elif not matching:
+                diagnostics.append(diagnostic(
+                    "TEMPLATE_NOT_FOUND",
+                    f"{label} template identity does not match a selected template",
+                    source="engine-input.schema.json",
+                ))
+            else:
+                diagnostics.append(diagnostic(
+                    "INVALID_RESOLVED_SLOT",
+                    f"{label} requires an integer template_index",
+                    source="engine-input.schema.json",
+                ))
+            continue
+        if template_index in seen_templates:
+            diagnostics.append(diagnostic(
+                "AMBIGUOUS_TEMPLATE_MATCH",
+                f"{label} duplicates template identity for template_index {template_index}",
+                source="engine-input.schema.json",
+            ))
+            continue
+        seen_templates.add(template_index)
+        candidates = [
+            (idx, spec) for idx, spec in enumerate(templates)
+            if idx == template_index
+            and spec["week"] == slot.get("week")
+            and spec["family"] == slot.get("family")
+            and spec.get("variant", "") == slot.get("variant", "")
+        ]
+        if not candidates:
+            diagnostics.append(diagnostic(
+                "TEMPLATE_NOT_FOUND",
+                f"{label} template identity does not match a selected template",
+                source="engine-input.schema.json",
+            ))
+        elif len(candidates) > 1:
+            diagnostics.append(diagnostic(
+                "AMBIGUOUS_TEMPLATE_MATCH",
+                f"{label} template identity matches multiple templates",
+                source="engine-input.schema.json",
+            ))
+    return diagnostics
+
+
+def _generated_resolved(engine_input: dict[str, Any], rule_set: dict[str, Any]) -> dict[str, Any]:
+    prototype = rule_set["rules"]["prototype"]
+    plan_id = _id("plan", engine_input, rule_set["content_hash"])
+    experience = engine_input["recent_riding"]["structured_experience"]
+    templates = sessions_for_experience(prototype["synthetic_plan"], experience)
+    sessions = []
+    workouts = []
+    for slot in sorted(engine_input["resolved_slots"], key=lambda item: (item["scheduled_date"], item["session_key"])):
+        template_index = slot["template_index"]
+        spec = templates[template_index]
+        target = spec["target_power_range"]
+        midpoint = _midpoint(target["low"], target["high"])
+        zone = classify_power_fraction(midpoint, prototype["boundary_policy"])
+        session_id = _id("session", slot["session_key"])
+        workout_id = _id("workout", session_id)
+        intent = spec.get("variant", spec["family"])
+        template_reference = {
+            "week": spec["week"],
+            "family": spec["family"],
+            "template_index": template_index,
+        }
+        if spec.get("variant"):
+            template_reference["variant"] = spec["variant"]
+        session: dict[str, Any] = {
+            "rider_id": engine_input["rider_id"],
+            "session_id": session_id,
+            "plan_id": plan_id,
+            "plan_version": rule_set["version"],
+            "scheduled_date": slot["scheduled_date"],
+            "purpose": intent,
+            "duration_minutes": slot["duration_minutes"],
+            "intensity": {"power_ftp_fraction": midpoint},
+            "workout_id": workout_id,
+            "status": "scheduled",
+            "version": 1,
+            "session_intent": intent,
+            "session_family": spec["family"],
+            "session_key": slot["session_key"],
+            "environment": slot["environment"],
+            "zone_model": _zone_model(rule_set),
+            "zone": zone["zone"],
+            "zone_label": zone["label"],
+            "target_power_range": deepcopy(target),
+            "template_reference": template_reference,
+            "synthetic": True,
+            "test_only": True,
+        }
+        workout: dict[str, Any] = {
+            "rider_id": engine_input["rider_id"],
+            "workout_id": workout_id,
+            "canonical_version": "0.1.0-test",
+            "name": f"Synthetic {intent}",
+            "steps": [{
+                "order": 1,
+                "step_type": "synthetic_steady",
+                "duration_seconds": slot["duration_minutes"] * 60,
+                "target": {"power_ftp_fraction": midpoint},
+            }],
+            "synthetic": True,
+            "test_only": True,
+        }
+        sessions.append(session)
+        workouts.append(workout)
+    diagnostics = [
+        diagnostic("FEASIBILITY_OPEN", "Feasibility thresholds are not defined; no feasibility conclusion is made."),
+        diagnostic("ASSESSMENT_EXTERNAL_VALIDATION", "FTP assessment placeholders require qualified external validation.", status="external-validation", source="ENG-D05"),
+        diagnostic("SYNTHETIC_TEST_FIXTURE", "Sessions are synthetic test mechanics, not approved training guidance.", status="test-only", source="SYNTHETIC-FIXTURE"),
+    ]
+    result = _base_result(engine_input, rule_set, diagnostics)
+    result.update({
+        "plan_id": plan_id,
+        "plan_version": rule_set["version"],
+        "sessions": sessions,
+        "workouts": workouts,
+        "status": "generated",
+    })
+    return result
+
+
 def generate_plan(
     engine_input: dict[str, Any],
     rule_set: dict[str, Any],
@@ -239,13 +447,18 @@ def generate_plan(
         diagnostics.append(diagnostic("UNRESOLVED_REQUIRED_RULE", "Required numeric rules are unresolved; production plan generation is blocked.", source="ENG-D11"))
     if rules.get("validation_status") != "test_only_complete" or rules.get("synthetic") is not True:
         diagnostics.append(diagnostic("PRODUCTION_RULES_NOT_APPROVED", "Only explicitly marked synthetic test fixtures can exercise planner mechanics.", source="ENG-D10"))
+    if "resolved_slots" in value:
+        diagnostics.extend(_resolved_slot_diagnostics(value, rules))
     if diagnostics:
         result = _blocked(value, rules, diagnostics)
         if output_validator is not None:
             _run_validator(output_validator, result, "engine output")
         return result
     try:
-        result = _generated(value, rules)
+        if "resolved_slots" in value:
+            result = _generated_resolved(value, rules)
+        else:
+            result = _generated(value, rules)
     except ZoneBoundaryError as error:
         result = _blocked(value, rules, [diagnostic("ZONE_BOUNDARY_ERROR", str(error), source="ENG-D03")])
     if output_validator is not None:

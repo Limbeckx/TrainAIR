@@ -176,12 +176,14 @@ def test_local_api_carries_daily_availability_and_structured_experience(local_se
     _api, base = local_server
     counts = {}
     result_ids = set()
-    saved = onboard(base)
     for experience in (
         "New to structured training",
         "Some structured rides",
         "Experienced with structured training",
     ):
+        submission = load(SUBMISSION_FIXTURE)
+        submission["rider_corrections"]["structured_experience"] = experience
+        saved = onboard(base, submission)
         plan = load(PLAN_EXAMPLE)
         plan["source_submission_id"] = saved["submission_id"]
         plan["structured_experience"] = experience
@@ -193,7 +195,7 @@ def test_local_api_carries_daily_availability_and_structured_experience(local_se
             f"{base}/api/schedule",
             {"planning_request": plan, "rider_decisions": {"confirmations": []}},
         )
-        assert status == 200
+        assert status == 200, payload
         result = payload["scheduling_result"]
         assert result["status"] == "confirmation_required"
         alternatives = result["placement_alternatives"]
@@ -211,8 +213,23 @@ def test_local_api_carries_daily_availability_and_structured_experience(local_se
     }
     assert len(result_ids) == 3
 
+    # A planning request cannot silently override the confirmed onboarding profile.
+    saved_default = onboard(base)
+    mismatch_plan = load(PLAN_EXAMPLE)
+    mismatch_plan["source_submission_id"] = saved_default["submission_id"]
+    mismatch_plan["structured_experience"] = "Experienced with structured training"
+    status, payload = post_json(
+        f"{base}/api/schedule",
+        {"planning_request": mismatch_plan, "rider_decisions": {"confirmations": []}},
+    )
+    assert status == 422
+    assert any(
+        item.get("code") == "PLANNING_REQUEST_SUBMISSION_MISMATCH"
+        for item in payload.get("diagnostics", [])
+    )
+
     invalid = load(PLAN_EXAMPLE)
-    invalid["source_submission_id"] = saved["submission_id"]
+    invalid["source_submission_id"] = saved_default["submission_id"]
     invalid["soft_preferences"]["weekday_targets"]["mon"] = -30
     status, payload = post_json(
         f"{base}/api/schedule",
