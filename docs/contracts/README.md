@@ -2,9 +2,9 @@
 
 Draft V1 data contracts for the cycling training app. These remain **schema and documentation drafts**. The deterministic-engine foundation PR adds a pure Python implementation and proposed contract revisions; it is not a production application.
 
-- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.2.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`; saved local persistence contracts `saved-plan` `0.1.0` and `plan-version` `0.1.0`
+- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.2.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`; saved local persistence contracts `saved-plan` `0.1.0` and `plan-version` `0.1.0`; manual session feedback `session-feedback` `0.1.0`
 - Schema dialect: JSON Schema 2020-12
-- Scope: 17 contracts, synthetic examples, documentation, and contract tests
+- Scope: 18 contracts, synthetic examples, documentation, and contract tests
 - Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
 - Requirement traceability: IDs supplied by the user stories and their issue bodies
 
@@ -70,6 +70,7 @@ Requirement IDs below come from the supplied user stories and matching issue met
 | `scheduling-result.schema.json` | Application scheduling conflict/rider-confirmation result and invariants | D04, D12, NFR-MOD-01, US-010/012/034 | AV-03, AV-05–AV-10; PR #54 approval |
 | `saved-plan.schema.json` | Saved single-rider plan record with status, timestamps, rule-set reference and version summaries | D04, D10, Section 12, US-036, US-041; issue #61 | US-036, US-041 |
 | `plan-version.schema.json` | Validated saved-plan version snapshot; current version mutable for decisions until superseded, earlier versions immutable/read-only | D04, D10, D12, US-036, US-041; issue #61 | US-036, US-041 |
+| `session-feedback.schema.json` | Manual rider-reported session status (`scheduled`/`completed`/`skipped`/`missed`) and optional RPE 1–10 per confirmed placement; not activity-matched completion | D04, D10, Section 8.5, US-029, US-030; issue #63 | US-029, US-030 |
 
 Cross-cutting modular and security boundaries also trace to US-041–US-045 / #41–#45: D02, D04, NFR-SEC-01, NFR-STUB-01, NFR-MOD-01, Section 11, and O10/O11/O13 as supplied by those issues.
 
@@ -149,12 +150,24 @@ inputs are adjusted with a change reason. Rider-only notes are excluded from sav
 responses, logs and hashes. Existing `planning-request` 0.4.0 and `scheduling-result` 0.2.0 are
 unchanged. See `docs/engine/SAVED_PLANS.md` and `apps/web/README.md`.
 
+### Manual session status and RPE
+
+Issue #63 introduces the separate active `session-feedback` **0.1.0** contract without changing
+`saved-plan` 0.1.0 or `plan-version` 0.1.0 response shapes. It stores rider-reported manual status
+(`scheduled`, `completed`, `skipped`, `missed`) and optional integer RPE 1–10 for confirmed calendar
+placements only, with explicit clear-RPE semantics (omit `rpe`, never store `null`), source
+version tracking and application-generated IDs/timestamps. Earlier versions stay read-only; current
+versions remain mutable under optimistic revision checks. No training-load, duration × RPE,
+progression, adaptation or activity-matched completion logic is added. See
+`docs/engine/MANUAL_SESSION_FEEDBACK.md`.
+
 ## Out of scope for this PR
 
-No UI, mobile client, production training rules, clinical rules, authentication provider, real
-Strava integration, real Karoo integration, export adapter, or automatic plan mutation is
-implemented. The local single-rider SQLite adapter is prototype persistence only, not a production
-database or multi-rider release.
+No production training rules, clinical rules, authentication provider, real Strava/Karoo integration,
+export adapter, automatic plan mutation, activity import/matching, training-load calculation,
+progression/adaptation recommendation, missed-session stacking, rescheduling, pain/illness workflow or
+production engine generation is implemented. The local single-rider SQLite adapter is prototype
+persistence only, not a production database or multi-rider release.
 
 ## Run the contract tests
 

@@ -50,6 +50,7 @@ LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost"})
 PLAN_PATH_RE = re.compile(r"^/api/plans/([^/]+)$")
 PLAN_VERSION_PATH_RE = re.compile(r"^/api/plans/([^/]+)/versions/([^/]+)$")
 PLAN_DECISIONS_PATH_RE = re.compile(r"^/api/plans/([^/]+)/decisions$")
+SESSION_FEEDBACK_PATH_RE = re.compile(r"^/api/plans/([^/]+)/session-feedback$")
 
 
 def _reject_non_finite_json(value: str) -> Any:
@@ -247,6 +248,12 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
             payload = self._read_json_body()
             self._send_json(200, self.local_server.service.save_rider_decisions(plan_id, payload))
             return
+        match = SESSION_FEEDBACK_PATH_RE.match(path)
+        if match:
+            plan_id = unquote(match.group(1))
+            payload = self._read_json_body()
+            self._send_json(200, self.local_server.service.save_session_feedback(plan_id, payload))
+            return
         self._send_error_payload(404, "not_found", "The requested endpoint was not found.", close=True)
 
     def _dispatch_put(self) -> None:
@@ -256,6 +263,12 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
             plan_id = unquote(match.group(1))
             payload = self._read_json_body()
             self._send_json(200, self.local_server.service.save_rider_decisions(plan_id, payload))
+            return
+        match = SESSION_FEEDBACK_PATH_RE.match(path)
+        if match:
+            plan_id = unquote(match.group(1))
+            payload = self._read_json_body()
+            self._send_json(200, self.local_server.service.save_session_feedback(plan_id, payload))
             return
         self._send_error_payload(404, "not_found", "The requested endpoint was not found.", close=True)
 

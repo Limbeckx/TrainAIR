@@ -1,7 +1,8 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OnboardingFlow } from './OnboardingFlow';
+import { identityKey } from './PlanCalendar';
 
 const RIDER_ID = '11111111-1111-4111-8111-111111111111';
 const RULE_REFERENCE = {
@@ -228,7 +229,12 @@ function resultWithDecision(result, decisions) {
   };
 }
 
-function createMockApi({ initialStatus = 'confirmation_required', submissionSeed = 0 } = {}) {
+function createMockApi({
+  initialStatus = 'confirmation_required',
+  submissionSeed = 0,
+  feedbackFailures = 0,
+  feedbackConflicts = 0,
+} = {}) {
   const state = {
     currentVersion: makeVersion({ result: { ...initialResult(), status: initialStatus } }),
     currentPlan: null,
@@ -236,6 +242,11 @@ function createMockApi({ initialStatus = 'confirmation_required', submissionSeed
     submissions: [],
     requests: [],
     versionSnapshots: {},
+    currentFeedback: [],
+    versionFeedback: { 1: [], 2: [] },
+    feedbackCounter: 0,
+    failFeedback: feedbackFailures,
+    feedbackConflicts,
   };
   state.currentPlan = makePlan(state.currentVersion);
   state.plans = [state.currentPlan];
@@ -268,6 +279,7 @@ function createMockApi({ initialStatus = 'confirmation_required', submissionSeed
           version_number: 1,
           version_id: state.currentVersion.version_id,
           revision: state.currentPlan.revision,
+          session_feedback: state.currentFeedback,
         });
       }
       const newVersion = makeVersion({
@@ -293,6 +305,8 @@ function createMockApi({ initialStatus = 'confirmation_required', submissionSeed
       });
       state.currentVersion = newVersion;
       state.currentPlan = plan;
+      state.currentFeedback = [];
+      state.versionFeedback[2] = [];
       state.versionSnapshots[2] = structuredClone(newVersion);
       state.plans = [plan];
       return response(200, {
@@ -304,6 +318,7 @@ function createMockApi({ initialStatus = 'confirmation_required', submissionSeed
         version_number: 2,
         version_id: newVersion.version_id,
         revision: plan.revision,
+        session_feedback: [],
       });
     }
     if (url === '/api/plans/plan-1/decisions' && method === 'POST') {
@@ -314,6 +329,7 @@ function createMockApi({ initialStatus = 'confirmation_required', submissionSeed
       const plan = { ...state.currentPlan, revision: state.currentPlan.revision + 1, status: result.status, updated_at: '2027-01-02T10:30:00.000Z' };
       state.currentVersion = version;
       state.currentPlan = plan;
+      state.versionSnapshots[version.version_number] = structuredClone(version);
       state.plans = [plan];
       return response(200, {
         scheduling_result: result,
@@ -324,13 +340,96 @@ function createMockApi({ initialStatus = 'confirmation_required', submissionSeed
         version_number: version.version_number,
         version_id: version.version_id,
         revision: plan.revision,
+        session_feedback: state.currentFeedback,
+      });
+    }
+    if (url === '/api/plans/plan-1/session-feedback' && method === 'POST') {
+      state.requests.push({ url, body });
+      if (state.failFeedback > 0) {
+        state.failFeedback -= 1;
+        return response(500, { error: 'internal_error', message: 'Simulated feedback save failure.' });
+      }
+      if (state.feedbackConflicts > 0) {
+        state.feedbackConflicts -= 1;
+        const bumped = {
+          ...state.currentPlan,
+          revision: state.currentPlan.revision + 1,
+          updated_at: '2027-01-02T10:39:00.000Z',
+        };
+        state.currentPlan = bumped;
+        state.plans = [bumped];
+        return response(409, { error: 'conflict', message: 'saved plan revision does not match expected revision' });
+      }
+      if (body.expected_revision !== state.currentPlan.revision) {
+        return response(409, { error: 'conflict', message: 'saved plan revision does not match expected revision' });
+      }
+      const keyOf = (identity) => (identity.alternative_id
+        ? `${identity.session_key}|alternative:${identity.alternative_id}`
+        : `${identity.session_key}|slot:${identity.slot_id}`);
+      const existing = state.currentFeedback.find(
+        (item) => keyOf(item.session_identity) === keyOf(body.session_identity),
+      );
+      const now = '2027-01-02T10:40:00.000Z';
+      let record;
+      if (existing) {
+        record = {
+          ...existing,
+          status: body.status,
+          updated_at: now,
+        };
+        if (body.clear_rpe) delete record.rpe;
+        else if (body.rpe !== undefined) record.rpe = body.rpe;
+      } else {
+        state.feedbackCounter += 1;
+        record = {
+          contract_version: '0.1.0',
+          feedback_id: `feedback-${state.feedbackCounter}`,
+          plan_id: state.currentPlan.plan_id,
+          version_id: state.currentVersion.version_id,
+          version_number: state.currentVersion.version_number,
+          rider_id: RIDER_ID,
+          session_identity: body.session_identity,
+          status: body.status,
+          source: 'manual',
+          source_version_id: state.currentVersion.version_id,
+          source_version_number: state.currentVersion.version_number,
+          created_at: now,
+          updated_at: now,
+          ...(body.rpe !== undefined ? { rpe: body.rpe } : {}),
+        };
+      }
+      state.currentFeedback = existing
+        ? state.currentFeedback.map((item) => (item.feedback_id === record.feedback_id ? record : item))
+        : [...state.currentFeedback, record];
+      state.versionFeedback[state.currentVersion.version_number] = structuredClone(state.currentFeedback);
+      const plan = {
+        ...state.currentPlan,
+        revision: state.currentPlan.revision + 1,
+        updated_at: now,
+      };
+      state.currentPlan = plan;
+      state.plans = [plan];
+      return response(200, {
+        scheduling_result: state.currentVersion.scheduling_result,
+        assessment_placeholders: state.currentVersion.assessment_placeholders,
+        plan,
+        current_version: state.currentVersion,
+        plan_id: plan.plan_id,
+        version_number: state.currentVersion.version_number,
+        version_id: state.currentVersion.version_id,
+        revision: plan.revision,
+        session_feedback: state.currentFeedback,
       });
     }
     if (url === '/api/plans' && method === 'GET') {
       return response(200, { plans: state.plans });
     }
     if (url === '/api/plans/plan-1' && method === 'GET') {
-      return response(200, { plan: state.currentPlan, current_version: state.currentVersion });
+      return response(200, {
+        plan: state.currentPlan,
+        current_version: state.currentVersion,
+        session_feedback: state.currentFeedback,
+      });
     }
     const versionMatch = url.match(/^\/api\/plans\/plan-1\/versions\/(\d+)$/);
     if (versionMatch && method === 'GET') {
@@ -340,6 +439,7 @@ function createMockApi({ initialStatus = 'confirmation_required', submissionSeed
         plan: state.currentPlan,
         version: snapshot,
         read_only: Number(versionMatch[1]) !== Number(state.currentPlan.current_version_number),
+        session_feedback: state.versionFeedback[Number(versionMatch[1])] || [],
       });
     }
     return response(404, { error: 'not_found' });
@@ -450,6 +550,194 @@ describe('Saved plans, resume and version history', () => {
     expect(screen.getByTestId('candidate-card-alt-a-mon')).toHaveTextContent(/selected/);
     expect(screen.getByTestId('candidate-card-alt-b-wed')).toHaveTextContent(/selected/);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('saves, edits, clears and restores manual session status and RPE with weekly counts', async () => {
+    const user = userEvent.setup();
+    const { state } = createMockApi();
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    await screen.findAllByTestId(/^candidate-card-/);
+
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    const card = await screen.findByTestId('candidate-card-alt-a-mon');
+    expect(await within(card).findByText('confirmed')).toBeInTheDocument();
+    expect(screen.getByTestId('week-1-feedback-summary')).toHaveTextContent(
+      'Scheduled: 1 · Completed: 0 · Skipped: 0 · Missed: 0',
+    );
+
+    const statusSelect = within(card).getByLabelText(/status$/i);
+    const rpeInput = within(card).getByLabelText(/rpe for session/i);
+    expect(statusSelect).toHaveValue('scheduled');
+    await user.selectOptions(statusSelect, 'completed');
+    await user.type(rpeInput, '7');
+    await user.click(within(card).getByRole('button', { name: /save session feedback/i }));
+
+    await waitFor(() => {
+      expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback')).toHaveLength(1);
+    });
+    const saveCall = state.requests.find((item) => item.url === '/api/plans/plan-1/session-feedback');
+    expect(saveCall.body).toEqual({
+      session_identity: { session_key: 'session-a', alternative_id: 'alt-a-mon' },
+      status: 'completed',
+      rpe: 7,
+      expected_revision: 2,
+    });
+    expect(await within(card).findByText(/^Saved$/)).toBeInTheDocument();
+    expect(screen.getByTestId('week-1-feedback-summary')).toHaveTextContent(
+      'Scheduled: 0 · Completed: 1 · Skipped: 0 · Missed: 0',
+    );
+
+    // Browser reload restores saved feedback from GET /api/plans/{id}.
+    cleanup();
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    const reloadedCard = await screen.findByTestId('candidate-card-alt-a-mon');
+    expect(within(reloadedCard).getByLabelText(/status$/i)).toHaveValue('completed');
+    expect(within(reloadedCard).getByLabelText(/rpe for session/i)).toHaveValue(7);
+    expect(screen.getByTestId('week-1-feedback-summary')).toHaveTextContent(
+      'Scheduled: 0 · Completed: 1 · Skipped: 0 · Missed: 0',
+    );
+
+    // Edit status and explicitly clear RPE (never send rpe: null).
+    await user.selectOptions(within(reloadedCard).getByLabelText(/status$/i), 'skipped');
+    await user.click(within(reloadedCard).getByRole('button', { name: /clear rpe/i }));
+    await waitFor(() => {
+      expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback')).toHaveLength(2);
+    });
+    const clearCall = state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback')[1];
+    expect(clearCall.body).toEqual({
+      session_identity: { session_key: 'session-a', alternative_id: 'alt-a-mon' },
+      status: 'skipped',
+      clear_rpe: true,
+      expected_revision: 3,
+    });
+    await waitFor(() => {
+      expect(within(reloadedCard).getByLabelText(/status$/i)).toHaveValue('skipped');
+      expect(within(reloadedCard).getByLabelText(/rpe for session/i)).toHaveValue(null);
+    });
+    expect(within(reloadedCard).queryByRole('button', { name: /clear rpe/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('week-1-feedback-summary')).toHaveTextContent(
+      'Scheduled: 0 · Completed: 0 · Skipped: 1 · Missed: 0',
+    );
+
+    // Saved plans -> Back refreshes the latest feedback and current revision.
+    await user.click(screen.getByRole('button', { name: /saved plans/i }));
+    expect(await screen.findByRole('heading', { name: /saved plans/i })).toBeInTheDocument();
+    await screen.findByTestId('saved-plan-plan-1');
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    const backCard = await screen.findByTestId('candidate-card-alt-a-mon');
+    expect(within(backCard).getByLabelText(/status$/i)).toHaveValue('skipped');
+    expect(within(backCard).getByLabelText(/rpe for session/i)).toHaveValue(null);
+  });
+
+  it('validates RPE 1-10 and retries a failed session feedback save', async () => {
+    const user = userEvent.setup();
+    const { state } = createMockApi({ feedbackFailures: 1 });
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    await screen.findAllByTestId(/^candidate-card-/);
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    const card = await screen.findByTestId('candidate-card-alt-a-mon');
+    await within(card).findByText('confirmed');
+    await user.selectOptions(within(card).getByLabelText(/status$/i), 'missed');
+    const rpeInput = within(card).getByLabelText(/rpe for session/i);
+
+    for (const invalid of ['0', '11', '1.5']) {
+      await user.clear(rpeInput);
+      await user.type(rpeInput, invalid);
+      await user.click(within(card).getByRole('button', { name: /save session feedback/i }));
+      expect(await within(card).findByText(/whole number from 1 to 10/i)).toBeInTheDocument();
+      expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback')).toHaveLength(0);
+    }
+
+    await user.clear(rpeInput);
+    await user.type(rpeInput, '7');
+    await user.click(within(card).getByRole('button', { name: /save session feedback/i }));
+    expect(await within(card).findByText(/save failed/i)).toBeInTheDocument();
+    expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback')).toHaveLength(1);
+    await user.click(within(card).getByRole('button', { name: /retry save/i }));
+    expect(await within(card).findByText(/^Saved$/)).toBeInTheDocument();
+    const feedbackCalls = state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback');
+    expect(feedbackCalls).toHaveLength(2);
+    expect(feedbackCalls[1].body).toMatchObject({ status: 'missed', rpe: 7, expected_revision: 2 });
+    expect(screen.getByTestId('week-1-feedback-summary')).toHaveTextContent(
+      'Scheduled: 0 · Completed: 0 · Skipped: 0 · Missed: 1',
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('refreshes the latest revision before retrying feedback after a 409 conflict', async () => {
+    const user = userEvent.setup();
+    const { state } = createMockApi({ feedbackConflicts: 1 });
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    await screen.findAllByTestId(/^candidate-card-/);
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    const card = await screen.findByTestId('candidate-card-alt-a-mon');
+    await within(card).findByText('confirmed');
+    await user.selectOptions(within(card).getByLabelText(/status$/i), 'completed');
+    await user.type(within(card).getByLabelText(/rpe for session/i), '7');
+    await user.click(within(card).getByRole('button', { name: /save session feedback/i }));
+    expect(await within(card).findByText(/save failed/i)).toBeInTheDocument();
+    expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback')).toHaveLength(1);
+    await user.click(within(card).getByRole('button', { name: /retry save/i }));
+    expect(await within(card).findByText(/^Saved$/)).toBeInTheDocument();
+    const feedbackCalls = state.requests.filter((item) => item.url === '/api/plans/plan-1/session-feedback');
+    expect(feedbackCalls).toHaveLength(2);
+    expect(feedbackCalls[0].body.expected_revision).toBe(2);
+    expect(feedbackCalls[1].body.expected_revision).toBe(3);
+    expect(feedbackCalls[1].body).toMatchObject({ status: 'completed', rpe: 7 });
+    expect(screen.getByLabelText('Saved plan details')).toHaveTextContent(/Revision\s*4/);
+  });
+
+  it('includes session_key when keying feedback identities', () => {
+    expect(identityKey({ session_key: 'session-a', alternative_id: 'shared-id' }))
+      .not.toBe(identityKey({ session_key: 'session-b', alternative_id: 'shared-id' }));
+    expect(identityKey({ session_key: 'session-a', slot_id: 'shared-slot' }))
+      .not.toBe(identityKey({ session_key: 'session-b', slot_id: 'shared-slot' }));
+  });
+
+  it('shows recorded feedback read-only on an earlier version', async () => {
+    const user = userEvent.setup();
+    createMockApi();
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    await screen.findAllByTestId(/^candidate-card-/);
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    const card = await screen.findByTestId('candidate-card-alt-a-mon');
+    await within(card).findByText('confirmed');
+    await user.selectOptions(within(card).getByLabelText(/status$/i), 'completed');
+    await user.type(within(card).getByLabelText(/rpe for session/i), '7');
+    await user.click(within(card).getByRole('button', { name: /save session feedback/i }));
+    await within(card).findByText(/^Saved$/);
+
+    await user.click(screen.getByRole('button', { name: /adjust inputs/i }));
+    await user.clear(screen.getByLabelText(/max sessions per week/i));
+    await user.type(screen.getByLabelText(/max sessions per week/i), '5');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('checkbox', { name: /i confirm these onboarding details/i }));
+    await user.type(screen.getByLabelText(/change reason/i), 'Historical feedback check');
+    await user.click(screen.getByRole('button', { name: /confirm adjustment and create new version/i }));
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Saved plan details')).toHaveTextContent(/Version 2/);
+
+    await user.click(screen.getByRole('button', { name: /saved plans/i }));
+    expect(await screen.findByRole('heading', { name: /saved plans/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /open version 1 \(read-only\)/i }));
+    expect(await screen.findByText(/Viewing version 1/i)).toBeInTheDocument();
+    const historicalCard = await screen.findByTestId('candidate-card-alt-a-mon');
+    expect(within(historicalCard).getByText(/Recorded status:/i)).toHaveTextContent('Completed');
+    expect(within(historicalCard).getByText(/RPE 7/)).toBeInTheDocument();
+    expect(within(historicalCard).queryByRole('combobox')).not.toBeInTheDocument();
+    expect(within(historicalCard).queryByRole('button', { name: /save session feedback/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /adjust inputs/i })).not.toBeInTheDocument();
   });
 
   it('preserves unsaved adjustment inputs and adjustment mode when Saved plans is closed with Back', async () => {

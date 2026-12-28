@@ -228,6 +228,15 @@ button:disabled { cursor: not-allowed; opacity: 0.65; }
   padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted);
 }
 .version-list .helper { margin: 0.25rem 0 0; }
+.week-feedback-summary { margin: 0.25rem 0 0.75rem; font-size: 0.85rem; color: var(--muted-foreground, #555); }
+.session-feedback {
+  margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border);
+  display: grid; gap: 0.55rem;
+}
+.feedback-field { display: grid; gap: 0.25rem; }
+.feedback-field label { font-size: 0.85rem; font-weight: 600; }
+.feedback-field select, .feedback-field input { width: 100%; }
+.session-feedback .error { margin: 0; }
 
 @media (max-width: 980px) {
   .calendar-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }

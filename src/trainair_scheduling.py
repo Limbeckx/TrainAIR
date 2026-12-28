@@ -511,6 +511,7 @@ def _evaluate_scheduling(
     *,
     allow_test_only: bool,
     validators: dict[str, Any] | None = None,
+    identity_seed: str | None = None,
 ) -> dict[str, Any]:
     available_validators = _get_validators(validators)
     _validate_planning_request(planning_request, available_validators)
@@ -598,6 +599,11 @@ def _evaluate_scheduling(
 
     hard_conflicts: list[dict[str, Any]] = []
     request_id = planning_request["request_id"]
+    # Session/alternative identity is derived from a per-plan identity seed.
+    # New plans use their request_id (preserving pre-existing IDs); adjustments
+    # pass the seed inherited from the version being superseded so an unchanged
+    # session/placement keeps the same identity across versions.
+    session_identity_seed = identity_seed or request_id
     hard_constraints = planning_request["hard_constraints"]
     soft = planning_request["soft_preferences"]
     targets = soft["weekday_targets"]
@@ -655,7 +661,7 @@ def _evaluate_scheduling(
         family = spec["family"]
         variant = spec.get("variant", "")
         session_key = deterministic_id(
-            "planned-session", request_id, experience, week, family, variant, duration_minutes, index
+            "planned-session", session_identity_seed, experience, week, family, variant, duration_minutes, index
         )
         planned_sessions.append({
             "session_key": session_key,
@@ -728,7 +734,7 @@ def _evaluate_scheduling(
             day_iso = day.isoformat()
             alternative_id = deterministic_id(
                 "scheduling-alternative",
-                request_id,
+                session_identity_seed,
                 session["session_key"],
                 day_iso,
                 duration_minutes,
@@ -913,6 +919,7 @@ def schedule_planning_request(
     rider_decisions: dict[str, Any],
     *,
     validators: dict[str, Any] | None = None,
+    identity_seed: str | None = None,
 ) -> dict[str, Any]:
     """Runtime application scheduling entry point; never returns ready_for_engine.
 
@@ -926,6 +933,7 @@ def schedule_planning_request(
         rider_decisions,
         allow_test_only=False,
         validators=validators,
+        identity_seed=identity_seed,
     )
     validate_scheduling_result(
         result,
@@ -945,6 +953,7 @@ def run_synthetic_scheduling_mechanics(
     rider_decisions: dict[str, Any],
     *,
     validators: dict[str, Any] | None = None,
+    identity_seed: str | None = None,
 ) -> dict[str, Any]:
     """Named synthetic/test-only scheduling mechanics wrapper.
 
@@ -969,6 +978,7 @@ def run_synthetic_scheduling_mechanics(
         rider_decisions,
         allow_test_only=True,
         validators=validators,
+        identity_seed=identity_seed,
     )
     assert result["synthetic"] is True and result["test_only"] is True
     assert result["status"] != STATUS_READY

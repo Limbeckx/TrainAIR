@@ -39,6 +39,14 @@ TrainAIR application.
   after a browser reload or API restart, and lists plans in a Saved plans view with status,
   created/updated timestamps, rule-set version and read-only previous versions. Adjusting a saved
   plan requires a change reason and creates version 2 while version 1 stays unchanged.
+- Manual session status/RPE feedback for confirmed calendar placements (issue #63, US-029/US-030):
+  status control (Scheduled, Completed, Skipped, Missed), optional whole-number RPE 1–10 with
+  explicit clear operation, per-card Saving/Saved/Save failed + Retry (Retry refreshes the latest
+  plan revision before resubmitting so a 409 conflict can be retried safely), weekly scheduled/
+  completed/skipped/missed counts, persistence across reload/API restart, read-only historical
+  display, and carry-forward on adjustment only when session identity and confirmed placement remain
+  unchanged (per-plan identity seed inheritance preserves pre-existing stored IDs). No training-load,
+  progression, adaptation or activity-matching behavior is included.
 - Onboarding-to-calendar flow that posts the explicit planning request and rider decisions, shows
   scheduling conflicts, and lets the rider adjust inputs or explicitly choose/confirm/decline
   returned alternatives. It never silently moves, resizes, ranks or preselects sessions.
@@ -68,8 +76,9 @@ TrainAIR application.
 
 SQLite location defaults to `var/trainair.sqlite3` and is configurable with
 `TRAINAIR_DB_PATH` (a file path; `:memory:` is supported for tests). Database files and `var/`
-are gitignored. Numbered migrations live in `migrations/001_initial.sql` and
-`migrations/002_indexes.sql`, record applied versions in `schema_version`, and are repeatable.
+are gitignored. Numbered migrations live in `migrations/001_initial.sql`,
+`migrations/002_indexes.sql` and `migrations/003_session_feedback.sql`, record applied versions in
+`schema_version`, and are repeatable. Migration 003 preserves existing populated databases.
 
 From the repository root, create the Python environment and run migrations explicitly:
 
@@ -121,6 +130,12 @@ local SQLite database and never deploys or calls external services.
   versions.
 - `POST /api/plans/{plan_id}/decisions` (also `PUT`) — save `rider_decisions` with
   `expected_revision`; stale revisions return `409 conflict` and do not overwrite newer state.
+- `POST /api/plans/{plan_id}/session-feedback` (also `PUT`) — save manual session status
+  (`scheduled`, `completed`, `skipped`, `missed`) and optional whole-number RPE 1–10 for a confirmed
+  placement in the current version; requires `expected_revision` (409 conflict on stale writes),
+  rejects candidates/pending/declined/placeholders/unknown/other-plan references, and clears RPE only
+  with explicit `clear_rpe: true` (never `null`). `GET /api/plans/{id}` and version responses return
+  a top-level `session_feedback` projection without changing saved-plan/plan-version schemas.
 - Write requests require `Content-Type: application/json`, a body up to 256 KiB, an allowlisted
   local `Host`/optional `Origin`, and are bounded by a request-concurrency semaphore. Errors return
   JSON with `validation_error`/`PLANNING_REQUEST_SCHEMA_INVALID` (422), `submission_not_found`/
@@ -158,12 +173,14 @@ From the repository root, verify Python storage/API/contracts and local browser 
 .venv/bin/python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q
 ```
 
-The Python suite now includes migration repeatability (`test_storage.py`), restart persistence,
-actual submission-driven scheduling, all rider-decision states, validation/security errors, concurrent
-optimistic writes, note exclusion and version retention (`test_saved_plans.py`), plus the existing
+The Python suite now includes migration repeatability/migration-003 preservation (`test_storage.py`),
+restart persistence, actual submission-driven scheduling, all rider-decision states, validation/security
+errors, concurrent optimistic writes, note exclusion and version retention (`test_saved_plans.py`),
+plus manual session status/RPE contract and API behavior (`test_session_feedback.py`) and the existing
 engine/contract suites. The web suite covers the standalone goal picker, onboarding flow, daily
-availability and structured-experience picklist, calendar lifecycle and the saved-plan/resume/version
-journey with loading, empty, save-failure and load-failure states.
+availability and structured-experience picklist, calendar lifecycle, manual session feedback
+save/edit/clear/retry/read-only/weekly counts, and the saved-plan/resume/version journey with loading,
+empty, save-failure and load-failure states.
 
 ### Clean-checkout browser verification
 
@@ -185,6 +202,12 @@ journey with loading, empty, save-failure and load-failure states.
    earlier version through `Saved plans` → `Back` restores the latest current version editable.
    Opening `Saved plans` during the `Adjust inputs` flow and closing it with `Back` preserves
    unsaved form values and adjustment mode (change-reason/review state).
+9. On a confirmed calendar session card, set status `Completed`, enter RPE `7`, save, reload the
+   browser, and stop/restart the API with the same database: verify the same status/RPE and weekly
+   summary return. Change to `Skipped` and click `Clear RPE` (explicit clear; no `null`), reopen an
+   earlier version to confirm recorded feedback is read-only, and adjust the plan to verify feedback
+   carry-forward only for unchanged confirmed placements (source version recorded) with the
+   previous version retaining its own feedback.
    Rider-only notes never appear in plan/history responses, SQLite rows or API logs.
 
 ## Scope and handoff

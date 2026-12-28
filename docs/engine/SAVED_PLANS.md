@@ -8,8 +8,11 @@ the rider completes onboarding, schedules sessions, makes explicit decisions, re
 restarts the API, and returns to the same saved plan. Actual confirmed form submissions drive the
 runtime scheduling flow; the checked-in onboarding fixture is no longer substituted at runtime.
 
-Related stories: US-036 (retain plan history), US-041 (core workflows on web and desktop) and issue
-#61. Those stories remain open pending independent exact-head review and product-owner acceptance.
+Related stories: US-036 (retain plan history), US-041 (core workflows on web and desktop), issue
+#61, and the manual session status/RPE follow-up issue #63 linked to US-029/US-030 (see
+`MANUAL_SESSION_FEEDBACK.md`). US-036, US-041, US-029 and US-030 remain open pending independent
+exact-head review and product-owner acceptance; activity-matched completion and other criteria
+remain outside manual feedback.
 
 ## 1. Architecture and dependency direction
 
@@ -61,11 +64,18 @@ Existing active contracts are unchanged: `planning-request` 0.4.0, `scheduling-r
   current version is mutable until superseded: rider-decision saves update its result and decisions
   in place with optimistic revision checking; adjustments create a new version and freeze earlier
   versions as immutable/read-only snapshots.
+- `session-feedback.schema.json` **0.1.0** — separate manual rider-reported feedback record keyed
+  by plan/version/rider and stable session identity (`session_key` + confirmed `alternative_id` or
+  `slot_id`), with status (`scheduled`/`completed`/`skipped`/`missed`), optional RPE 1–10, source
+  `manual`, source version and timestamps. See `MANUAL_SESSION_FEEDBACK.md`; saved-plan and
+  plan-version response shapes remain unchanged.
 
-Both contracts are registered in `make_contract_validators` and have synthetic valid/invalid
-examples in `docs/contracts/examples/`.
+All three contracts (`saved-plan`, `plan-version`, `session-feedback`) are registered in
+`make_contract_validators` and have synthetic valid/invalid examples in
+`docs/contracts/examples/`.
 
-SQLite tables in `migrations/001_initial.sql` (+ indexes `002_indexes.sql`):
+SQLite tables in `migrations/001_initial.sql` (+ indexes `002_indexes.sql` and manual feedback
+`003_session_feedback.sql`):
 
 | Table | Role |
 |---|---|
@@ -76,6 +86,7 @@ SQLite tables in `migrations/001_initial.sql` (+ indexes `002_indexes.sql`):
 | `rider_decisions` | Explicit rider confirmation decision sets |
 | `saved_plans` | Current plan metadata, status, current version pointer, optimistic revision |
 | `plan_versions` | Version rows linking submission/request/result/decisions/rule reference; current row mutable for decisions until superseded, earlier rows immutable/read-only |
+| `session_feedback` | Manual status/RPE feedback per plan version and stable session identity; unique per version/session identity, foreign keys to plans/versions, source version tracked (migration 003; preserves existing rows) |
 
 Foreign keys are enabled on every connection. Runtime SQL uses parameterized queries and explicit
 `BEGIN IMMEDIATE` transactions. Optimistic checks compare `expected_revision` (and
@@ -85,10 +96,17 @@ clauses; concurrent writers get `409 conflict` and cannot overwrite newer state.
 ### IDs and timestamps
 
 Application-layer `SavedPlanService` assigns new UUID4 record IDs and actual UTC timestamps (with
-milliseconds) for newly saved onboarding submissions, planning requests, plans, versions and decision
-sets. Fixed fixture IDs/timestamps supplied by a client are overridden on save and never reused for
-new records. The pure engine/scheduling mechanics remain deterministic for identical inputs; only
-application records receive fresh IDs/time.
+milliseconds) for newly saved onboarding submissions, planning requests, plans, versions, decision
+sets and manual session feedback records. Fixed fixture IDs/timestamps supplied by a client are
+overridden on save and never reused for new records. The pure engine/scheduling mechanics remain
+deterministic for identical inputs; only application records receive fresh IDs/time.
+
+Session/alternative IDs derive from a per-plan identity seed: a new plan uses its planning request's
+`request_id` (retaining pre-existing behavior/IDs), and adjustments inherit the seed that reproduces
+the superseded version's stored result IDs. Unchanged placements therefore keep stable
+`session_key`/`alternative_id` values across versions, while populated databases created before
+migration 003 keep their stored IDs for decisions, feedback and adjustment carry-forward without
+rewriting version rows. See `MANUAL_SESSION_FEEDBACK.md`.
 
 ### Rider-only notes
 
@@ -112,15 +130,21 @@ sent to the scheduler.
     `expected_version`, rejects stale checks with 409, and creates version `N+1`
     (`source: adjustment`) without modifying earlier rows.
 - `GET /api/plans` — list saved plans.
-- `GET /api/plans/{plan_id}` — saved plan summary + full current version snapshot.
+- `GET /api/plans/{plan_id}` — saved plan summary + full current version snapshot + current
+  `session_feedback` projection.
 - `GET /api/plans/{plan_id}/versions/{version_number}` — version snapshot; returns
-  `read_only: false` for the current version (still mutable for rider decisions) and
-  `read_only: true` for superseded, immutable versions.
+  `read_only: false` for the current version (still mutable for rider decisions/feedback) and
+  `read_only: true` for superseded, immutable versions, plus that version's `session_feedback`.
 - `POST` or `PUT /api/plans/{plan_id}/decisions` — requires `rider_decisions` and
   `expected_revision`; re-evaluates against the saved submission/request with the explicit decision
   state (pending/confirmed/declined, selected alternative), updates the current version's result and
   rider decisions in place under optimistic revision checking, increments the plan revision and
   preserves earlier versions.
+- `POST` or `PUT /api/plans/{plan_id}/session-feedback` — saves/updates manual status (`scheduled`,
+  `completed`, `skipped`, `missed`) and optional whole-number RPE 1–10 for a confirmed placement in
+  the current version; requires `expected_revision` (409 on stale writes), rejects unconfirmed/
+  unknown/cross-plan references, and clears RPE only with explicit `clear_rpe: true` (never `null`).
+  Schedule/decisions/feedback responses include the current `session_feedback` projection.
 
 **Version mutability:** only the current version is mutable. Saving rider decisions updates that
 version in place and increments the plan revision. Adjusting confirmed inputs creates a new current
@@ -158,7 +182,13 @@ verification.
   responses/DB/hashes and body-error `Connection: close` / non-finite JSON rejection.
 - `docs/contracts/tests/test_contracts.py` — saved-plan/plan-version valid/invalid examples.
 - `apps/web/src/SavedPlansFlow.test.jsx` and existing flow tests — actual submission ID, saved
-  decisions, reload restore, version 2 + read-only version 1, save failure retry, loading/empty/load
-  failure states.
+  decisions/feedback, reload restore, version 2 + read-only version 1, feedback save failure/retry,
+  RPE validation/clear, weekly counts, historical read-only feedback, loading/empty/load failure
+  states, and Saved plans → Back regressions.
+- `tests/trainair_engine/test_session_feedback.py` — manual feedback contract boundaries, save/edit/
+  clear, restart persistence, confirmed-placement restrictions, stale/concurrent conflicts,
+  current-mutable vs historical read-only and adjustment carry/non-carry; see
+  `MANUAL_SESSION_FEEDBACK.md`.
 - Real browser journey verified with an actual local API, a temporary SQLite database, browser
-  reload, API process restart, adjustment to version 2 and read-only version 1.
+  reload, API process restart, adjustment to version 2 and read-only version 1, including manual
+  session feedback on confirmed placements.
