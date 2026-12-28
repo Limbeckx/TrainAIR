@@ -420,6 +420,13 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   }
 
   async function handleBackFromPlans() {
+    // Saved plans can also be opened from onboarding or the Adjust inputs form.
+    // In those steps Back only closes the list so unsaved form values and the
+    // adjustment context (adjustingPlan/changeReason) stay intact.
+    if (step !== 'calendar') {
+      setShowPlans(false);
+      return;
+    }
     if (!savedPlan?.plan_id) {
       setShowPlans(false);
       return;

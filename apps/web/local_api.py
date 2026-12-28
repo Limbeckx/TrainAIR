@@ -3,7 +3,8 @@
 The server binds strictly to 127.0.0.1. It saves the actual confirmed onboarding
 form submission, computes scheduling through the existing synthetic test-only
 scheduling boundary using that saved submission (never the checked-in fixture at
-runtime), and persists saved plans, rider decisions and immutable plan versions
+runtime), and persists saved plans, rider decisions and retained plan versions (current
+version mutable for decisions until superseded; earlier versions immutable/read-only)
 through the SQLite adapter outside the pure engine.
 """
 

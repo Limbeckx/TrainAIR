@@ -92,7 +92,12 @@ def _connect(db_path: str) -> sqlite3.Connection:
 
 
 def _sql_statements(sql: str) -> list[str]:
-    """Split a migration script into individual statements outside quoted text."""
+    """Split a migration script into individual statements outside quoted text.
+
+    Supports ordinary DDL/DML statement files with quoted strings and ``--`` line
+    comments. Migration scripts must not contain trigger bodies or block comments
+    with semicolons; keep future migrations simple or extend this parser first.
+    """
     statements: list[str] = []
     buffer: list[str] = []
     quote: str | None = None

@@ -452,6 +452,34 @@ describe('Saved plans, resume and version history', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('preserves unsaved adjustment inputs and adjustment mode when Saved plans is closed with Back', async () => {
+    const user = userEvent.setup();
+    const { state } = createMockApi();
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /adjust inputs/i }));
+    expect(screen.getByRole('heading', { name: /getting the basics in/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/max sessions per week/i)).toHaveValue(4);
+    await user.clear(screen.getByLabelText(/max sessions per week/i));
+    await user.type(screen.getByLabelText(/max sessions per week/i), '5');
+
+    await user.click(screen.getByRole('button', { name: /saved plans/i }));
+    expect(await screen.findByRole('heading', { name: /saved plans/i })).toBeInTheDocument();
+    await screen.findByTestId('saved-plan-plan-1');
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
+    expect(await screen.findByRole('heading', { name: /getting the basics in/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/max sessions per week/i)).toHaveValue(5);
+
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('heading', { name: /review/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/change reason/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /confirm adjustment and create new version/i })).toBeInTheDocument();
+    expect(state.requests.some((item) => item.body.plan_id === 'plan-1')).toBe(false);
+  });
+
   it('requires a change reason, creates version 2, and opens version 1 read-only', async () => {
     const user = userEvent.setup();
     const { state } = createMockApi({ submissionSeed: 1 });

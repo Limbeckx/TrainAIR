@@ -3,8 +3,9 @@
 This module is outside the pure deterministic engine. It validates incoming
 application payloads against the checked-in contracts, loads the actual saved
 onboarding submission from the local store, applies the synthetic scheduling
-boundary, and records immutable plan-version snapshots in the SQLite adapter.
-New record IDs and confirmation timestamps are assigned here in the application
+boundary, and records plan versions in the SQLite adapter. The current version
+is mutable for rider decisions until superseded; earlier versions are retained
+immutable/read-only. New record IDs and confirmation timestamps are assigned here in the application
 layer; the pure engine stays deterministic and I/O-free.
 """
 

@@ -183,6 +183,8 @@ journey with loading, empty, save-failure and load-failure states.
 8. `Saved plans` shows status, created/updated dates and rule-set version; older versions have
    `Open version N (read-only)` and never render Adjust/Choose/Confirm controls. Returning from an
    earlier version through `Saved plans` → `Back` restores the latest current version editable.
+   Opening `Saved plans` during the `Adjust inputs` flow and closing it with `Back` preserves
+   unsaved form values and adjustment mode (change-reason/review state).
    Rider-only notes never appear in plan/history responses, SQLite rows or API logs.
 
 ## Scope and handoff
