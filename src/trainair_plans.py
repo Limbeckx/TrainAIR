@@ -14,6 +14,7 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 from pathlib import Path
+import re
 from typing import Any, Callable
 import uuid
 
@@ -30,7 +31,12 @@ SCHEDULE_BODY_KEYS = frozenset({
     "expected_revision", "expected_version", "change_reason",
 })
 DECISION_BODY_KEYS = frozenset({"rider_decisions", "expected_revision", "expected_version"})
+SESSION_FEEDBACK_BODY_KEYS = frozenset({
+    "session_identity", "status", "rpe", "clear_rpe", "expected_revision",
+})
+FEEDBACK_STATUSES = frozenset({"scheduled", "completed", "skipped", "missed"})
 INITIAL_CHANGE_REASON = "Initial plan"
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 
 class PlanValidationError(ValueError):
@@ -114,6 +120,82 @@ def _normalize_decisions(decisions: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _session_identity_key(identity: dict[str, Any]) -> str:
+    session_key = identity.get("session_key", "")
+    if identity.get("alternative_id") is not None:
+        return f"{session_key}|alternative:{identity['alternative_id']}"
+    if identity.get("slot_id") is not None:
+        return f"{session_key}|slot:{identity['slot_id']}"
+    raise ValueError("session identity requires alternative_id or slot_id")
+
+
+def _confirmed_placements(result: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return confirmed calendar placements from a scheduling result.
+
+    A multi-option session is confirmed only after the rider has confirmed the
+    selected alternative and any required outside-target confirmation. A
+    single-option session with no required confirmation is deterministically
+    placed and already confirmed. Slots (when an approved result provides them)
+    use slot_id; runtime alternatives use alternative_id.
+    """
+    slots = result.get("planned_slots") or []
+    if slots:
+        return [
+            {"session_key": slot["session_key"], "slot_id": slot["slot_id"]}
+            for slot in slots
+        ]
+    alternatives = result.get("placement_alternatives") or []
+    by_session: dict[str, list[dict[str, Any]]] = {}
+    for alternative in alternatives:
+        by_session.setdefault(alternative["session_key"], []).append(alternative)
+    conflicts = result.get("conflicts") or []
+    confirmations = {
+        item["conflict_id"]: item for item in (result.get("confirmations") or [])
+    }
+    placements: list[dict[str, Any]] = []
+    for alternative in alternatives:
+        session_key = alternative["session_key"]
+        selection = next(
+            (
+                conflict for conflict in conflicts
+                if conflict.get("requires_alternative_selection")
+                and conflict.get("planned_session_key") == session_key
+            ),
+            None,
+        )
+        if selection is not None:
+            confirmation = confirmations.get(selection["conflict_id"]) or {}
+            if not (
+                confirmation.get("status") == "confirmed"
+                and confirmation.get("explicit_rider_confirmation") is True
+                and confirmation.get("selected_alternative_id") == alternative["alternative_id"]
+            ):
+                continue
+        elif len(by_session.get(session_key, [])) != 1:
+            continue
+        outside = next(
+            (
+                conflict for conflict in conflicts
+                if conflict.get("alternative_id") == alternative["alternative_id"]
+                and conflict.get("requires_explicit_rider_confirmation") is True
+                and not conflict.get("requires_alternative_selection")
+            ),
+            None,
+        )
+        if outside is not None:
+            confirmation = confirmations.get(outside["conflict_id"]) or {}
+            if not (
+                confirmation.get("status") == "confirmed"
+                and confirmation.get("explicit_rider_confirmation") is True
+            ):
+                continue
+        placements.append({
+            "session_key": session_key,
+            "alternative_id": alternative["alternative_id"],
+        })
+    return placements
+
+
 class SavedPlanService:
     """Single-rider local application use cases over the storage port."""
 
@@ -167,6 +249,55 @@ class SavedPlanService:
                 status_code=400,
             )
         return body
+
+    def _normalize_session_identity(self, value: Any) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            raise PlanValidationError(
+                "session_identity must be an object with session_key and exactly one of alternative_id or slot_id.",
+                code="INVALID_SESSION_REFERENCE",
+                status_code=422,
+            )
+        allowed = {"session_key", "alternative_id", "slot_id"}
+        extra = set(value) - allowed
+        session_key = value.get("session_key")
+        alternative_id = value.get("alternative_id")
+        slot_id = value.get("slot_id")
+        if (
+            extra
+            or not isinstance(session_key, str)
+            or not session_key.strip()
+            or len(session_key) > 200
+            or (alternative_id is None) == (slot_id is None)
+        ):
+            raise PlanValidationError(
+                "session_identity must contain session_key and exactly one of alternative_id or slot_id.",
+                code="INVALID_SESSION_REFERENCE",
+                status_code=422,
+            )
+        chosen = alternative_id if alternative_id is not None else slot_id
+        if not isinstance(chosen, str) or not UUID_RE.match(chosen):
+            raise PlanValidationError(
+                "session_identity alternative_id or slot_id must be a valid identifier.",
+                code="INVALID_SESSION_REFERENCE",
+                status_code=422,
+            )
+        identity: dict[str, Any] = {"session_key": session_key}
+        if alternative_id is not None:
+            identity["alternative_id"] = alternative_id
+        else:
+            identity["slot_id"] = slot_id
+        return identity
+
+    def _session_feedback_for_version(self, plan_id: str, version: dict[str, Any]) -> list[dict[str, Any]]:
+        feedback = self.store.list_session_feedback(plan_id, version["version_id"])
+        for item in feedback:
+            self._validate_contract(
+                "session-feedback",
+                item,
+                code="SESSION_FEEDBACK_CONTRACT_INVALID",
+                label="session feedback",
+            )
+        return feedback
 
     def _validate_submission_for_save(self, payload: dict[str, Any]) -> dict[str, Any]:
         if "onboarding_submission" in payload and isinstance(payload["onboarding_submission"], dict):
@@ -369,11 +500,13 @@ class SavedPlanService:
         version: dict[str, Any],
         rule_set: dict[str, Any],
     ) -> dict[str, Any]:
+        feedback = self._session_feedback_for_version(plan["plan_id"], version)
         return {
             "scheduling_result": deepcopy(result),
             "assessment_placeholders": deepcopy(placeholders),
             "plan": deepcopy(plan),
             "current_version": deepcopy(version),
+            "session_feedback": deepcopy(feedback),
             "plan_id": plan["plan_id"],
             "version_number": plan["current_version_number"],
             "version_id": plan["current_version_id"],
@@ -586,6 +719,40 @@ class SavedPlanService:
         )
         self._validate_contract("plan-version", version, code="PLAN_VERSION_CONTRACT_INVALID", label="plan version")
         self._validate_contract("saved-plan", next_plan, code="SAVED_PLAN_CONTRACT_INVALID", label="saved plan")
+        old_feedback = self._session_feedback_for_version(plan_id, current_version)
+        new_confirmed_identities = {
+            _session_identity_key(placement)
+            for placement in _confirmed_placements(result)
+        }
+        carried_feedback: list[dict[str, Any]] = []
+        for old in old_feedback:
+            identity = deepcopy(old["session_identity"])
+            if _session_identity_key(identity) not in new_confirmed_identities:
+                continue
+            carried: dict[str, Any] = {
+                "contract_version": "0.1.0",
+                "feedback_id": self.new_id(),
+                "plan_id": plan_id,
+                "version_id": version_id,
+                "version_number": version_number,
+                "rider_id": plan["rider_id"],
+                "session_identity": identity,
+                "status": old["status"],
+                "source": "manual",
+                "source_version_id": old["source_version_id"],
+                "source_version_number": old["source_version_number"],
+                "created_at": old["created_at"],
+                "updated_at": now,
+            }
+            if "rpe" in old:
+                carried["rpe"] = old["rpe"]
+            self._validate_contract(
+                "session-feedback",
+                carried,
+                code="SESSION_FEEDBACK_CONTRACT_INVALID",
+                label="carried session feedback",
+            )
+            carried_feedback.append(carried)
         stored_plan = self.store.create_plan_version(
             plan_id,
             expected_revision=check_revision,
@@ -596,6 +763,7 @@ class SavedPlanService:
             planning_request=request,
             result=result,
             decisions=decisions,
+            carried_feedback=carried_feedback,
         )
         stored_version = self.store.get_plan_version(plan_id, version_number)
         return self._response_payload(
@@ -695,7 +863,11 @@ class SavedPlanService:
         self._validate_contract(
             "plan-version", current_version, code="PLAN_VERSION_CONTRACT_INVALID", label="plan version"
         )
-        return {"plan": plan, "current_version": current_version}
+        return {
+            "plan": plan,
+            "current_version": current_version,
+            "session_feedback": self._session_feedback_for_version(plan_id, current_version),
+        }
 
     def get_plan_version(self, plan_id: str, version_number: int) -> dict[str, Any]:
         if not isinstance(plan_id, str) or not plan_id:
@@ -708,7 +880,143 @@ class SavedPlanService:
             "plan": plan,
             "version": version,
             "read_only": version_number != plan["current_version_number"],
+            "session_feedback": self._session_feedback_for_version(plan_id, version),
         }
+
+    def save_session_feedback(self, plan_id: str, payload: Any) -> dict[str, Any]:
+        if not isinstance(plan_id, str) or not plan_id:
+            raise PlanValidationError("plan_id must be a non-empty string.", code="invalid_plan_id", status_code=400)
+        body = self._validate_envelope(self._require_object(payload, "request body"), SESSION_FEEDBACK_BODY_KEYS)
+        for required in ("session_identity", "status", "expected_revision"):
+            if required not in body:
+                raise PlanValidationError(
+                    f"{required} is required.",
+                    code=f"missing_{required}",
+                    status_code=400,
+                )
+        expected_revision = body["expected_revision"]
+        if not isinstance(expected_revision, int) or isinstance(expected_revision, bool):
+            raise PlanValidationError(
+                "expected_revision must be an integer.",
+                code="INVALID_EXPECTED_REVISION",
+                status_code=400,
+            )
+        status = body["status"]
+        if not isinstance(status, str) or status not in FEEDBACK_STATUSES:
+            raise PlanValidationError(
+                "Session status must be one of: scheduled, completed, skipped, missed.",
+                code="INVALID_SESSION_STATUS",
+                status_code=422,
+            )
+        clear_rpe = body.get("clear_rpe", False)
+        if not isinstance(clear_rpe, bool):
+            raise PlanValidationError(
+                "clear_rpe must be a boolean when provided.",
+                code="INVALID_CLEAR_RPE",
+                status_code=422,
+            )
+        if clear_rpe and "rpe" in body:
+            raise PlanValidationError(
+                "Provide either rpe or clear_rpe, not both.",
+                code="RPE_CLEAR_CONFLICT",
+                status_code=422,
+            )
+        if "rpe" in body:
+            rpe_value = body["rpe"]
+            if (
+                not isinstance(rpe_value, int)
+                or isinstance(rpe_value, bool)
+                or not 1 <= rpe_value <= 10
+            ):
+                raise PlanValidationError(
+                    "RPE must be a whole number from 1 through 10.",
+                    code="INVALID_RPE",
+                    status_code=422,
+                )
+        identity = self._normalize_session_identity(body["session_identity"])
+        plan = self.store.get_saved_plan(plan_id)
+        if plan["revision"] != expected_revision:
+            raise SaveConflict("saved plan revision does not match expected revision")
+        current_version = self.store.get_plan_version(plan_id, plan["current_version_number"])
+        result = current_version["scheduling_result"]
+        confirmed = {
+            _session_identity_key(placement)
+            for placement in _confirmed_placements(result)
+        }
+        identity_key = _session_identity_key(identity)
+        if identity_key not in confirmed:
+            known_placement = any(
+                (
+                    alternative.get("alternative_id") == identity.get("alternative_id")
+                    and alternative.get("session_key") == identity["session_key"]
+                )
+                for alternative in (result.get("placement_alternatives") or [])
+            ) or any(
+                (
+                    slot.get("slot_id") == identity.get("slot_id")
+                    and slot.get("session_key") == identity["session_key"]
+                )
+                for slot in (result.get("planned_slots") or [])
+            )
+            if known_placement:
+                raise PlanValidationError(
+                    "Only confirmed calendar placements can receive session feedback; this placement is pending, declined, or otherwise unconfirmed.",
+                    code="PLACEMENT_NOT_CONFIRMED",
+                    diagnostics=[{"code": "PLACEMENT_NOT_CONFIRMED", "message": "placement is not confirmed"}],
+                    status_code=422,
+                )
+            raise PlanValidationError(
+                "Session reference is not a confirmed placement of this saved plan version.",
+                code="INVALID_SESSION_REFERENCE",
+                diagnostics=[{"code": "INVALID_SESSION_REFERENCE", "message": "unknown session reference"}],
+                status_code=422,
+            )
+        existing_records = self._session_feedback_for_version(plan_id, current_version)
+        existing = next(
+            (
+                item for item in existing_records
+                if _session_identity_key(item["session_identity"]) == identity_key
+            ),
+            None,
+        )
+        now = self.now()
+        feedback: dict[str, Any] = {
+            "contract_version": "0.1.0",
+            "feedback_id": existing["feedback_id"] if existing is not None else self.new_id(),
+            "plan_id": plan_id,
+            "version_id": current_version["version_id"],
+            "version_number": current_version["version_number"],
+            "rider_id": plan["rider_id"],
+            "session_identity": identity,
+            "status": status,
+            "source": "manual",
+            "source_version_id": existing["source_version_id"] if existing is not None else current_version["version_id"],
+            "source_version_number": existing["source_version_number"] if existing is not None else current_version["version_number"],
+            "created_at": existing["created_at"] if existing is not None else now,
+            "updated_at": now,
+        }
+        if clear_rpe:
+            pass
+        elif "rpe" in body:
+            feedback["rpe"] = body["rpe"]
+        elif existing is not None and "rpe" in existing:
+            feedback["rpe"] = existing["rpe"]
+        self._validate_contract(
+            "session-feedback",
+            feedback,
+            code="SESSION_FEEDBACK_CONTRACT_INVALID",
+            label="session feedback",
+        )
+        stored_plan = self.store.save_session_feedback(plan_id, expected_revision, feedback=feedback)
+        stored_version = self.store.get_plan_version(plan_id, stored_plan["current_version_number"])
+        rule_set = self._load_rule_set()
+        return self._response_payload(
+            result=stored_version["scheduling_result"],
+            placeholders=stored_version.get("assessment_placeholders") or [],
+            plan=stored_plan,
+            version=stored_version,
+            rule_set=rule_set,
+        )
 
 
 def format_api_error(error: Exception) -> tuple[int, dict[str, Any]]:

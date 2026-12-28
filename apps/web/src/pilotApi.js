@@ -93,6 +93,25 @@ export async function saveRiderDecisions(planId, riderDecisions, expectedRevisio
   }, fetchImpl, STORAGE_NETWORK_ERROR);
 }
 
+export async function saveSessionFeedback(
+  planId,
+  { sessionIdentity, status, rpe, clearRpe = false, expectedRevision },
+  fetchImpl = fetch,
+) {
+  const body = {
+    session_identity: sessionIdentity,
+    status,
+    expected_revision: expectedRevision,
+  };
+  if (clearRpe) body.clear_rpe = true;
+  else if (rpe !== undefined) body.rpe = rpe;
+  return requestJson(`/api/plans/${encodeURIComponent(planId)}/session-feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }, fetchImpl, STORAGE_NETWORK_ERROR);
+}
+
 export async function listSavedPlans(fetchImpl = fetch) {
   const payload = await requestJson('/api/plans', { method: 'GET' }, fetchImpl, STORAGE_NETWORK_ERROR);
   if (!Array.isArray(payload.plans)) {

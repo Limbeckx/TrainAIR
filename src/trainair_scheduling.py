@@ -654,8 +654,11 @@ def _evaluate_scheduling(
         week = spec["week"]
         family = spec["family"]
         variant = spec.get("variant", "")
+        # Keep session identity stable across plan versions/adjustments (independent
+        # of the per-version planning request_id) so manual feedback can be carried
+        # forward only when the same confirmed placement survives.
         session_key = deterministic_id(
-            "planned-session", request_id, experience, week, family, variant, duration_minutes, index
+            "planned-session", "stable-session", experience, week, family, variant, duration_minutes, index
         )
         planned_sessions.append({
             "session_key": session_key,
@@ -728,7 +731,6 @@ def _evaluate_scheduling(
             day_iso = day.isoformat()
             alternative_id = deterministic_id(
                 "scheduling-alternative",
-                request_id,
                 session["session_key"],
                 day_iso,
                 duration_minutes,

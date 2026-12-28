@@ -390,6 +390,72 @@ class SQLiteSingleRiderStore(SavedPlanStore):
             ),
         )
 
+    @staticmethod
+    def _feedback_identity_key(feedback: dict[str, Any]) -> str:
+        identity = feedback["session_identity"]
+        alternative_id = identity.get("alternative_id")
+        slot_id = identity.get("slot_id")
+        if alternative_id is not None and slot_id is None:
+            return f"alternative:{alternative_id}"
+        if slot_id is not None and alternative_id is None:
+            return f"slot:{slot_id}"
+        raise StorageError("session feedback identity requires exactly one of alternative_id or slot_id")
+
+    @classmethod
+    def _insert_feedback(cls, connection: sqlite3.Connection, feedback: dict[str, Any]) -> None:
+        identity = feedback["session_identity"]
+        connection.execute(
+            "INSERT INTO session_feedback ("
+            "feedback_id, plan_id, version_id, version_number, rider_id, session_key, "
+            "alternative_id, slot_id, identity_key, status, rpe, source, "
+            "source_version_id, source_version_number, created_at, updated_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                feedback["feedback_id"],
+                feedback["plan_id"],
+                feedback["version_id"],
+                feedback["version_number"],
+                feedback["rider_id"],
+                identity["session_key"],
+                identity.get("alternative_id"),
+                identity.get("slot_id"),
+                cls._feedback_identity_key(feedback),
+                feedback["status"],
+                feedback.get("rpe"),
+                feedback["source"],
+                feedback["source_version_id"],
+                feedback["source_version_number"],
+                feedback["created_at"],
+                feedback["updated_at"],
+            ),
+        )
+
+    @staticmethod
+    def _feedback_from_row(row: sqlite3.Row) -> dict[str, Any]:
+        identity: dict[str, Any] = {"session_key": row["session_key"]}
+        if row["alternative_id"] is not None:
+            identity["alternative_id"] = row["alternative_id"]
+        else:
+            identity["slot_id"] = row["slot_id"]
+        feedback: dict[str, Any] = {
+            "contract_version": "0.1.0",
+            "feedback_id": row["feedback_id"],
+            "plan_id": row["plan_id"],
+            "version_id": row["version_id"],
+            "version_number": row["version_number"],
+            "rider_id": row["rider_id"],
+            "session_identity": identity,
+            "status": row["status"],
+            "source": row["source"],
+            "source_version_id": row["source_version_id"],
+            "source_version_number": row["source_version_number"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+        if row["rpe"] is not None:
+            feedback["rpe"] = row["rpe"]
+        return feedback
+
     def _version_row(self, plan_id: str, version_number: int) -> sqlite3.Row | None:
         return self._connection.execute(
             "SELECT * FROM plan_versions WHERE plan_id = ? AND version_number = ?",
@@ -583,6 +649,7 @@ class SQLiteSingleRiderStore(SavedPlanStore):
         planning_request: dict[str, Any],
         result: dict[str, Any],
         decisions: dict[str, Any],
+        carried_feedback: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         with self._transaction() as connection:
             plan_row = connection.execute(
@@ -610,6 +677,10 @@ class SQLiteSingleRiderStore(SavedPlanStore):
                 result_id=result["result_id"],
                 decision_set_id=decision_set_id,
             )
+            for feedback in carried_feedback or []:
+                if feedback["plan_id"] != plan_id or feedback["version_id"] != version["version_id"]:
+                    raise StorageError("carried feedback must target the new plan version")
+                self._insert_feedback(connection, feedback)
             updated = connection.execute(
                 "UPDATE saved_plans SET current_version_number = ?, current_version_id = ?, "
                 "status = ?, revision = revision + 1, updated_at = ? "
@@ -623,6 +694,76 @@ class SQLiteSingleRiderStore(SavedPlanStore):
                     expected_revision,
                     expected_version_number,
                 ),
+            )
+            if updated.rowcount != 1:
+                raise SaveConflict("saved plan changed concurrently")
+        return self.get_saved_plan(plan_id)
+
+    def list_session_feedback(self, plan_id: str, version_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            if self._plan_row(plan_id) is None:
+                raise PlanNotFound(plan_id)
+            version_row = self._connection.execute(
+                "SELECT 1 FROM plan_versions WHERE plan_id = ? AND version_id = ?",
+                (plan_id, version_id),
+            ).fetchone()
+            if version_row is None:
+                raise PlanNotFound(f"{plan_id} version {version_id}")
+            rows = self._connection.execute(
+                "SELECT * FROM session_feedback WHERE plan_id = ? AND version_id = ? "
+                "ORDER BY session_key ASC, identity_key ASC",
+                (plan_id, version_id),
+            ).fetchall()
+            return [deepcopy(self._feedback_from_row(row)) for row in rows]
+
+    def save_session_feedback(
+        self,
+        plan_id: str,
+        expected_revision: int,
+        *,
+        feedback: dict[str, Any],
+    ) -> dict[str, Any]:
+        with self._transaction() as connection:
+            plan_row = connection.execute(
+                "SELECT * FROM saved_plans WHERE plan_id = ?", (plan_id,)
+            ).fetchone()
+            if plan_row is None:
+                raise PlanNotFound(plan_id)
+            if plan_row["revision"] != expected_revision:
+                raise SaveConflict("saved plan revision does not match expected revision")
+            if (
+                feedback["plan_id"] != plan_id
+                or feedback["version_id"] != plan_row["current_version_id"]
+                or feedback["version_number"] != plan_row["current_version_number"]
+                or feedback["rider_id"] != plan_row["rider_id"]
+            ):
+                raise SaveConflict("session feedback must target the current plan version")
+            existing = connection.execute(
+                "SELECT feedback_id, version_id FROM session_feedback WHERE feedback_id = ?",
+                (feedback["feedback_id"],),
+            ).fetchone()
+            if existing is not None:
+                if existing["version_id"] != plan_row["current_version_id"]:
+                    raise SaveConflict("session feedback must target the current plan version")
+                connection.execute(
+                    "UPDATE session_feedback SET status = ?, rpe = ?, updated_at = ?, "
+                    "source_version_id = ?, source_version_number = ? "
+                    "WHERE feedback_id = ?",
+                    (
+                        feedback["status"],
+                        feedback.get("rpe"),
+                        feedback["updated_at"],
+                        feedback["source_version_id"],
+                        feedback["source_version_number"],
+                        feedback["feedback_id"],
+                    ),
+                )
+            else:
+                self._insert_feedback(connection, feedback)
+            updated = connection.execute(
+                "UPDATE saved_plans SET revision = revision + 1, updated_at = ? "
+                "WHERE plan_id = ? AND revision = ?",
+                (feedback["updated_at"], plan_id, expected_revision),
             )
             if updated.rowcount != 1:
                 raise SaveConflict("saved plan changed concurrently")

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { nowTimestamp, saveRiderDecisions, schedulePilot } from './pilotApi';
+import { nowTimestamp, saveRiderDecisions, saveSessionFeedback, schedulePilot } from './pilotApi';
 
 const WEEKDAY_LABELS = {
   mon: 'Monday',
@@ -50,6 +50,171 @@ function outsideConflictFor(result, alternativeId) {
   ) || null;
 }
 
+function identityKey(identity) {
+  if (identity?.alternative_id) return `alternative:${identity.alternative_id}`;
+  if (identity?.slot_id) return `slot:${identity.slot_id}`;
+  return '';
+}
+
+function alternativeIdentity(alternative) {
+  return { session_key: alternative.session_key, alternative_id: alternative.alternative_id };
+}
+
+function isConfirmedPlacement(result, alternative) {
+  const alternativesForSession = (result?.placement_alternatives || [])
+    .filter((item) => item.session_key === alternative.session_key);
+  const selectionConflict = selectionConflictFor(result, alternative.session_key);
+  if (selectionConflict) {
+    const confirmation = findConfirmation(result, selectionConflict.conflict_id);
+    if (
+      confirmation?.status !== 'confirmed'
+      || confirmation?.explicit_rider_confirmation !== true
+      || confirmation?.selected_alternative_id !== alternative.alternative_id
+    ) {
+      return false;
+    }
+  } else if (alternativesForSession.length !== 1) {
+    return false;
+  }
+  const outsideConflict = outsideConflictFor(result, alternative.alternative_id);
+  if (outsideConflict) {
+    const confirmation = findConfirmation(result, outsideConflict.conflict_id);
+    if (
+      confirmation?.status !== 'confirmed'
+      || confirmation?.explicit_rider_confirmation !== true
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const FEEDBACK_STATUSES = ['scheduled', 'completed', 'skipped', 'missed'];
+const FEEDBACK_STATUS_LABELS = {
+  scheduled: 'Scheduled',
+  completed: 'Completed',
+  skipped: 'Skipped',
+  missed: 'Missed',
+};
+
+function feedbackForIdentity(feedbackList, identity) {
+  const key = identityKey(identity);
+  return (feedbackList || []).find((item) => identityKey(item.session_identity) === key) || null;
+}
+
+function SessionFeedbackControls({
+  alternative,
+  week,
+  feedback,
+  isReadOnly,
+  saveState,
+  onSave,
+  onClear,
+  onRetry,
+}) {
+  const [status, setStatus] = useState(feedback?.status || 'scheduled');
+  const [rpeInput, setRpeInput] = useState(feedback?.rpe != null ? String(feedback.rpe) : '');
+  const [validationError, setValidationError] = useState('');
+
+  useEffect(() => {
+    setStatus(feedback?.status || 'scheduled');
+    setRpeInput(feedback?.rpe != null ? String(feedback.rpe) : '');
+    setValidationError('');
+  }, [feedback?.feedback_id, feedback?.status, feedback?.rpe]);
+
+  const short = shortSessionKey(alternative.session_key);
+  const statusLabelId = `status-${week}-${alternative.alternative_id}`;
+  const rpeLabelId = `rpe-${week}-${alternative.alternative_id}`;
+  const saving = saveState?.status === 'saving';
+
+  if (isReadOnly) {
+    return (
+      <section className="session-feedback" aria-label={`Session ${short} feedback`}>
+        <p className="helper">
+          Recorded status: <strong>{FEEDBACK_STATUS_LABELS[feedback?.status || 'scheduled']}</strong>
+          {feedback?.rpe != null ? ` · RPE ${feedback.rpe}` : ' · RPE not recorded'}
+        </p>
+      </section>
+    );
+  }
+
+  function submitSave() {
+    const trimmed = rpeInput.trim();
+    let rpe;
+    if (trimmed !== '') {
+      if (!/^\d+$/.test(trimmed)) {
+        setValidationError('RPE must be a whole number from 1 to 10.');
+        return;
+      }
+      const parsed = Number(trimmed);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10) {
+        setValidationError('RPE must be a whole number from 1 to 10.');
+        return;
+      }
+      rpe = parsed;
+    }
+    setValidationError('');
+    onSave({ status, rpe });
+  }
+
+  return (
+    <section className="session-feedback" aria-label={`Session ${short} feedback`}>
+      <div className="feedback-field">
+        <label htmlFor={statusLabelId}>Session {short} status</label>
+        <select
+          id={statusLabelId}
+          value={status}
+          disabled={saving}
+          onChange={(event) => {
+            setValidationError('');
+            setStatus(event.target.value);
+          }}
+        >
+          {FEEDBACK_STATUSES.map((value) => (
+            <option key={value} value={value}>{FEEDBACK_STATUS_LABELS[value]}</option>
+          ))}
+        </select>
+      </div>
+      <div className="feedback-field">
+        <label htmlFor={rpeLabelId}>RPE for session {short} (optional 1–10)</label>
+        <input
+          id={rpeLabelId}
+          type="number"
+          min="1"
+          max="10"
+          step="1"
+          inputMode="numeric"
+          value={rpeInput}
+          disabled={saving}
+          onChange={(event) => {
+            setValidationError('');
+            setRpeInput(event.target.value);
+          }}
+        />
+      </div>
+      {validationError && <p role="alert" className="error">{validationError}</p>}
+      <div className="candidate-actions">
+        <button type="button" disabled={saving} onClick={submitSave}>
+          Save session feedback
+        </button>
+        {feedback?.rpe != null && (
+          <button type="button" className="secondary" disabled={saving} onClick={() => onClear({ status })}>
+            Clear RPE
+          </button>
+        )}
+      </div>
+      {saving && <span role="status">Saving session feedback…</span>}
+      {saveState?.status === 'saved' && <span role="status">Saved</span>}
+      {saveState?.status === 'error' && (
+        <div role="alert" className="error-box">
+          <p>Save failed: {saveState.message || 'Unable to save session feedback.'}</p>
+          {onRetry && <button type="button" className="secondary" onClick={onRetry}>Retry save</button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function alternativeStates(result, alternative) {
   const states = new Set();
   const selectionConflict = selectionConflictFor(result, alternative.session_key);
@@ -66,15 +231,25 @@ function alternativeStates(result, alternative) {
     ? findConfirmation(result, outsideConflict.conflict_id)
     : null;
 
-  if (!selectedHere) states.add('candidate');
-  if (selectedHere) states.add('selected');
-  if (selectionConfirmation?.status === 'declined') states.add('declined');
-
-  if (outsideConfirmation) {
+  if (selectionConflict) {
+    if (!selectedHere) states.add('candidate');
+    if (selectedHere) states.add('selected');
+    if (selectionConfirmation?.status === 'declined') states.add('declined');
+    if (outsideConfirmation) {
+      if (outsideConfirmation.status === 'pending') states.add('pending');
+      if (outsideConfirmation.status === 'confirmed') states.add('confirmed');
+      if (outsideConfirmation.status === 'declined') states.add('declined');
+    } else if (selectedHere) {
+      states.add('confirmed');
+    }
+  } else if (outsideConfirmation) {
     if (outsideConfirmation.status === 'pending') states.add('pending');
-    if (outsideConfirmation.status === 'confirmed') states.add('confirmed');
-    if (outsideConfirmation.status === 'declined') states.add('declined');
-  } else if (selectedHere) {
+    else if (outsideConfirmation.status === 'confirmed') states.add('confirmed');
+    else if (outsideConfirmation.status === 'declined') states.add('declined');
+    else states.add('candidate');
+  } else {
+    // A single eligible placement with no required confirmation is placed
+    // deterministically by the scheduling boundary and counts as confirmed.
     states.add('confirmed');
   }
   return [...states];
@@ -108,6 +283,9 @@ export function PlanCalendar({
   const [result, setResult] = useState(initialVersion?.scheduling_result || null);
   const [placeholders, setPlaceholders] = useState(initialVersion?.assessment_placeholders || []);
   const [decisions, setDecisions] = useState(initialVersion?.rider_decisions || { confirmations: [] });
+  const [feedback, setFeedback] = useState(initialVersion ? (initialState?.sessionFeedback || []) : []);
+  const [feedbackSaveStates, setFeedbackSaveStates] = useState({});
+  const [pendingFeedback, setPendingFeedback] = useState({});
   const [plan, setPlan] = useState(initialPlan);
   const [currentVersion, setCurrentVersion] = useState(initialVersion);
   const [loading, setLoading] = useState(!initialVersion);
@@ -132,6 +310,15 @@ export function PlanCalendar({
     } else if (fallbackDecisions) {
       setDecisions(fallbackDecisions);
     }
+    if (Array.isArray(payload.session_feedback)) {
+      setFeedback(payload.session_feedback);
+    }
+  }
+
+  function notifyPlanSaved(payload) {
+    if (payload.plan && payload.current_version) {
+      onPlanSavedRef.current(payload.plan, payload.current_version, payload.session_feedback || []);
+    }
   }
 
   async function loadInitialSchedule() {
@@ -142,7 +329,7 @@ export function PlanCalendar({
       const payload = await schedulePilot(planRequest, { confirmations: [] });
       applyPayload(payload, { confirmations: [] });
       setSaveStatus('saved');
-      onPlanSavedRef.current(payload.plan || null, payload.current_version || null);
+      notifyPlanSaved(payload);
     } catch (requestError) {
       setError(requestError.message || 'Unable to schedule this request.');
       setDiagnostics(requestError.diagnostics || []);
@@ -163,7 +350,7 @@ export function PlanCalendar({
         if (!active) return;
         applyPayload(payload, { confirmations: [] });
         setSaveStatus('saved');
-        onPlanSavedRef.current(payload.plan || null, payload.current_version || null);
+        notifyPlanSaved(payload);
       } catch (requestError) {
         if (!active) return;
         setError(requestError.message || 'Unable to schedule this request.');
@@ -195,9 +382,7 @@ export function PlanCalendar({
       applyPayload(payload, nextDecisions);
       setSaveStatus('saved');
       setPendingDecisions(null);
-      if (payload.plan && payload.current_version) {
-        onPlanSavedRef.current(payload.plan, payload.current_version);
-      }
+      notifyPlanSaved(payload);
     } catch (requestError) {
       setSaveStatus('error');
       setSaveError(requestError.message || 'Unable to save rider decisions.');
@@ -221,6 +406,63 @@ export function PlanCalendar({
     }
     return grouped;
   }, [alternatives]);
+
+  const weekFeedbackCounts = useMemo(() => {
+    const counts = {};
+    for (const alternative of alternatives) {
+      if (!isConfirmedPlacement(result, alternative)) continue;
+      const feedbackRecord = feedbackForIdentity(feedback, alternativeIdentity(alternative));
+      const status = feedbackRecord?.status || 'scheduled';
+      if (!counts[alternative.week]) {
+        counts[alternative.week] = { scheduled: 0, completed: 0, skipped: 0, missed: 0 };
+      }
+      counts[alternative.week][status] += 1;
+    }
+    return counts;
+  }, [alternatives, result, feedback]);
+
+  async function persistFeedback(identity, desired, { clearRpe = false } = {}) {
+    if (isReadOnly || loading || !plan?.plan_id) return;
+    const key = identityKey(identity);
+    setPendingFeedback((current) => ({
+      ...current,
+      [key]: { identity, status: desired.status, rpe: desired.rpe, clearRpe },
+    }));
+    setFeedbackSaveStates((current) => ({ ...current, [key]: { status: 'saving' } }));
+    try {
+      const payload = await saveSessionFeedback(plan.plan_id, {
+        sessionIdentity: identity,
+        status: desired.status,
+        rpe: clearRpe ? undefined : desired.rpe,
+        clearRpe,
+        expectedRevision: plan.revision,
+      });
+      applyPayload(payload);
+      setFeedbackSaveStates((current) => ({ ...current, [key]: { status: 'saved' } }));
+      setPendingFeedback((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+      notifyPlanSaved(payload);
+    } catch (requestError) {
+      setFeedbackSaveStates((current) => ({
+        ...current,
+        [key]: {
+          status: 'error',
+          message: requestError.message || 'Unable to save session feedback.',
+        },
+      }));
+    }
+  }
+
+  function retryFeedback(identity) {
+    const pending = pendingFeedback[identityKey(identity)];
+    if (!pending) return;
+    persistFeedback(pending.identity, { status: pending.status, rpe: pending.rpe }, {
+      clearRpe: pending.clearRpe,
+    });
+  }
 
   function selectAlternative(alternative) {
     if (!result || loading || isReadOnly) return;
@@ -434,6 +676,8 @@ export function PlanCalendar({
           {Array.from({ length: 8 }, (_, index) => index + 1).map((week) => {
             const weekStart = addDays(planStart, (week - 1) * 7);
             const weekPlaceholders = placeholders.filter((item) => item.week === week);
+            const weekCounts = weekFeedbackCounts[week]
+              || { scheduled: 0, completed: 0, skipped: 0, missed: 0 };
             return (
               <section key={week} className="calendar-week" aria-labelledby={`week-${week}-heading`}>
                 <div className="week-header">
@@ -444,6 +688,10 @@ export function PlanCalendar({
                     </span>
                   ))}
                 </div>
+                <p className="week-feedback-summary" data-testid={`week-${week}-feedback-summary`}>
+                  Scheduled: {weekCounts.scheduled} · Completed: {weekCounts.completed} ·{' '}
+                  Skipped: {weekCounts.skipped} · Missed: {weekCounts.missed}
+                </p>
                 <ol className="calendar-days">
                   {Array.from({ length: 7 }, (_, offset) => addDays(weekStart, offset)).map((date) => {
                     const dayKey = weekdayKey(date);
@@ -515,6 +763,22 @@ export function PlanCalendar({
                                     Decline confirmation
                                   </button>
                                 </div>
+                              )}
+                              {plan?.plan_id && isConfirmedPlacement(result, alternative) && (
+                                <SessionFeedbackControls
+                                  alternative={alternative}
+                                  week={week}
+                                  feedback={feedbackForIdentity(feedback, alternativeIdentity(alternative))}
+                                  isReadOnly={isReadOnly}
+                                  saveState={feedbackSaveStates[identityKey(alternativeIdentity(alternative))]}
+                                  onSave={(desired) => persistFeedback(alternativeIdentity(alternative), desired)}
+                                  onClear={(desired) => persistFeedback(
+                                    alternativeIdentity(alternative),
+                                    { status: desired.status },
+                                    { clearRpe: true },
+                                  )}
+                                  onRetry={() => retryFeedback(alternativeIdentity(alternative))}
+                                />
                               )}
                             </article>
                           );
