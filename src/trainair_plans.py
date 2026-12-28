@@ -20,9 +20,14 @@ import uuid
 
 from trainair_contracts import make_contract_validators
 from trainair_engine.ports import PlanNotFound, SaveConflict, SubmissionNotFound
+from trainair_engine.rules import RuleSetError
 from trainair_generation import GenerationError, generate_draft_from_saved_plan
 from trainair_rules import load_rule_set
-from trainair_scheduling import SchedulingValidationError, run_synthetic_scheduling_mechanics
+from trainair_scheduling import (
+    SchedulingValidationError,
+    SyntheticSchedulingError,
+    run_synthetic_scheduling_mechanics,
+)
 from trainair_storage import SQLiteSingleRiderStore, utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -510,7 +515,7 @@ class SavedPlanService:
                     validators=self.validators,
                     identity_seed=candidate,
                 )
-            except Exception:
+            except (SchedulingValidationError, SyntheticSchedulingError, RuleSetError):
                 continue
             if result == stored_result:
                 return candidate

@@ -221,23 +221,40 @@ function mockHash(text) {
 
 function resultWithDecision(result, decisions) {
   const selectedByConflict = new Map(decisions.confirmations.map((item) => [item.conflict_id, item]));
+  const confirmations = result.confirmations.map((confirmation) => {
+    const decision = selectedByConflict.get(confirmation.conflict_id);
+    if (!decision) return confirmation;
+    return {
+      ...confirmation,
+      status: decision.status,
+      explicit_rider_confirmation: decision.explicit_rider_confirmation,
+      ...(decision.status === 'confirmed' ? { confirmed_at: decision.confirmed_at } : {}),
+      ...(decision.selected_alternative_id ? { selected_alternative_id: decision.selected_alternative_id } : {}),
+    };
+  });
+  const allConfirmed = confirmations.length > 0 && confirmations.every((item) => item.status === 'confirmed');
+  const conflicts = allConfirmed
+    ? [{
+      conflict_id: 'conflict-engine-gate',
+      kind: 'resolved_slot_engine_contract_unavailable',
+      blocks_scheduling: true,
+      rider_action: 'resolve_blocking_condition',
+      requires_explicit_rider_confirmation: false,
+      requires_alternative_selection: false,
+      reason_code: 'RESOLVED_SLOT_ENGINE_INPUT_CONTRACT_NOT_APPROVED',
+      message: 'Scheduling mechanics are synthetic/test-only and ready_for_engine is unreachable in runtime.',
+    }, ...result.conflicts]
+    : result.conflicts;
   return {
     ...result,
     result_id: `result-after-${decisions.confirmations.length}`,
     input_hash: mockHash(JSON.stringify(decisions.confirmations.map((item) => [
       item.conflict_id, item.status, item.selected_alternative_id || null,
     ]))),
-    confirmations: result.confirmations.map((confirmation) => {
-      const decision = selectedByConflict.get(confirmation.conflict_id);
-      if (!decision) return confirmation;
-      return {
-        ...confirmation,
-        status: decision.status,
-        explicit_rider_confirmation: decision.explicit_rider_confirmation,
-        ...(decision.status === 'confirmed' ? { confirmed_at: decision.confirmed_at } : {}),
-        ...(decision.selected_alternative_id ? { selected_alternative_id: decision.selected_alternative_id } : {}),
-      };
-    }),
+    status: allConfirmed ? 'blocked' : 'confirmation_required',
+    conflicts,
+    confirmations,
+    placement_alternatives: result.placement_alternatives,
   };
 }
 
@@ -1144,6 +1161,35 @@ describe('Saved plans, resume and version history', () => {
       expect(within(screen.getByTestId('candidate-card-alt-b-wed')).getByLabelText('Generated draft workout')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('generation-stale')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('candidate-card-alt-a-tue')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('candidate-card-alt-b-thu')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+  });
+
+  it('generates a draft after confirming all calendar placements and keeps confirmed cards visible', async () => {
+    const user = userEvent.setup();
+    createMockApi();
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findAllByTestId(/^candidate-card-/)).toHaveLength(4);
+
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    await within(await screen.findByTestId('candidate-card-alt-a-mon')).findByText('confirmed');
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-06/i }));
+    const cardB = await screen.findByTestId('candidate-card-alt-b-wed');
+    await within(cardB).findByText('confirmed');
+
+    // All selections confirmed still blocks runtime ready_for_engine but preserves
+    // confirmed cards/placement context for draft generation.
+    expect(screen.getByText(/Status: blocked/)).toBeInTheDocument();
+    expect(screen.getByTestId('candidate-card-alt-a-mon')).toBeInTheDocument();
+    expect(screen.getByTestId('candidate-card-alt-b-wed')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^generate draft$/i }));
+    expect(await screen.findByText('Draft saved')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(screen.getByTestId('candidate-card-alt-a-mon')).getByLabelText('Generated draft workout')).toHaveTextContent(/Synthetic draft session-a/);
+      expect(within(screen.getByTestId('candidate-card-alt-b-wed')).getByLabelText('Generated draft workout')).toHaveTextContent(/Synthetic draft session-b/);
+    });
     expect(within(screen.getByTestId('candidate-card-alt-a-tue')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
     expect(within(screen.getByTestId('candidate-card-alt-b-thu')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
   });

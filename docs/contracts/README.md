@@ -155,9 +155,13 @@ unchanged. See `docs/engine/SAVED_PLANS.md` and `apps/web/README.md`.
 Issue #65 extends `engine-input` to `0.3.0-draft` with optional `resolved_slots` and
 `planning_reference` metadata. Legacy inputs without resolved slots remain valid for legacy engine
 tests; runtime saved-plan generation requires resolved slots built server-side from confirmed
-calendar placements and stable session identity/template metadata. Generated sessions/workouts
-remain draft/test-only and non-actionable; no numeric training rules or actionability checks are
-changed. Migration 004 adds append-only `plan_generations` records and
+calendar placements and stable session identity/template metadata. Planning-request
+`structured_experience` must match the confirmed onboarding submission effective value; mismatches
+are rejected. When all confirmations are resolved, the engine-gate blocked scheduling result keeps
+confirmed placement context (alternatives/confirmations, still empty planned_slots and no
+ready_for_engine) so the calendar and draft generation can use only confirmed placements.
+Generated sessions/workouts remain draft/test-only and non-actionable; no numeric training rules or
+actionability checks are changed. Migration 004 adds append-only `plan_generations` records and
 `POST /api/plans/{plan_id}/generate` returns the updated plan with `latest_generation` also
 included in GET plan/version responses. See `docs/engine/DRAFT_GENERATION.md`.
 
@@ -236,6 +240,13 @@ commit `fcf7cb9d1eea00b1dfb13567ac6576de5c39ee68cf4db4f255eee7c1758d29f1`).
   tests; runtime saved-plan generation requires resolved slots and only uses
   `ValidatedEngine` with draft/test-only, non-actionable output
   (`docs/engine/DRAFT_GENERATION.md`).
+- `scheduling-result` remains `0.2.0` with clarified terminal engine-gate behavior:
+  hard/duration blocked results still have empty alternatives/confirmations, while
+  the engine-gate blocked result after all placements are confirmed preserves
+  confirmed placement alternatives/confirmations (no planned_slots, no
+  ready_for_engine) so calendar/generation can consume confirmed placements.
+  Planning-request `structured_experience` must match the confirmed onboarding
+  submission effective value; mismatches are rejected.
 - `onboarding-submission` remains `0.1.0-draft` as an open import/corrections
   envelope; the active fixtures remove the legacy fields.
 - Exact level-to-template mapping and behavior are documented in

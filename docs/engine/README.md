@@ -94,9 +94,9 @@ Absent values are represented by omission, never `null`. Timestamps use ISO 8601
    without it keep the existing behavior. Session IDs derive deterministically from `session_key`.
    All runtime draft output remains test-only and non-actionable (`DRAFT_GENERATION.md`).
 10. Use the canonical **Coggan seven-zone model**. Zone 1 is active recovery, Zone 2 endurance, Zone 3 tempo, Zone 4 lactate threshold, Zone 5 `VO2 max`, Zone 6 `anaerobic capacity`, and Zone 7 `neuromuscular power`. Zone gaps and overlaps are rejected using the explicit fixture policy. Sweet-spot range work crosses the Zone 3/4 boundary, and session intent is never inferred from a zone number. A proposed five-zone presentation projection is documented in `ZONE_PRESENTATION.md`; it does not change canonical zones.
-10. Return canonical output deterministically for identical canonical input and rule content, including across fresh processes.
-11. Do not automatically progress after missed sessions, illness or pain. Feedback produces only a pending proposal requiring rider confirmation; it does not mutate an approved plan.
-12. Feasibility remains `open` with explicit diagnostics; no thresholds are invented.
+11. Return canonical output deterministically for identical canonical input and rule content, including across fresh processes.
+12. Do not automatically progress after missed sessions, illness or pain. Feedback produces only a pending proposal requiring rider confirmation; it does not mutate an approved plan.
+13. Feasibility remains `open` with explicit diagnostics; no thresholds are invented.
 
 ## Contract revisions in this PR
 

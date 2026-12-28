@@ -23,6 +23,10 @@ Each resolved slot contains:
 
 `src/trainair_generation.py` builds the input server-side from the saved onboarding submission, the current plan version's planning request/scheduling result, and the rider decisions stored in that version. It reuses `SavedPlanService._confirmed_placements` and the deterministic scheduler identity/template helper `planned_session_templates`, which both use the same `session_key` formula and identity seed. Pending, declined, unconfirmed, duplicate, unknown, and cross-plan placements never enter `resolved_slots`. Sessions are never matched by date, array position, or activity name.
 
+Planning-request `structured_experience` must match the confirmed onboarding submission's effective value. The scheduling boundary rejects mismatches with `PLANNING_REQUEST_SUBMISSION_MISMATCH` (HTTP 422), and the generation adapter independently guards persisted mismatches with the same code instead of storing a blocked generation.
+
+When all calendar confirmations are resolved, the scheduler still returns `status: "blocked"` at the engine gate (`ready_for_engine` remains unreachable) but preserves the confirmed placement alternatives and confirmations on the result (with empty `planned_slots` and no plan/session/workout output). This keeps confirmed calendar cards and draft generation available without weakening the gate.
+
 The client sends only `expected_revision` to `POST /api/plans/{plan_id}/generate`; client-supplied engine input/output is rejected with the existing `invalid_request_shape` error.
 
 ## 2. Validated generation

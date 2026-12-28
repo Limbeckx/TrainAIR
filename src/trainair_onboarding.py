@@ -606,6 +606,17 @@ def _build_mapping(
     )
 
 
+def effective_onboarding_values(submission: Any) -> dict[str, Any]:
+    """Return a copy of the rider-confirmed effective submission values."""
+    if not isinstance(submission, dict):
+        raise _fail(diagnostic(
+            "SUBMISSION_NOT_OBJECT",
+            "onboarding submission must be a JSON object",
+            source="onboarding-submission.schema.json",
+        ))
+    return deepcopy(_effective_values(submission))
+
+
 def map_confirmed_onboarding_with_rule_set(
     submission: dict[str, Any],
     rule_set: dict[str, Any],

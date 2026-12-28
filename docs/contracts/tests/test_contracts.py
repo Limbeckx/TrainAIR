@@ -544,6 +544,47 @@ def test_scheduling_result_conditional_schema_invariants():
     pending_with_slots["planned_slots"] = [deepcopy(ready["planned_slots"][0])]
     assert not validator.is_valid(pending_with_slots)
 
+    terminal_confirmed = deepcopy(pending)
+    terminal_confirmed["status"] = "blocked"
+    terminal_confirmed["conflicts"] = [{
+        "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "kind": "resolved_slot_engine_contract_unavailable",
+        "blocks_scheduling": True,
+        "rider_action": "resolve_blocking_condition",
+        "requires_explicit_rider_confirmation": False,
+        "requires_alternative_selection": False,
+        "reason_code": "RESOLVED_SLOT_ENGINE_INPUT_CONTRACT_NOT_APPROVED",
+        "message": "Synthetic engine gate with preserved confirmed placement context.",
+    }, *terminal_confirmed["conflicts"]]
+    conflict_by_id = {
+        item["conflict_id"]: item for item in terminal_confirmed["conflicts"]
+    }
+    alternatives_by_session = {}
+    for alternative in terminal_confirmed["placement_alternatives"]:
+        alternatives_by_session.setdefault(alternative["session_key"], []).append(alternative)
+    updated_confirmations = []
+    for item in terminal_confirmed["confirmations"]:
+        conflict = conflict_by_id[item["conflict_id"]]
+        confirmation = {
+            **item,
+            "status": "confirmed",
+            "explicit_rider_confirmation": True,
+            "confirmed_at": "2027-01-02T10:00:00Z",
+        }
+        if conflict.get("requires_alternative_selection"):
+            confirmation["selected_alternative_id"] = alternatives_by_session[
+                conflict["planned_session_key"]
+            ][0]["alternative_id"]
+        updated_confirmations.append(confirmation)
+    terminal_confirmed["confirmations"] = updated_confirmations
+    assert validator.is_valid(terminal_confirmed)
+    no_engine_gate = deepcopy(terminal_confirmed)
+    no_engine_gate["conflicts"] = [
+        item for item in no_engine_gate["conflicts"]
+        if item["kind"] != "resolved_slot_engine_contract_unavailable"
+    ]
+    assert not validator.is_valid(no_engine_gate)
+
     non_blocking_hard = deepcopy(pending)
     non_blocking_hard["conflicts"] = [{
         "conflict_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",

@@ -234,6 +234,22 @@ def _validate_preserved_submission(submission: Any, request: dict[str, Any], val
         )
     if submission["rider_id"] != request["rider_id"]:
         _fail("SOURCE_SUBMISSION_MISMATCH", "planning request rider_id does not match the preserved source submission", fields=["rider_id"])
+    corrections = submission.get("rider_corrections") or {}
+    imported = submission.get("imported_values") or {}
+    removed = set(corrections.get("removed_fields") or [])
+    if "structured_experience" in removed:
+        actual_experience = None
+    elif "structured_experience" in corrections:
+        actual_experience = corrections["structured_experience"]
+    else:
+        actual_experience = imported.get("structured_experience")
+    expected_experience = request.get("structured_experience")
+    if expected_experience != actual_experience:
+        _fail(
+            "PLANNING_REQUEST_SUBMISSION_MISMATCH",
+            "planning request structured_experience must match the confirmed onboarding submission effective value",
+            fields=["structured_experience"],
+        )
     return deepcopy(submission)
 
 
@@ -923,7 +939,9 @@ def _evaluate_scheduling(
         return result
 
     # All known mechanics are resolved, but runtime ready_for_engine is gated until
-    # a separate resolved-slot engine-input contract exists.
+    # production rules and approval gates are resolved. Keep the confirmed placement
+    # context on the blocked result so the calendar and draft generator can consume
+    # only confirmed placements without making ready_for_engine reachable.
     result["status"] = STATUS_BLOCKED
     result["conflicts"] = [_make_conflict(
         request_id,
@@ -934,7 +952,9 @@ def _evaluate_scheduling(
         rider_action=ACTION_RESOLVE,
         requires_explicit_rider_confirmation=False,
         requires_alternative_selection=False,
-    )]
+    )] + conflicts
+    result["confirmations"] = confirmations
+    result["placement_alternatives"] = all_alternatives
     _validate_result_schema(result, available_validators)
     return result
 
@@ -1144,12 +1164,34 @@ def validate_scheduling_result(
     if result["status"] == STATUS_BLOCKED:
         if not any(item["blocks_scheduling"] for item in conflicts):
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result requires at least one blocking conflict")
-        if confirmations:
-            _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result must not contain rider confirmations")
         if slots:
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result must have empty planned_slots")
-        if alternatives:
-            _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "blocked result must not expose placement_alternatives")
+        has_engine_gate = any(
+            item["kind"] == KIND_ENGINE_GATE and item["blocks_scheduling"] for item in conflicts
+        )
+        if (confirmations or alternatives) and not has_engine_gate:
+            _fail(
+                "SCHEDULING_RESULT_STATUS_INCONSISTENT",
+                "blocked result may expose placement context only for the engine gate",
+            )
+        if confirmations or alternatives:
+            if any(
+                item["blocks_scheduling"] and item["kind"] != KIND_ENGINE_GATE for item in conflicts
+            ):
+                _fail(
+                    "SCHEDULING_RESULT_STATUS_INCONSISTENT",
+                    "blocked result with placement context cannot contain other blocking conflicts",
+                )
+            if any(
+                item["status"] != "confirmed"
+                or item["explicit_rider_confirmation"] is not True
+                or "confirmed_at" not in item
+                for item in confirmations
+            ):
+                _fail(
+                    "SCHEDULING_RESULT_STATUS_INCONSISTENT",
+                    "blocked engine-gate placement context requires fully confirmed rider confirmations",
+                )
     elif result["status"] == STATUS_CONFIRMATION_REQUIRED:
         if any(item["blocks_scheduling"] for item in conflicts):
             _fail("SCHEDULING_RESULT_STATUS_INCONSISTENT", "confirmation_required must not contain blocking conflicts")

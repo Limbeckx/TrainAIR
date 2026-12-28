@@ -398,7 +398,9 @@ def test_explicit_rider_confirmations_and_runtime_ready_gate():
     assert final["status"] == "blocked"
     assert final["conflicts"][0]["kind"] == "resolved_slot_engine_contract_unavailable"
     assert final["conflicts"][0]["blocks_scheduling"] is True
-    assert final["planned_slots"] == [] and final["placement_alternatives"] == []
+    assert final["planned_slots"] == []
+    assert final["placement_alternatives"]
+    assert final["confirmations"] and all(item["status"] == "confirmed" for item in final["confirmations"])
     assert final["status"] != "ready_for_engine"
     assert not {"plan_id", "sessions", "workouts"} & set(final)
 
@@ -501,7 +503,7 @@ def test_unchecked_days_receive_no_sessions_and_entered_hours_reach_scheduler():
 
 
 def test_structured_experience_changes_scheduling_output_without_bypassing_constraints():
-    submission = load(SUBMISSION_FIXTURE)
+    base_submission = load(SUBMISSION_FIXTURE)
     complete = load(COMPLETE_FIXTURE)
     outputs = {}
     for experience in (
@@ -509,6 +511,8 @@ def test_structured_experience_changes_scheduling_output_without_bypassing_const
         "Some structured rides",
         "Experienced with structured training",
     ):
+        submission = deepcopy(base_submission)
+        submission["rider_corrections"]["structured_experience"] = experience
         plan = plan_request(
             structured_experience=experience,
             **{"hard_constraints.max_sessions_per_week": 6},
@@ -539,11 +543,13 @@ def test_structured_experience_changes_scheduling_output_without_bypassing_const
         for result in outputs.values()
     }) == 3
 
+    experienced_submission = deepcopy(base_submission)
+    experienced_submission["rider_corrections"]["structured_experience"] = "Experienced with structured training"
     capped = plan_request(
         structured_experience="Experienced with structured training",
         **{"hard_constraints.max_sessions_per_week": 5},
     )
-    capped_result = run_synthetic_scheduling_mechanics(capped, submission, complete, {"confirmations": []})
+    capped_result = run_synthetic_scheduling_mechanics(capped, experienced_submission, complete, {"confirmations": []})
     assert capped_result["status"] == "blocked"
     assert any(item["reason_code"] == "SESSION_CAP_EXCEEDED" for item in capped_result["conflicts"])
     assert capped_result["placement_alternatives"] == []

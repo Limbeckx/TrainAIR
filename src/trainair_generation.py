@@ -15,7 +15,7 @@ from typing import Any
 
 from trainair_actionability import ActionabilityAssessment, assess_actionability
 from trainair_contracts import ValidatedEngine
-from trainair_onboarding import map_confirmed_onboarding_with_rule_set
+from trainair_onboarding import effective_onboarding_values, map_confirmed_onboarding_with_rule_set
 from trainair_scheduling import planned_session_templates
 from trainair_engine.canonical import canonical_hash
 
@@ -153,6 +153,14 @@ def generate_draft_from_saved_plan(
     validators: dict[str, Any],
 ) -> GenerationOutcome:
     mapping = map_confirmed_onboarding_with_rule_set(submission, rule_set, validators=validators)
+    effective = effective_onboarding_values(submission)
+    expected_experience = version["planning_request"].get("structured_experience")
+    if effective.get("structured_experience") != expected_experience:
+        raise GenerationError(
+            "Planning request structured_experience does not match the saved onboarding submission."
+            " Confirm a consistent onboarding submission and planning request before generating.",
+            code="PLANNING_REQUEST_SUBMISSION_MISMATCH",
+        )
     if not confirmed_placements:
         raise GenerationError(
             "At least one confirmed calendar placement is required to generate a draft.",
