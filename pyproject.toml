@@ -16,7 +16,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["trainair_contracts", "trainair_rules", "trainair_onboarding", "trainair_actionability", "trainair_scheduling"]
+py-modules = ["trainair_contracts", "trainair_rules", "trainair_onboarding", "trainair_actionability", "trainair_scheduling", "trainair_storage", "trainair_plans"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

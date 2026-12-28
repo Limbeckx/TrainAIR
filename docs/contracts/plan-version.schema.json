@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/plan-version.schema.json",
+  "title": "Saved plan version snapshot (0.1.0)",
+  "type": "object",
+  "x-contract-version": "0.1.0",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "A plan version is a snapshot of the confirmed onboarding submission, planning request, scheduling result, rider decisions, rule-set reference and version metadata. The current version is mutable until superseded: saving rider decisions updates its scheduling_result and rider_decisions in place with optimistic revision checking. Adjusting confirmed inputs creates a new version and freezes earlier versions as immutable/read-only.",
+    "Rider-only notes are excluded from version snapshots, responses, scheduling records, logs and hashes; changing a confirmed plan creates a new version instead of rewriting earlier version history."
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "0.1.0"
+    },
+    "version_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "plan_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "version_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "change_reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "initial",
+        "adjustment"
+      ]
+    },
+    "onboarding_submission": {
+      "$ref": "https://schema.trainair.local/onboarding-submission.schema.json"
+    },
+    "planning_request": {
+      "$ref": "https://schema.trainair.local/planning-request.schema.json"
+    },
+    "scheduling_result": {
+      "$ref": "https://schema.trainair.local/scheduling-result.schema.json"
+    },
+    "rider_decisions": {
+      "type": "object",
+      "properties": {
+        "confirmations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rider_decision"
+          }
+        }
+      },
+      "required": [
+        "confirmations"
+      ],
+      "additionalProperties": false
+    },
+    "rule_set_reference": {
+      "$ref": "#/$defs/rule_set_reference"
+    },
+    "assessment_placeholders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "timing": {
+            "type": "string",
+            "enum": [
+              "start",
+              "week_8"
+            ]
+          },
+          "week": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "timing",
+          "week"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "contract_version",
+    "version_id",
+    "plan_id",
+    "rider_id",
+    "version_number",
+    "created_at",
+    "change_reason",
+    "source",
+    "onboarding_submission",
+    "planning_request",
+    "scheduling_result",
+    "rider_decisions",
+    "rule_set_reference",
+    "assessment_placeholders"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$"
+    },
+    "rule_set_reference": {
+      "type": "object",
+      "properties": {
+        "rule_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "rule_set_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "approval_status": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "test-only",
+            "unapproved"
+          ]
+        }
+      },
+      "required": [
+        "rule_set_id",
+        "rule_set_version",
+        "content_hash",
+        "approval_status"
+      ],
+      "additionalProperties": false
+    },
+    "rider_decision": {
+      "type": "object",
+      "properties": {
+        "conflict_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "confirmed",
+            "declined"
+          ]
+        },
+        "explicit_rider_confirmation": {
+          "type": "boolean"
+        },
+        "confirmed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "selected_alternative_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      },
+      "required": [
+        "conflict_id",
+        "status",
+        "explicit_rider_confirmation"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "confirmed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "confirmed_at"
+            ],
+            "properties": {
+              "explicit_rider_confirmation": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "pending",
+                  "declined"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "explicit_rider_confirmation": {
+                "const": false
+              },
+              "confirmed_at": false,
+              "selected_alternative_id": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

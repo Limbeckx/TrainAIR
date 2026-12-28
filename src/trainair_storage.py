@@ -1,0 +1,687 @@
+"""SQLite persistence adapter for the single-rider local TrainAIR application.
+
+This module lives outside ``src/trainair_engine`` so the pure deterministic core
+remains I/O-free. It implements the narrow ``SavedPlanStore`` storage port using
+Python's standard-library ``sqlite3`` module, numbered SQL migrations and
+optimistic revision checks. Rider-only notes are not stored by this adapter.
+"""
+
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+from copy import deepcopy
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import threading
+from typing import Any, Callable, Iterator
+import uuid
+
+from trainair_engine.ports import (
+    PlanNotFound,
+    SaveConflict,
+    SavedPlanStore,
+    StorageError,
+    SubmissionNotFound,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_MIGRATIONS_DIR = ROOT / "migrations"
+DEFAULT_DB_PATH = ROOT / "var" / "trainair.sqlite3"
+MIGRATION_NAME_RE = re.compile(r"^(\d+)_[A-Za-z0-9_-]+\.sql$")
+
+
+def utc_now() -> str:
+    """Return an application-layer UTC timestamp in the contract convention."""
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def resolve_db_path(db_path: str | os.PathLike[str] | None = None) -> str:
+    value = db_path if db_path is not None else os.environ.get("TRAINAIR_DB_PATH")
+    if value is None or str(value).strip() == "":
+        return str(DEFAULT_DB_PATH)
+    if str(value) == ":memory:":
+        return ":memory:"
+    return str(Path(value).expanduser().resolve())
+
+
+def _dump(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _load(value: str) -> Any:
+    return json.loads(value)
+
+
+def _migration_files(migrations_dir: Path) -> list[tuple[int, Path]]:
+    files: list[tuple[int, Path]] = []
+    for path in sorted(migrations_dir.glob("*.sql")):
+        match = MIGRATION_NAME_RE.match(path.name)
+        if not match:
+            continue
+        files.append((int(match.group(1)), path))
+    if not files:
+        raise StorageError(f"no numbered SQL migrations found in {migrations_dir}")
+    numbers = [number for number, _ in files]
+    if len(numbers) != len(set(numbers)):
+        raise StorageError("duplicate migration numbers found")
+    return sorted(files, key=lambda item: item[0])
+
+
+def _connect(db_path: str) -> sqlite3.Connection:
+    if db_path != ":memory:":
+        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(
+        db_path,
+        timeout=5.0,
+        check_same_thread=False,
+        isolation_level=None,
+    )
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 5000")
+    return connection
+
+
+def _sql_statements(sql: str) -> list[str]:
+    """Split a migration script into individual statements outside quoted text.
+
+    Supports ordinary DDL/DML statement files with quoted strings and ``--`` line
+    comments. Migration scripts must not contain trigger bodies or block comments
+    with semicolons; keep future migrations simple or extend this parser first.
+    """
+    statements: list[str] = []
+    buffer: list[str] = []
+    quote: str | None = None
+    index = 0
+    length = len(sql)
+    while index < length:
+        char = sql[index]
+        if quote is not None:
+            buffer.append(char)
+            if char == quote:
+                if index + 1 < length and sql[index + 1] == quote:
+                    buffer.append(sql[index + 1])
+                    index += 2
+                    continue
+                quote = None
+            index += 1
+            continue
+        if char in ("'", '"'):
+            quote = char
+            buffer.append(char)
+            index += 1
+            continue
+        if char == "-" and index + 1 < length and sql[index + 1] == "-":
+            newline = sql.find("\n", index + 2)
+            if newline == -1:
+                break
+            buffer.append("\n")
+            index = newline + 1
+            continue
+        if char == ";":
+            statement = "".join(buffer).strip()
+            if statement:
+                statements.append(statement)
+            buffer = []
+            index += 1
+            continue
+        buffer.append(char)
+        index += 1
+    trailing = "".join(buffer).strip()
+    if trailing:
+        statements.append(trailing)
+    return statements
+
+
+def _apply_migrations(connection: sqlite3.Connection, migrations_dir: Path, *, now: Callable[[], str]) -> list[int]:
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+    )
+    applied = {row["version"] for row in connection.execute("SELECT version FROM schema_version")}
+    newly_applied: list[int] = []
+    for number, path in _migration_files(migrations_dir):
+        if number in applied:
+            continue
+        sql = path.read_text(encoding="utf-8")
+        applied_at = now()
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            for statement in _sql_statements(sql):
+                connection.execute(statement)
+            connection.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
+                (number, applied_at),
+            )
+            connection.execute("COMMIT")
+        except Exception:
+            if connection.in_transaction:
+                connection.execute("ROLLBACK")
+            raise
+        newly_applied.append(number)
+    return newly_applied
+
+
+def migrate_database(
+    db_path: str | os.PathLike[str] | None = None,
+    *,
+    migrations_dir: str | os.PathLike[str] | None = None,
+    clock: Callable[[], str] | None = None,
+) -> list[int]:
+    """Apply pending numbered migrations and return the versions applied now."""
+    resolved = resolve_db_path(db_path)
+    directory = Path(migrations_dir) if migrations_dir is not None else DEFAULT_MIGRATIONS_DIR
+    now = clock or utc_now
+    connection = _connect(resolved)
+    try:
+        return _apply_migrations(connection, directory, now=now)
+    finally:
+        connection.close()
+
+
+def applied_migrations(
+    db_path: str | os.PathLike[str] | None = None,
+    *,
+    migrations_dir: str | os.PathLike[str] | None = None,
+) -> list[int]:
+    resolved = resolve_db_path(db_path)
+    if resolved != ":memory:" and not Path(resolved).exists():
+        return []
+    connection = _connect(resolved)
+    try:
+        row = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'"
+        ).fetchone()
+        if row is None:
+            return []
+        return [row["version"] for row in connection.execute("SELECT version FROM schema_version ORDER BY version")]
+    finally:
+        connection.close()
+
+
+class SQLiteSingleRiderStore(SavedPlanStore):
+    """Single-rider SQLite adapter with explicit transactions and optimistic locking."""
+
+    def __init__(
+        self,
+        db_path: str | os.PathLike[str] | None = None,
+        *,
+        migrations_dir: str | os.PathLike[str] | None = None,
+        clock: Callable[[], str] | None = None,
+        migrate: bool = True,
+    ) -> None:
+        self.db_path = resolve_db_path(db_path)
+        self.migrations_dir = Path(migrations_dir) if migrations_dir is not None else DEFAULT_MIGRATIONS_DIR
+        self._now = clock or utc_now
+        self._lock = threading.RLock()
+        self._connection = _connect(self.db_path)
+        if migrate:
+            self.migrate()
+
+    def close(self) -> None:
+        with self._lock:
+            self._connection.close()
+
+    def migrate(self) -> list[int]:
+        with self._lock:
+            return _apply_migrations(self._connection, self.migrations_dir, now=self._now)
+
+    def schema_versions(self) -> list[int]:
+        with self._lock:
+            return [
+                row["version"]
+                for row in self._connection.execute(
+                    "SELECT version FROM schema_version ORDER BY version"
+                )
+            ]
+
+    @contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
+        with self._lock:
+            self._connection.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._connection
+            except Exception:
+                if self._connection.in_transaction:
+                    self._connection.execute("ROLLBACK")
+                raise
+            else:
+                self._connection.execute("COMMIT")
+
+    def save_onboarding_submission(self, submission: dict[str, Any]) -> dict[str, Any]:
+        record = deepcopy(submission)
+        with self._transaction() as connection:
+            connection.execute(
+                "INSERT INTO onboarding_submissions (submission_id, rider_id, confirmed_at, payload, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    record["submission_id"],
+                    record["rider_id"],
+                    record["confirmed_at"],
+                    _dump(record),
+                    self._now(),
+                ),
+            )
+        return record
+
+    def get_onboarding_submission(self, submission_id: str) -> dict[str, Any]:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT payload FROM onboarding_submissions WHERE submission_id = ?",
+                (submission_id,),
+            ).fetchone()
+        if row is None:
+            raise SubmissionNotFound(submission_id)
+        return deepcopy(_load(row["payload"]))
+
+    def _insert_submission(self, connection: sqlite3.Connection, submission: dict[str, Any]) -> None:
+        existing = connection.execute(
+            "SELECT 1 FROM onboarding_submissions WHERE submission_id = ?",
+            (submission["submission_id"],),
+        ).fetchone()
+        if existing is None:
+            connection.execute(
+                "INSERT INTO onboarding_submissions (submission_id, rider_id, confirmed_at, payload, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    submission["submission_id"],
+                    submission["rider_id"],
+                    submission["confirmed_at"],
+                    _dump(submission),
+                    self._now(),
+                ),
+            )
+
+    @staticmethod
+    def _insert_planning_request(
+        connection: sqlite3.Connection,
+        request: dict[str, Any],
+        created_at: str,
+    ) -> None:
+        connection.execute(
+            "INSERT INTO planning_requests (request_id, rider_id, source_submission_id, payload, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                request["request_id"],
+                request["rider_id"],
+                request["source_submission_id"],
+                _dump(request),
+                created_at,
+            ),
+        )
+
+    @staticmethod
+    def _insert_scheduling_result(
+        connection: sqlite3.Connection,
+        result: dict[str, Any],
+        created_at: str,
+    ) -> None:
+        connection.execute(
+            "INSERT OR REPLACE INTO scheduling_results "
+            "(result_id, rider_id, source_submission_id, status, result_version, payload, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                result["result_id"],
+                result["rider_id"],
+                result["source_submission_id"],
+                result["status"],
+                result["result_version"],
+                _dump(result),
+                created_at,
+            ),
+        )
+
+    @staticmethod
+    def _insert_decisions(
+        connection: sqlite3.Connection,
+        decisions: dict[str, Any],
+        rider_id: str,
+        created_at: str,
+    ) -> str:
+        decision_set_id = str(uuid.uuid4())
+        connection.execute(
+            "INSERT INTO rider_decisions (decision_set_id, rider_id, payload, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (decision_set_id, rider_id, _dump(decisions), created_at, created_at),
+        )
+        return decision_set_id
+
+    def _insert_version(
+        self,
+        connection: sqlite3.Connection,
+        version: dict[str, Any],
+        *,
+        submission_id: str,
+        request_id: str,
+        result_id: str,
+        decision_set_id: str,
+    ) -> None:
+        reference = version["rule_set_reference"]
+        connection.execute(
+            "INSERT INTO plan_versions ("
+            "version_id, plan_id, rider_id, version_number, created_at, change_reason, source, "
+            "submission_id, planning_request_id, scheduling_result_id, rider_decisions_id, "
+            "rule_set_id, rule_set_version, rule_set_content_hash, assessment_placeholders"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                version["version_id"],
+                version["plan_id"],
+                version["rider_id"],
+                version["version_number"],
+                version["created_at"],
+                version["change_reason"],
+                version["source"],
+                submission_id,
+                request_id,
+                result_id,
+                decision_set_id,
+                reference["rule_set_id"],
+                reference["rule_set_version"],
+                reference["content_hash"],
+                _dump(version["assessment_placeholders"]),
+            ),
+        )
+
+    def _version_row(self, plan_id: str, version_number: int) -> sqlite3.Row | None:
+        return self._connection.execute(
+            "SELECT * FROM plan_versions WHERE plan_id = ? AND version_number = ?",
+            (plan_id, version_number),
+        ).fetchone()
+
+    def _plan_row(self, plan_id: str) -> sqlite3.Row | None:
+        return self._connection.execute(
+            "SELECT * FROM saved_plans WHERE plan_id = ?",
+            (plan_id,),
+        ).fetchone()
+
+    def _version_from_row(self, row: sqlite3.Row) -> dict[str, Any]:
+        submission = _load(
+            self._connection.execute(
+                "SELECT payload FROM onboarding_submissions WHERE submission_id = ?",
+                (row["submission_id"],),
+            ).fetchone()["payload"]
+        )
+        request = _load(
+            self._connection.execute(
+                "SELECT payload FROM planning_requests WHERE request_id = ?",
+                (row["planning_request_id"],),
+            ).fetchone()["payload"]
+        )
+        result = _load(
+            self._connection.execute(
+                "SELECT payload FROM scheduling_results WHERE result_id = ?",
+                (row["scheduling_result_id"],),
+            ).fetchone()["payload"]
+        )
+        decisions = _load(
+            self._connection.execute(
+                "SELECT payload FROM rider_decisions WHERE decision_set_id = ?",
+                (row["rider_decisions_id"],),
+            ).fetchone()["payload"]
+        )
+        reference = deepcopy(result["rule_set_reference"])
+        return {
+            "contract_version": "0.1.0",
+            "version_id": row["version_id"],
+            "plan_id": row["plan_id"],
+            "rider_id": row["rider_id"],
+            "version_number": row["version_number"],
+            "created_at": row["created_at"],
+            "change_reason": row["change_reason"],
+            "source": row["source"],
+            "onboarding_submission": deepcopy(submission),
+            "planning_request": deepcopy(request),
+            "scheduling_result": deepcopy(result),
+            "rider_decisions": deepcopy(decisions),
+            "rule_set_reference": reference,
+            "assessment_placeholders": deepcopy(_load(row["assessment_placeholders"])),
+        }
+
+    def _plan_summary_from_row(self, row: sqlite3.Row) -> dict[str, Any]:
+        versions = self._connection.execute(
+            "SELECT version_id, version_number, created_at, change_reason, source "
+            "FROM plan_versions WHERE plan_id = ? ORDER BY version_number ASC",
+            (row["plan_id"],),
+        ).fetchall()
+        current_version_row = self._version_row(row["plan_id"], row["current_version_number"])
+        if current_version_row is None:
+            raise StorageError("saved plan references a missing current version")
+        reference = deepcopy(
+            _load(
+                self._connection.execute(
+                    "SELECT payload FROM scheduling_results WHERE result_id = ?",
+                    (current_version_row["scheduling_result_id"],),
+                ).fetchone()["payload"]
+            )["rule_set_reference"]
+        )
+        return {
+            "contract_version": "0.1.0",
+            "plan_id": row["plan_id"],
+            "rider_id": row["rider_id"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "current_version_number": row["current_version_number"],
+            "current_version_id": row["current_version_id"],
+            "status": row["status"],
+            "revision": row["revision"],
+            "rule_set_reference": reference,
+            "versions": [
+                {
+                    "version_number": version["version_number"],
+                    "version_id": version["version_id"],
+                    "created_at": version["created_at"],
+                    "change_reason": version["change_reason"],
+                    "source": version["source"],
+                }
+                for version in versions
+            ],
+        }
+
+    def create_saved_plan(
+        self,
+        plan: dict[str, Any],
+        version: dict[str, Any],
+        *,
+        submission: dict[str, Any],
+        planning_request: dict[str, Any],
+        result: dict[str, Any],
+        decisions: dict[str, Any],
+    ) -> dict[str, Any]:
+        with self._transaction() as connection:
+            self._insert_submission(connection, submission)
+            self._insert_planning_request(connection, planning_request, version["created_at"])
+            self._insert_scheduling_result(connection, result, version["created_at"])
+            decision_set_id = self._insert_decisions(
+                connection, decisions, version["rider_id"], version["created_at"]
+            )
+            connection.execute(
+                "INSERT INTO saved_plans "
+                "(plan_id, rider_id, created_at, updated_at, current_version_number, current_version_id, status, revision) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    plan["plan_id"],
+                    plan["rider_id"],
+                    plan["created_at"],
+                    plan["updated_at"],
+                    version["version_number"],
+                    version["version_id"],
+                    result["status"],
+                    plan["revision"],
+                ),
+            )
+            self._insert_version(
+                connection,
+                version,
+                submission_id=submission["submission_id"],
+                request_id=planning_request["request_id"],
+                result_id=result["result_id"],
+                decision_set_id=decision_set_id,
+            )
+        return self.get_saved_plan(plan["plan_id"])
+
+    def update_saved_plan_decisions(
+        self,
+        plan_id: str,
+        expected_revision: int,
+        *,
+        version: dict[str, Any],
+        result: dict[str, Any],
+        decisions: dict[str, Any],
+    ) -> dict[str, Any]:
+        now = self._now()
+        with self._transaction() as connection:
+            plan_row = connection.execute(
+                "SELECT * FROM saved_plans WHERE plan_id = ?", (plan_id,)
+            ).fetchone()
+            if plan_row is None:
+                raise PlanNotFound(plan_id)
+            if plan_row["revision"] != expected_revision:
+                raise SaveConflict("saved plan revision does not match expected revision")
+            version_row = connection.execute(
+                "SELECT * FROM plan_versions WHERE plan_id = ? AND version_number = ?",
+                (plan_id, plan_row["current_version_number"]),
+            ).fetchone()
+            if version_row is None:
+                raise StorageError("saved plan is missing its current version")
+            if version["version_number"] != plan_row["current_version_number"]:
+                raise SaveConflict("decision update must target the current version")
+            self._insert_scheduling_result(connection, result, now)
+            connection.execute(
+                "UPDATE rider_decisions SET payload = ?, updated_at = ? WHERE decision_set_id = ?",
+                (_dump(decisions), now, version_row["rider_decisions_id"]),
+            )
+            connection.execute(
+                "UPDATE plan_versions SET scheduling_result_id = ? WHERE version_id = ?",
+                (result["result_id"], version_row["version_id"]),
+            )
+            updated = connection.execute(
+                "UPDATE saved_plans SET revision = revision + 1, updated_at = ?, status = ? "
+                "WHERE plan_id = ? AND revision = ?",
+                (now, result["status"], plan_id, expected_revision),
+            )
+            if updated.rowcount != 1:
+                raise SaveConflict("saved plan changed concurrently")
+        return self.get_saved_plan(plan_id)
+
+    def create_plan_version(
+        self,
+        plan_id: str,
+        *,
+        expected_revision: int,
+        expected_version_number: int,
+        plan: dict[str, Any],
+        version: dict[str, Any],
+        submission: dict[str, Any],
+        planning_request: dict[str, Any],
+        result: dict[str, Any],
+        decisions: dict[str, Any],
+    ) -> dict[str, Any]:
+        with self._transaction() as connection:
+            plan_row = connection.execute(
+                "SELECT * FROM saved_plans WHERE plan_id = ?", (plan_id,)
+            ).fetchone()
+            if plan_row is None:
+                raise PlanNotFound(plan_id)
+            if plan_row["revision"] != expected_revision:
+                raise SaveConflict("saved plan revision does not match expected revision")
+            if plan_row["current_version_number"] != expected_version_number:
+                raise SaveConflict("saved plan version does not match expected version")
+            if version["version_number"] != expected_version_number + 1:
+                raise StorageError("new version number must follow the current version")
+            self._insert_submission(connection, submission)
+            self._insert_planning_request(connection, planning_request, version["created_at"])
+            self._insert_scheduling_result(connection, result, version["created_at"])
+            decision_set_id = self._insert_decisions(
+                connection, decisions, version["rider_id"], version["created_at"]
+            )
+            self._insert_version(
+                connection,
+                version,
+                submission_id=submission["submission_id"],
+                request_id=planning_request["request_id"],
+                result_id=result["result_id"],
+                decision_set_id=decision_set_id,
+            )
+            updated = connection.execute(
+                "UPDATE saved_plans SET current_version_number = ?, current_version_id = ?, "
+                "status = ?, revision = revision + 1, updated_at = ? "
+                "WHERE plan_id = ? AND revision = ? AND current_version_number = ?",
+                (
+                    version["version_number"],
+                    version["version_id"],
+                    result["status"],
+                    version["created_at"],
+                    plan_id,
+                    expected_revision,
+                    expected_version_number,
+                ),
+            )
+            if updated.rowcount != 1:
+                raise SaveConflict("saved plan changed concurrently")
+        return self.get_saved_plan(plan_id)
+
+    def list_saved_plans(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM saved_plans ORDER BY updated_at DESC, plan_id ASC"
+            ).fetchall()
+            return [self._plan_summary_from_row(row) for row in rows]
+
+    def get_saved_plan(self, plan_id: str) -> dict[str, Any]:
+        with self._lock:
+            row = self._plan_row(plan_id)
+            if row is None:
+                raise PlanNotFound(plan_id)
+            return self._plan_summary_from_row(row)
+
+    def get_plan_version(self, plan_id: str, version_number: int) -> dict[str, Any]:
+        with self._lock:
+            if self._plan_row(plan_id) is None:
+                raise PlanNotFound(plan_id)
+            row = self._version_row(plan_id, version_number)
+            if row is None:
+                raise PlanNotFound(f"{plan_id} version {version_number}")
+            return self._version_from_row(row)
+
+
+def dump_database_summary(db_path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
+    """Return non-sensitive table/version metadata for health/verification."""
+    resolved = resolve_db_path(db_path)
+    connection = _connect(resolved)
+    try:
+        versions = [row["version"] for row in connection.execute("SELECT version FROM schema_version ORDER BY version")]
+        tables = [
+            row["name"]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            )
+        ]
+        return {"db_path": resolved, "schema_versions": versions, "tables": tables}
+    finally:
+        connection.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="TrainAIR SQLite storage utilities")
+    parser.add_argument("--db", default=None, help="SQLite database path (defaults to TRAINAIR_DB_PATH)")
+    parser.add_argument("--migrate", action="store_true", help="Apply pending numbered migrations")
+    parser.add_argument("--status", action="store_true", help="Print schema versions and tables")
+    args = parser.parse_args(argv)
+    if args.migrate or (not args.status):
+        applied = migrate_database(args.db)
+        print(f"Applied migrations: {applied if applied else 'none (already up to date)'}")
+    if args.status:
+        print(json.dumps(dump_database_summary(args.db), sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

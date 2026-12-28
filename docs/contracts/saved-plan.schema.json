@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schema.trainair.local/saved-plan.schema.json",
+  "title": "Saved single-rider local plan record (0.1.0)",
+  "type": "object",
+  "x-contract-version": "0.1.0",
+  "x-status": "confirmed-with-open-detail",
+  "x-open-points": [
+    "Single-rider local mode: no authentication, sharing, roles or multi-rider tenancy is implemented in this contract.",
+    "Version history retains every version: the current version is mutable for rider decisions until superseded, while earlier versions are immutable/read-only. Rider-only notes are excluded from saved plans, versions, responses, logs and hashes."
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "0.1.0"
+    },
+    "plan_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "rider_id": {
+      "$ref": "#/$defs/rider_id"
+    },
+    "created_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "current_version_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "current_version_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "blocked",
+        "confirmation_required",
+        "ready_for_engine"
+      ]
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Optimistic concurrency revision; increments on every saved decision or new version."
+    },
+    "rule_set_reference": {
+      "$ref": "#/$defs/rule_set_reference"
+    },
+    "versions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/version_summary"
+      }
+    }
+  },
+  "required": [
+    "contract_version",
+    "plan_id",
+    "rider_id",
+    "created_at",
+    "updated_at",
+    "current_version_number",
+    "current_version_id",
+    "status",
+    "revision",
+    "rule_set_reference",
+    "versions"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "rider_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$"
+    },
+    "rule_set_reference": {
+      "type": "object",
+      "properties": {
+        "rule_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "rule_set_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "approval_status": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "test-only",
+            "unapproved"
+          ]
+        }
+      },
+      "required": [
+        "rule_set_id",
+        "rule_set_version",
+        "content_hash",
+        "approval_status"
+      ],
+      "additionalProperties": false
+    },
+    "version_summary": {
+      "type": "object",
+      "properties": {
+        "version_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "version_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "change_reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "initial",
+            "adjustment"
+          ]
+        }
+      },
+      "required": [
+        "version_number",
+        "version_id",
+        "created_at",
+        "change_reason",
+        "source"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

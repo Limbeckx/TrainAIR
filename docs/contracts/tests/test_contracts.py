@@ -16,12 +16,14 @@ CONTRACTS = [
     "rider", "onboarding-submission", "goal", "engine-input", "engine-output",
     "training-session", "structured-workout", "activity", "activity-match",
     "completion-assessment", "rider-feedback", "plan-change-proposal", "engine-rule-set",
-    "planning-request", "scheduling-result",
+    "planning-request", "scheduling-result", "saved-plan", "plan-version",
 ]
 SCHEMA_VERSIONS = {
     "planning-request": "0.4.0",
     "scheduling-result": "0.2.0",
     "engine-input": "0.2.0-draft",
+    "saved-plan": "0.1.0",
+    "plan-version": "0.1.0",
 }
 RIDER_A = "11111111-1111-4111-8111-111111111111"
 RIDER_B = "22222222-2222-4222-8222-222222222222"
@@ -107,6 +109,8 @@ def test_invalid_examples_have_expected_violation(validators):
         ("engine-rule-set", 0): "required",
         ("planning-request", 0): "additionalProperties",
         ("scheduling-result", 0): "maxItems",
+        ("saved-plan", 0): "required",
+        ("plan-version", 0): "required",
     }
     for (contract, index), keyword in expected.items():
         instance = load_examples("invalid")[contract][index]

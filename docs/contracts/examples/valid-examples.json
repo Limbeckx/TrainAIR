@@ -1,93 +1,155 @@
 {
-  "rider": [
+  "activity": [
     {
+      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "activity_type": "ride",
+      "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "distance_meters": 50000,
+      "duration_seconds": 3600,
+      "elevation_meters": 500,
       "rider_id": "11111111-1111-4111-8111-111111111111",
-      "age_eligibility": {
-        "eligible": true,
-        "minimum_age_years": 18,
-        "assessed_at": "2026-12-26T10:00:00Z"
+      "source": {
+        "imported_at": "2026-12-26T10:15:00Z",
+        "source_activity_id": "synthetic-strava-activity-001",
+        "type": "strava"
       },
-      "profile_metadata": {
-        "display_name": "Synthetic Rider A",
-        "time_zone": "UTC"
+      "start_time": "2026-12-25T08:00:00Z"
+    },
+    {
+      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "activity_type": "ride",
+      "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "distance_meters": 50000,
+      "duration_seconds": 3600,
+      "elevation_meters": 500,
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "source": {
+        "imported_at": "2026-12-26T10:15:00Z",
+        "source_activity_id": "synthetic-head_unit-activity-002",
+        "type": "head_unit"
       },
-      "created_at": "2026-12-26T10:00:00Z",
-      "updated_at": "2026-12-26T10:00:00Z"
+      "start_time": "2026-12-25T08:00:00Z"
+    },
+    {
+      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "activity_type": "ride",
+      "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "distance_meters": 50000,
+      "duration_seconds": 3600,
+      "elevation_meters": 500,
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "source": {
+        "imported_at": "2026-12-26T10:15:00Z",
+        "source_activity_id": "synthetic-fit_upload-activity-003",
+        "type": "fit_upload"
+      },
+      "start_time": "2026-12-25T08:00:00Z"
+    },
+    {
+      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "activity_type": "ride",
+      "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "distance_meters": 50000,
+      "duration_seconds": 3600,
+      "elevation_meters": 500,
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "source": {
+        "imported_at": "2026-12-26T10:15:00Z",
+        "type": "manual"
+      },
+      "start_time": "2026-12-25T08:00:00Z"
     }
   ],
-  "onboarding-submission": [
+  "activity-match": [
     {
+      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "candidate_status": "pending_review",
+      "confirmation_status": "pending",
+      "created_at": "2026-12-26T10:20:00Z",
+      "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
       "rider_id": "11111111-1111-4111-8111-111111111111",
-      "submission_id": "44444444-4444-4444-8444-444444444444",
-      "import_sources": [
-        {
-          "source": "strava",
-          "imported_at": "2026-12-26T10:05:00Z"
+      "session_reference": {
+        "already_matched": false,
+        "session_id": "88888888-8888-4888-8888-888888888888",
+        "session_status": "scheduled"
+      }
+    },
+    {
+      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "candidate_status": "confirmed",
+      "confirmation_status": "confirmed",
+      "confirmed_at": "2026-12-26T10:25:00Z",
+      "confirmer_rider_id": "11111111-1111-4111-8111-111111111111",
+      "created_at": "2026-12-26T10:20:00Z",
+      "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "session_reference": {
+        "already_matched": true,
+        "session_id": "88888888-8888-4888-8888-888888888888",
+        "session_status": "completed"
+      }
+    },
+    {
+      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "candidate_status": "rejected",
+      "confirmation_status": "rejected",
+      "created_at": "2026-12-26T10:20:00Z",
+      "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "reason": "Synthetic rejection",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "session_reference": {
+        "already_matched": false,
+        "session_id": "88888888-8888-4888-8888-888888888888",
+        "session_status": "scheduled"
+      }
+    },
+    {
+      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "candidate_status": "rejected",
+      "confirmation_status": "rejected",
+      "created_at": "2026-12-26T10:20:00Z",
+      "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "reason": "Synthetic rejection",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "session_reference": {
+        "already_matched": false,
+        "session_id": "88888888-8888-4888-8888-888888888888",
+        "session_status": "scheduled"
+      }
+    }
+  ],
+  "completion-assessment": [
+    {
+      "assessed_at": "2026-12-26T10:30:00Z",
+      "assessment_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "assessment_status": "completed",
+      "completion_rules": {
+        "content_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "rule_set_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
+        "rule_version": "1.0"
+      },
+      "confirmed_match": {
+        "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "candidate_status": "confirmed",
+        "confirmation_status": "confirmed",
+        "confirmed_at": "2026-12-26T10:25:00Z",
+        "confirmer_rider_id": "11111111-1111-4111-8111-111111111111",
+        "created_at": "2026-12-26T10:20:00Z",
+        "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "rider_id": "11111111-1111-4111-8111-111111111111",
+        "session_reference": {
+          "already_matched": true,
+          "session_id": "88888888-8888-4888-8888-888888888888",
+          "session_status": "completed"
         }
-      ],
-      "imported_values": {
-        "structured_experience": "Some structured rides"
       },
-      "rider_corrections": {
-        "structured_experience": "Experienced with structured training"
-      },
-      "submission_status": "confirmed",
-      "confirmed_at": "2026-12-26T10:10:00Z"
-    }
-  ],
-  "goal": [
-    {
+      "explanation": "Synthetic completion assessment",
       "rider_id": "11111111-1111-4111-8111-111111111111",
-      "goal_id": "33333333-3333-4333-8333-333333333333",
-      "goal_type": "event",
-      "event": {
-        "event_date": "2027-06-15",
-        "distance_meters": 100000,
-        "elevation_meters": 1200,
-        "ambition": "synthetic-example"
-      },
-      "created_at": "2026-12-26T10:00:00Z"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "goal_id": "33333333-3333-4333-8333-333333333334",
-      "goal_type": "raise_ftp",
-      "duration_weeks": 8,
-      "created_at": "2026-12-26T10:00:00Z"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "goal_id": "33333333-3333-4333-8333-333333333335",
-      "goal_type": "get_fit",
-      "duration_weeks": 12,
-      "created_at": "2026-12-26T10:00:00Z"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "goal_id": "33333333-3333-4333-8333-333333333336",
-      "goal_type": "ride_farther",
-      "duration_weeks": 8,
-      "created_at": "2026-12-26T10:00:00Z"
+      "session_id": "88888888-8888-4888-8888-888888888888"
     }
   ],
   "engine-input": [
     {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "engine_input_id": "55555555-5555-4555-8555-555555555555",
-      "onboarding_reference": {
-        "submission_id": "44444444-4444-4444-8444-444444444444"
-      },
-      "goal": {
-        "rider_id": "11111111-1111-4111-8111-111111111111",
-        "goal_id": "33333333-3333-4333-8333-333333333335",
-        "goal_type": "get_fit",
-        "duration_weeks": 12,
-        "created_at": "2026-12-26T10:00:00Z"
-      },
-      "recent_riding": {
-        "rides_per_week": 3,
-        "structured_experience": "Some structured rides"
-      },
       "availability": [
         {
           "date": "2026-12-27",
@@ -99,699 +161,1038 @@
           "power"
         ]
       },
+      "engine_input_id": "55555555-5555-4555-8555-555555555555",
       "fitness_metrics": {
-        "ftp_watts": 250,
-        "ftp_source": "synthetic_field_test",
+        "ftp_date": "2027-01-01",
         "ftp_method": "synthetic_method",
-        "ftp_date": "2027-01-01"
+        "ftp_source": "synthetic_field_test",
+        "ftp_watts": 250
+      },
+      "goal": {
+        "created_at": "2026-12-26T10:00:00Z",
+        "duration_weeks": 12,
+        "goal_id": "33333333-3333-4333-8333-333333333335",
+        "goal_type": "get_fit",
+        "rider_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "onboarding_reference": {
+        "submission_id": "44444444-4444-4444-8444-444444444444"
+      },
+      "recent_riding": {
+        "rides_per_week": 3,
+        "structured_experience": "Some structured rides"
+      },
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "rule_set_reference": {
+        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "version": "0.1.0"
       },
       "safety_restrictions": {
-        "screening_status": "pending",
-        "restrictions": []
-      },
-      "rule_set_reference": {
-        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "version": "0.1.0",
-        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        "restrictions": [],
+        "screening_status": "pending"
       }
     }
   ],
   "engine-output": [
     {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
       "engine_output_id": "66666666-6666-4666-8666-666666666666",
-      "plan_id": "77777777-7777-4777-8777-777777777777",
-      "plan_version": "1",
+      "feasibility": {
+        "status": "feasible",
+        "warnings": []
+      },
       "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rule_set_reference": {
-        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "version": "0.1.0",
-        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-      },
-      "sessions": [
-        {
-          "rider_id": "11111111-1111-4111-8111-111111111111",
-          "session_id": "88888888-8888-4888-8888-888888888888",
-          "plan_id": "77777777-7777-4777-8777-777777777777",
-          "plan_version": "1",
-          "scheduled_date": "2026-12-27",
-          "purpose": "Synthetic endurance session",
-          "duration_minutes": 60,
-          "intensity": {
-            "power_ftp_fraction": 0.75
-          },
-          "workout_id": "99999999-9999-4999-8999-999999999999",
-          "status": "scheduled",
-          "version": 1
-        }
-      ],
-      "warnings": [],
-      "feasibility": {
-        "status": "feasible",
-        "warnings": []
-      },
-      "status": "generated"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "engine_output_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
       "plan_id": "77777777-7777-4777-8777-777777777777",
       "plan_version": "1",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
       "rule_set_reference": {
+        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
         "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "version": "0.1.0",
-        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        "version": "0.1.0"
       },
       "sessions": [
         {
-          "rider_id": "11111111-1111-4111-8111-111111111111",
-          "session_id": "88888888-8888-4888-8888-888888888888",
-          "plan_id": "77777777-7777-4777-8777-777777777777",
-          "plan_version": "1",
-          "scheduled_date": "2026-12-27",
-          "purpose": "Synthetic endurance session",
           "duration_minutes": 60,
           "intensity": {
             "power_ftp_fraction": 0.75
           },
-          "workout_id": "99999999-9999-4999-8999-999999999999",
+          "plan_id": "77777777-7777-4777-8777-777777777777",
+          "plan_version": "1",
+          "purpose": "Synthetic endurance session",
+          "rider_id": "11111111-1111-4111-8111-111111111111",
+          "scheduled_date": "2026-12-27",
+          "session_id": "88888888-8888-4888-8888-888888888888",
           "status": "scheduled",
-          "version": 1
+          "version": 1,
+          "workout_id": "99999999-9999-4999-8999-999999999999"
         }
       ],
-      "warnings": [],
+      "status": "generated",
+      "warnings": []
+    },
+    {
+      "engine_output_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
       "feasibility": {
         "status": "feasible",
         "warnings": []
       },
-      "status": "generated",
+      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "input_reference": {
         "engine_input_id": "55555555-5555-4555-8555-555555555555"
       },
-      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "engine_output_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
       "plan_id": "77777777-7777-4777-8777-777777777777",
       "plan_version": "1",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
       "rule_set_reference": {
+        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
         "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "version": "0.1.0",
-        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        "version": "0.1.0"
       },
       "sessions": [
         {
-          "rider_id": "11111111-1111-4111-8111-111111111111",
-          "session_id": "88888888-8888-4888-8888-888888888888",
-          "plan_id": "77777777-7777-4777-8777-777777777777",
-          "plan_version": "1",
-          "scheduled_date": "2026-12-27",
-          "purpose": "Synthetic endurance session",
           "duration_minutes": 60,
           "intensity": {
             "power_ftp_fraction": 0.75
           },
-          "workout_id": "99999999-9999-4999-8999-999999999999",
+          "plan_id": "77777777-7777-4777-8777-777777777777",
+          "plan_version": "1",
+          "purpose": "Synthetic endurance session",
+          "rider_id": "11111111-1111-4111-8111-111111111111",
+          "scheduled_date": "2026-12-27",
+          "session_id": "88888888-8888-4888-8888-888888888888",
           "status": "scheduled",
-          "version": 1
+          "version": 1,
+          "workout_id": "99999999-9999-4999-8999-999999999999"
         }
       ],
-      "warnings": [],
+      "status": "generated",
+      "warnings": []
+    },
+    {
+      "engine_output_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
       "feasibility": {
         "status": "feasible",
         "warnings": []
       },
-      "status": "generated",
+      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "input_reference": {
         "engine_input_id": "55555555-5555-4555-8555-555555555555"
       },
-      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      "plan_id": "77777777-7777-4777-8777-777777777777",
+      "plan_version": "1",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "rule_set_reference": {
+        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "version": "0.1.0"
+      },
+      "sessions": [
+        {
+          "duration_minutes": 60,
+          "intensity": {
+            "power_ftp_fraction": 0.75
+          },
+          "plan_id": "77777777-7777-4777-8777-777777777777",
+          "plan_version": "1",
+          "purpose": "Synthetic endurance session",
+          "rider_id": "11111111-1111-4111-8111-111111111111",
+          "scheduled_date": "2026-12-27",
+          "session_id": "88888888-8888-4888-8888-888888888888",
+          "status": "scheduled",
+          "version": 1,
+          "workout_id": "99999999-9999-4999-8999-999999999999"
+        }
+      ],
+      "status": "generated",
+      "warnings": []
     },
     {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "engine_output_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
-      "input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "rule_set_reference": {
-        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "version": "0.1.0",
-        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-      },
       "diagnostics": [
         {
           "code": "UNRESOLVED_REQUIRED_RULE",
           "message": "Synthetic unresolved rules block generation.",
-          "status": "open",
-          "source": "ENG-D11"
+          "source": "ENG-D11",
+          "status": "open"
         }
       ],
-      "warnings": [
-        "Synthetic unresolved rules block generation."
-      ],
+      "engine_output_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
       "feasibility": {
         "status": "open",
         "warnings": [
           "Feasibility thresholds are not defined."
         ]
       },
-      "status": "blocked"
+      "input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "rule_set_reference": {
+        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "version": "0.1.0"
+      },
+      "status": "blocked",
+      "warnings": [
+        "Synthetic unresolved rules block generation."
+      ]
     }
   ],
-  "training-session": [
+  "engine-rule-set": [
     {
+      "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "editable_fields": [
+        "scheduling"
+      ],
+      "format": "json",
+      "open_points": [
+        "Rule contents, activation, editing permissions, rollback and audit remain open."
+      ],
+      "ownership_type": "rider",
       "rider_id": "11111111-1111-4111-8111-111111111111",
-      "session_id": "88888888-8888-4888-8888-888888888888",
-      "plan_id": "77777777-7777-4777-8777-777777777777",
-      "plan_version": "1",
-      "scheduled_date": "2026-12-27",
-      "purpose": "Synthetic endurance session",
-      "duration_minutes": 60,
-      "intensity": {
-        "power_ftp_fraction": 0.75
+      "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      "rules": {
+        "scheduling": {}
       },
-      "workout_id": "99999999-9999-4999-8999-999999999999",
-      "status": "scheduled",
-      "version": 1
+      "validation_status": "valid",
+      "version": "0.1.0"
+    },
+    {
+      "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "editable_fields": [
+        "scheduling"
+      ],
+      "format": "json",
+      "open_points": [
+        "Rule contents, activation, editing permissions, rollback and audit remain open."
+      ],
+      "ownership_type": "shared",
+      "rule_set_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      "rules": {
+        "scheduling": {}
+      },
+      "validation_status": "valid",
+      "version": "0.1.0"
+    },
+    {
+      "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "editable_fields": [
+        "scheduling"
+      ],
+      "format": "json",
+      "open_points": [
+        "Rule contents, activation, editing permissions, rollback and audit remain open."
+      ],
+      "ownership_type": "shared",
+      "rule_set_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      "rules": {
+        "scheduling": {}
+      },
+      "validation_status": "valid",
+      "version": "0.1.0"
+    }
+  ],
+  "goal": [
+    {
+      "created_at": "2026-12-26T10:00:00Z",
+      "event": {
+        "ambition": "synthetic-example",
+        "distance_meters": 100000,
+        "elevation_meters": 1200,
+        "event_date": "2027-06-15"
+      },
+      "goal_id": "33333333-3333-4333-8333-333333333333",
+      "goal_type": "event",
+      "rider_id": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "created_at": "2026-12-26T10:00:00Z",
+      "duration_weeks": 8,
+      "goal_id": "33333333-3333-4333-8333-333333333334",
+      "goal_type": "raise_ftp",
+      "rider_id": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "created_at": "2026-12-26T10:00:00Z",
+      "duration_weeks": 12,
+      "goal_id": "33333333-3333-4333-8333-333333333335",
+      "goal_type": "get_fit",
+      "rider_id": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "created_at": "2026-12-26T10:00:00Z",
+      "duration_weeks": 8,
+      "goal_id": "33333333-3333-4333-8333-333333333336",
+      "goal_type": "ride_farther",
+      "rider_id": "11111111-1111-4111-8111-111111111111"
+    }
+  ],
+  "onboarding-submission": [
+    {
+      "confirmed_at": "2026-12-26T10:10:00Z",
+      "import_sources": [
+        {
+          "imported_at": "2026-12-26T10:05:00Z",
+          "source": "strava"
+        }
+      ],
+      "imported_values": {
+        "structured_experience": "Some structured rides"
+      },
+      "rider_corrections": {
+        "structured_experience": "Experienced with structured training"
+      },
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "submission_id": "44444444-4444-4444-8444-444444444444",
+      "submission_status": "confirmed"
+    }
+  ],
+  "plan-change-proposal": [
+    {
+      "base_plan": {
+        "plan_id": "77777777-7777-4777-8777-777777777777",
+        "plan_version": "1"
+      },
+      "created_at": "2026-12-26T11:10:00Z",
+      "proposal_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      "proposal_status": "pending",
+      "proposed_changes": [
+        {
+          "change_type": "reschedule",
+          "new_date": "2026-12-28",
+          "session_id": "88888888-8888-4888-8888-888888888888"
+        }
+      ],
+      "reason": "Synthetic reschedule request",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "trigger": "Synthetic rider request"
+    },
+    {
+      "base_plan": {
+        "plan_id": "77777777-7777-4777-8777-777777777777",
+        "plan_version": "1"
+      },
+      "confirmed_at": "2026-12-26T11:20:00Z",
+      "confirmer_rider_id": "11111111-1111-4111-8111-111111111111",
+      "created_at": "2026-12-26T11:10:00Z",
+      "proposal_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      "proposal_status": "confirmed",
+      "proposed_changes": [
+        {
+          "change_type": "reschedule",
+          "new_date": "2026-12-28",
+          "session_id": "88888888-8888-4888-8888-888888888888"
+        }
+      ],
+      "reason": "Synthetic reschedule request",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "trigger": "Synthetic rider request"
+    },
+    {
+      "base_plan": {
+        "plan_id": "77777777-7777-4777-8777-777777777777",
+        "plan_version": "1"
+      },
+      "created_at": "2026-12-26T11:10:00Z",
+      "proposal_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      "proposal_status": "rejected",
+      "proposed_changes": [
+        {
+          "change_type": "reschedule",
+          "new_date": "2026-12-28",
+          "session_id": "88888888-8888-4888-8888-888888888888"
+        }
+      ],
+      "reason": "Synthetic reschedule request",
+      "rejected_at": "2026-12-26T11:21:00Z",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "trigger": "Synthetic rider request"
+    }
+  ],
+  "plan-version": [
+    {
+      "assessment_placeholders": [
+        {
+          "timing": "start",
+          "week": 1
+        },
+        {
+          "timing": "week_8",
+          "week": 8
+        }
+      ],
+      "change_reason": "Initial plan",
+      "contract_version": "0.1.0",
+      "created_at": "2026-12-27T21:56:21.889Z",
+      "onboarding_submission": {
+        "confirmed_at": "2026-12-27T21:56:21.780Z",
+        "import_sources": [
+          {
+            "imported_at": "2026-12-26T10:05:00Z",
+            "source": "synthetic_demo_import"
+          }
+        ],
+        "imported_values": {
+          "availability_minutes": {
+            "fri": 0,
+            "mon": 60,
+            "sat": 120,
+            "sun": 60,
+            "thu": 0,
+            "tue": 0,
+            "wed": 60
+          },
+          "display_name": "Sam Example",
+          "duration_weeks": 8,
+          "email": "sam.example@example.test",
+          "ftp_date": "2026-12-20",
+          "ftp_method": "20-minute test",
+          "ftp_source": "Synthetic field test",
+          "ftp_watts": 250,
+          "goal_type": "raise_ftp",
+          "heart_rate_bpm": 165,
+          "indoor_setup": true,
+          "long_ride_day": "sat",
+          "longest_ride_kilometers": 60,
+          "max_sessions_per_week": 4,
+          "preference": "outdoor",
+          "rides_per_week": 3,
+          "sensors": [
+            "power"
+          ],
+          "structured_experience": "Some structured rides",
+          "terrain": "Road",
+          "weight_kilograms": 75
+        },
+        "rider_corrections": {
+          "adult_confirmed": true
+        },
+        "rider_id": "11111111-1111-4111-8111-111111111111",
+        "submission_id": "cc0ab72d-724f-4615-8cdf-a5f441740fe5",
+        "submission_status": "confirmed"
+      },
+      "plan_id": "0ef8f8ff-371a-4805-ace6-c50bcb02d339",
+      "planning_request": {
+        "confirmed_at": "2026-12-27T21:56:21.830Z",
+        "confirmed_by_rider": true,
+        "contract_version": "0.4.0",
+        "hard_constraints": {
+          "blocked_dates": [
+            {
+              "end_date": "2027-02-19",
+              "start_date": "2027-02-15"
+            },
+            {
+              "end_date": "2027-03-02",
+              "start_date": "2027-03-02"
+            }
+          ],
+          "equipment_capabilities": {
+            "indoor_setup": true
+          },
+          "long_ride_day": "sat",
+          "max_sessions_per_week": 5
+        },
+        "plan_start_date": "2027-01-04",
+        "request_id": "c8775bf3-e7ea-4279-987b-0da848795332",
+        "rider_id": "11111111-1111-4111-8111-111111111111",
+        "soft_preferences": {
+          "indoor_outdoor_preference": "outdoor",
+          "weekday_targets": {
+            "fri": 0,
+            "mon": 60,
+            "sat": 120,
+            "sun": 60,
+            "thu": 0,
+            "tue": 0,
+            "wed": 60
+          }
+        },
+        "source_submission_id": "cc0ab72d-724f-4615-8cdf-a5f441740fe5",
+        "structured_experience": "Some structured rides"
+      },
+      "rider_decisions": {
+        "confirmations": []
+      },
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "rule_set_reference": {
+        "approval_status": "test-only",
+        "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "rule_set_version": "0.2.0-test"
+      },
+      "scheduling_result": {
+        "confirmations": [
+          {
+            "confirmation_id": "6a5bba7a-19c3-5ffc-bd26-7018445e9cd5",
+            "conflict_id": "3bde4dbb-e501-5048-aa35-fffc69eacc67",
+            "explicit_rider_confirmation": false,
+            "status": "pending"
+          },
+          {
+            "confirmation_id": "bcb50fbe-6624-5ce1-bd55-02c778362f3d",
+            "conflict_id": "aaed537c-093c-5dc3-a7ce-872fd62438de",
+            "explicit_rider_confirmation": false,
+            "status": "pending"
+          },
+          {
+            "confirmation_id": "87381bc8-b669-5d3e-81d0-51c89e91918f",
+            "conflict_id": "0dffc25e-356b-5415-bb97-ce3ed075c1e2",
+            "explicit_rider_confirmation": false,
+            "status": "pending"
+          }
+        ],
+        "conflicts": [
+          {
+            "blocks_scheduling": false,
+            "conflict_id": "3bde4dbb-e501-5048-aa35-fffc69eacc67",
+            "kind": "soft_conflict",
+            "message": "Multiple soft placement alternatives exist; rider must select one without silent ranking.",
+            "planned_session_key": "63ee4157-1297-563e-9a65-333611832177",
+            "reason_code": "MULTIPLE_SOFT_PLACEMENT_ALTERNATIVES",
+            "requires_alternative_selection": true,
+            "requires_explicit_rider_confirmation": true,
+            "rider_action": "select_alternative"
+          },
+          {
+            "blocks_scheduling": false,
+            "conflict_id": "aaed537c-093c-5dc3-a7ce-872fd62438de",
+            "kind": "soft_conflict",
+            "message": "Multiple soft placement alternatives exist; rider must select one without silent ranking.",
+            "planned_session_key": "1b982332-f22d-5850-9360-d48f6ad8dd0a",
+            "reason_code": "MULTIPLE_SOFT_PLACEMENT_ALTERNATIVES",
+            "requires_alternative_selection": true,
+            "requires_explicit_rider_confirmation": true,
+            "rider_action": "select_alternative"
+          },
+          {
+            "blocks_scheduling": false,
+            "conflict_id": "0dffc25e-356b-5415-bb97-ce3ed075c1e2",
+            "kind": "soft_conflict",
+            "message": "Multiple soft placement alternatives exist; rider must select one without silent ranking.",
+            "planned_session_key": "dda9aa09-c2e5-5987-9216-ebbed41b1abd",
+            "reason_code": "MULTIPLE_SOFT_PLACEMENT_ALTERNATIVES",
+            "requires_alternative_selection": true,
+            "requires_explicit_rider_confirmation": true,
+            "rider_action": "select_alternative"
+          }
+        ],
+        "input_hash": "sha256:9d4e44fe23d1dde59f26c03e0c815aa5bad20d51674359e5742cbbe8eebb0804",
+        "placement_alternatives": [
+          {
+            "alternative_id": "1aa35601-a791-5223-8d5e-3297b69d0eb9",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-04",
+            "session_key": "63ee4157-1297-563e-9a65-333611832177",
+            "week": 1,
+            "weekday": "mon"
+          },
+          {
+            "alternative_id": "0662c70e-eec5-5d8e-a2f0-0051f11faf7f",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-06",
+            "session_key": "63ee4157-1297-563e-9a65-333611832177",
+            "week": 1,
+            "weekday": "wed"
+          },
+          {
+            "alternative_id": "8c456b92-30f0-5c86-a931-d06f50f91cc0",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-10",
+            "session_key": "63ee4157-1297-563e-9a65-333611832177",
+            "week": 1,
+            "weekday": "sun"
+          },
+          {
+            "alternative_id": "ec129cd7-e346-5861-a132-3c5b4284e915",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-09",
+            "session_key": "93ccbe52-ebb4-541a-95d5-80c8e1104d2f",
+            "week": 1,
+            "weekday": "sat"
+          },
+          {
+            "alternative_id": "3fa9fcd4-cff9-5d5b-a558-871a60af6e41",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-04",
+            "session_key": "1b982332-f22d-5850-9360-d48f6ad8dd0a",
+            "week": 1,
+            "weekday": "mon"
+          },
+          {
+            "alternative_id": "4007f412-870a-5751-baf4-6095caf91665",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-06",
+            "session_key": "1b982332-f22d-5850-9360-d48f6ad8dd0a",
+            "week": 1,
+            "weekday": "wed"
+          },
+          {
+            "alternative_id": "bd2223e7-bf56-501b-8f1f-2b85b7b43062",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-10",
+            "session_key": "1b982332-f22d-5850-9360-d48f6ad8dd0a",
+            "week": 1,
+            "weekday": "sun"
+          },
+          {
+            "alternative_id": "e1c66030-207b-545f-a9dc-e98aa67ef684",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-04",
+            "session_key": "dda9aa09-c2e5-5987-9216-ebbed41b1abd",
+            "week": 1,
+            "weekday": "mon"
+          },
+          {
+            "alternative_id": "584e1bd0-9ff8-5c0f-ab9c-3699298a043e",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-06",
+            "session_key": "dda9aa09-c2e5-5987-9216-ebbed41b1abd",
+            "week": 1,
+            "weekday": "wed"
+          },
+          {
+            "alternative_id": "fd559bb2-d7e5-57db-9b47-1899ef9eb616",
+            "duration_minutes": 45,
+            "duration_source": {
+              "approval_status": "test-only",
+              "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+              "duration_rule": "session_duration_minutes",
+              "duration_rule_status": "test-only",
+              "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              "rule_set_version": "0.2.0-test"
+            },
+            "environment": "outdoor",
+            "requires_explicit_rider_confirmation": false,
+            "scheduled_date": "2027-01-10",
+            "session_key": "dda9aa09-c2e5-5987-9216-ebbed41b1abd",
+            "week": 1,
+            "weekday": "sun"
+          }
+        ],
+        "plan_start_date": "2027-01-04",
+        "planned_slots": [],
+        "request_id": "c8775bf3-e7ea-4279-987b-0da848795332",
+        "result_id": "0ddf9255-a265-523c-88f0-2de1f23798a8",
+        "result_version": "0.2.0",
+        "rider_id": "11111111-1111-4111-8111-111111111111",
+        "rule_set_reference": {
+          "approval_status": "test-only",
+          "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+          "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "rule_set_version": "0.2.0-test"
+        },
+        "source_submission_id": "cc0ab72d-724f-4615-8cdf-a5f441740fe5",
+        "status": "confirmation_required",
+        "synthetic": true,
+        "test_only": true
+      },
+      "source": "initial",
+      "version_id": "6adba993-6cc7-42d7-967d-a28fb43d3f7d",
+      "version_number": 1
+    }
+  ],
+  "planning-request": [
+    {
+      "confirmed_at": "2026-12-27T10:00:00Z",
+      "confirmed_by_rider": true,
+      "contract_version": "0.4.0",
+      "hard_constraints": {
+        "blocked_dates": [
+          {
+            "end_date": "2027-02-19",
+            "start_date": "2027-02-15"
+          },
+          {
+            "end_date": "2027-03-02",
+            "start_date": "2027-03-02"
+          }
+        ],
+        "equipment_capabilities": {
+          "indoor_setup": true
+        },
+        "long_ride_day": "sat",
+        "max_sessions_per_week": 5
+      },
+      "plan_start_date": "2027-01-04",
+      "request_id": "66666666-6666-4666-8666-666666666666",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "soft_preferences": {
+        "indoor_outdoor_preference": "outdoor",
+        "weekday_targets": {
+          "fri": 0,
+          "mon": 60,
+          "sat": 120,
+          "sun": 60,
+          "thu": 0,
+          "tue": 0,
+          "wed": 60
+        }
+      },
+      "source_submission_id": "44444444-4444-4444-8444-444444444444",
+      "structured_experience": "Some structured rides"
+    }
+  ],
+  "rider": [
+    {
+      "age_eligibility": {
+        "assessed_at": "2026-12-26T10:00:00Z",
+        "eligible": true,
+        "minimum_age_years": 18
+      },
+      "created_at": "2026-12-26T10:00:00Z",
+      "profile_metadata": {
+        "display_name": "Synthetic Rider A",
+        "time_zone": "UTC"
+      },
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "updated_at": "2026-12-26T10:00:00Z"
+    }
+  ],
+  "rider-feedback": [
+    {
+      "context": {
+        "session_id": "88888888-8888-4888-8888-888888888888"
+      },
+      "feedback_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      "report": {
+        "rpe": 7
+      },
+      "report_type": "rpe",
+      "reported_at": "2026-12-26T11:00:00Z",
+      "rider_id": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "context": {
+        "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      },
+      "feedback_id": "dddddddd-dddd-4ddd-8ddd-ddddddddddde",
+      "report": {
+        "notes": "Synthetic pain report"
+      },
+      "report_type": "pain",
+      "reported_at": "2026-12-26T11:01:00Z",
+      "rider_id": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "context": {
+        "session_id": "88888888-8888-4888-8888-888888888888"
+      },
+      "feedback_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddf",
+      "report": {
+        "notes": "Synthetic illness report"
+      },
+      "report_type": "illness",
+      "reported_at": "2026-12-26T11:02:00Z",
+      "rider_id": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "context": {
+        "session_id": "88888888-8888-4888-8888-888888888888"
+      },
+      "feedback_id": "dddddddd-dddd-4ddd-8ddd-ddddddddddd0",
+      "report": {
+        "reason": "Synthetic reschedule request",
+        "requested_date": "2026-12-28"
+      },
+      "report_type": "reschedule",
+      "reported_at": "2026-12-26T11:03:00Z",
+      "rider_id": "11111111-1111-4111-8111-111111111111"
+    }
+  ],
+  "saved-plan": [
+    {
+      "contract_version": "0.1.0",
+      "created_at": "2026-12-27T21:56:21.889Z",
+      "current_version_id": "6adba993-6cc7-42d7-967d-a28fb43d3f7d",
+      "current_version_number": 1,
+      "plan_id": "0ef8f8ff-371a-4805-ace6-c50bcb02d339",
+      "revision": 1,
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "rule_set_reference": {
+        "approval_status": "test-only",
+        "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "rule_set_version": "0.2.0-test"
+      },
+      "status": "confirmation_required",
+      "updated_at": "2026-12-27T21:56:21.889Z",
+      "versions": [
+        {
+          "change_reason": "Initial plan",
+          "created_at": "2026-12-27T21:56:21.889Z",
+          "source": "initial",
+          "version_id": "6adba993-6cc7-42d7-967d-a28fb43d3f7d",
+          "version_number": 1
+        }
+      ]
+    }
+  ],
+  "scheduling-result": [
+    {
+      "confirmations": [
+        {
+          "confirmation_id": "99999999-9999-4999-8999-999999999999",
+          "conflict_id": "88888888-8888-4888-8888-888888888888",
+          "explicit_rider_confirmation": false,
+          "status": "pending"
+        }
+      ],
+      "conflicts": [
+        {
+          "blocks_scheduling": false,
+          "conflict_id": "88888888-8888-4888-8888-888888888888",
+          "kind": "soft_conflict",
+          "message": "Multiple soft placement alternatives exist; explicit rider selection is required without silent ranking.",
+          "planned_session_key": "synthetic-session-1",
+          "reason_code": "MULTIPLE_SOFT_PLACEMENT_ALTERNATIVES",
+          "requires_alternative_selection": true,
+          "requires_explicit_rider_confirmation": true,
+          "rider_action": "select_alternative"
+        }
+      ],
+      "input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "placement_alternatives": [
+        {
+          "alternative_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "duration_minutes": 45,
+          "duration_source": {
+            "approval_status": "test-only",
+            "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+            "duration_rule": "session_duration_minutes",
+            "duration_rule_status": "test-only",
+            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "rule_set_version": "0.2.0-test"
+          },
+          "environment": "outdoor",
+          "requires_explicit_rider_confirmation": false,
+          "scheduled_date": "2027-01-04",
+          "session_key": "synthetic-session-1",
+          "week": 1,
+          "weekday": "mon"
+        },
+        {
+          "alternative_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "duration_minutes": 45,
+          "duration_source": {
+            "approval_status": "test-only",
+            "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+            "duration_rule": "session_duration_minutes",
+            "duration_rule_status": "test-only",
+            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "rule_set_version": "0.2.0-test"
+          },
+          "environment": "outdoor",
+          "requires_explicit_rider_confirmation": true,
+          "scheduled_date": "2027-01-05",
+          "session_key": "synthetic-session-1",
+          "week": 1,
+          "weekday": "tue"
+        }
+      ],
+      "plan_start_date": "2027-01-04",
+      "planned_slots": [],
+      "request_id": "66666666-6666-4666-8666-666666666666",
+      "result_id": "77777777-7777-4777-8777-777777777777",
+      "result_version": "0.2.0",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "rule_set_reference": {
+        "approval_status": "test-only",
+        "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "rule_set_version": "0.2.0-test"
+      },
+      "source_submission_id": "44444444-4444-4444-8444-444444444444",
+      "status": "confirmation_required",
+      "synthetic": true,
+      "test_only": true
+    },
+    {
+      "confirmations": [],
+      "conflicts": [],
+      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "placement_alternatives": [],
+      "plan_start_date": "2027-01-04",
+      "planned_slots": [
+        {
+          "alternative_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "duration_minutes": 45,
+          "duration_source": {
+            "approval_status": "approved",
+            "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "duration_rule": "session_duration_minutes",
+            "duration_rule_status": "confirmed",
+            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "rule_set_version": "1.0.0-synthetic-example"
+          },
+          "environment": "outdoor",
+          "requires_explicit_rider_confirmation": false,
+          "scheduled_date": "2027-01-04",
+          "session_key": "synthetic-session-1",
+          "slot_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "week": 1,
+          "weekday": "mon"
+        }
+      ],
+      "request_id": "66666666-6666-4666-8666-666666666666",
+      "result_id": "77777777-7777-4777-8777-777777777778",
+      "result_version": "0.2.0",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
+      "rule_set_reference": {
+        "approval_status": "approved",
+        "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "rule_set_version": "1.0.0-synthetic-example"
+      },
+      "source_submission_id": "44444444-4444-4444-8444-444444444444",
+      "status": "ready_for_engine",
+      "synthetic": false,
+      "test_only": false
     }
   ],
   "structured-workout": [
     {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "workout_id": "99999999-9999-4999-8999-999999999999",
       "canonical_version": "1",
       "name": "Synthetic workout",
+      "rider_id": "11111111-1111-4111-8111-111111111111",
       "steps": [
         {
+          "duration_seconds": 600,
           "order": 1,
           "step_type": "warmup",
-          "duration_seconds": 600,
           "target": {
             "power_ftp_fraction": 0.5
           }
         },
         {
-          "order": 2,
-          "step_type": "intervals",
           "duration_seconds": 180,
-          "repeats": 3,
-          "target": {
-            "power_ftp_fraction": 1.0
-          },
+          "order": 2,
           "recovery": {
             "duration_seconds": 180,
             "target": {
               "power_ftp_fraction": 0.5
             }
+          },
+          "repeats": 3,
+          "step_type": "intervals",
+          "target": {
+            "power_ftp_fraction": 1.0
           }
         },
         {
+          "duration_seconds": 600,
           "order": 3,
           "step_type": "cooldown",
-          "duration_seconds": 600,
           "target": {
             "heart_rate_bpm": 130
           }
         }
-      ]
+      ],
+      "workout_id": "99999999-9999-4999-8999-999999999999"
     }
   ],
-  "activity": [
+  "training-session": [
     {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "source": {
-        "type": "strava",
-        "imported_at": "2026-12-26T10:15:00Z",
-        "source_activity_id": "synthetic-strava-activity-001"
+      "duration_minutes": 60,
+      "intensity": {
+        "power_ftp_fraction": 0.75
       },
-      "start_time": "2026-12-25T08:00:00Z",
-      "duration_seconds": 3600,
-      "activity_type": "ride",
-      "distance_meters": 50000,
-      "elevation_meters": 500,
-      "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-    },
-    {
+      "plan_id": "77777777-7777-4777-8777-777777777777",
+      "plan_version": "1",
+      "purpose": "Synthetic endurance session",
       "rider_id": "11111111-1111-4111-8111-111111111111",
-      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "source": {
-        "type": "head_unit",
-        "imported_at": "2026-12-26T10:15:00Z",
-        "source_activity_id": "synthetic-head_unit-activity-002"
-      },
-      "start_time": "2026-12-25T08:00:00Z",
-      "duration_seconds": 3600,
-      "activity_type": "ride",
-      "distance_meters": 50000,
-      "elevation_meters": 500,
-      "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "source": {
-        "type": "fit_upload",
-        "imported_at": "2026-12-26T10:15:00Z",
-        "source_activity_id": "synthetic-fit_upload-activity-003"
-      },
-      "start_time": "2026-12-25T08:00:00Z",
-      "duration_seconds": 3600,
-      "activity_type": "ride",
-      "distance_meters": 50000,
-      "elevation_meters": 500,
-      "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "source": {
-        "type": "manual",
-        "imported_at": "2026-12-26T10:15:00Z"
-      },
-      "start_time": "2026-12-25T08:00:00Z",
-      "duration_seconds": 3600,
-      "activity_type": "ride",
-      "distance_meters": 50000,
-      "elevation_meters": 500,
-      "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-    }
-  ],
-  "activity-match": [
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "candidate_status": "pending_review",
-      "confirmation_status": "pending",
-      "created_at": "2026-12-26T10:20:00Z",
-      "session_reference": {
-        "session_id": "88888888-8888-4888-8888-888888888888",
-        "session_status": "scheduled",
-        "already_matched": false
-      }
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "candidate_status": "confirmed",
-      "confirmation_status": "confirmed",
-      "confirmer_rider_id": "11111111-1111-4111-8111-111111111111",
-      "confirmed_at": "2026-12-26T10:25:00Z",
-      "created_at": "2026-12-26T10:20:00Z",
-      "session_reference": {
-        "session_id": "88888888-8888-4888-8888-888888888888",
-        "session_status": "completed",
-        "already_matched": true
-      }
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "candidate_status": "rejected",
-      "confirmation_status": "rejected",
-      "created_at": "2026-12-26T10:20:00Z",
-      "session_reference": {
-        "session_id": "88888888-8888-4888-8888-888888888888",
-        "session_status": "scheduled",
-        "already_matched": false
-      },
-      "reason": "Synthetic rejection"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "candidate_status": "rejected",
-      "confirmation_status": "rejected",
-      "created_at": "2026-12-26T10:20:00Z",
-      "session_reference": {
-        "session_id": "88888888-8888-4888-8888-888888888888",
-        "session_status": "scheduled",
-        "already_matched": false
-      },
-      "reason": "Synthetic rejection"
-    }
-  ],
-  "completion-assessment": [
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "assessment_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "scheduled_date": "2026-12-27",
       "session_id": "88888888-8888-4888-8888-888888888888",
-      "confirmed_match": {
-        "rider_id": "11111111-1111-4111-8111-111111111111",
-        "match_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-        "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        "candidate_status": "confirmed",
-        "confirmation_status": "confirmed",
-        "confirmer_rider_id": "11111111-1111-4111-8111-111111111111",
-        "confirmed_at": "2026-12-26T10:25:00Z",
-        "created_at": "2026-12-26T10:20:00Z",
-        "session_reference": {
-          "session_id": "88888888-8888-4888-8888-888888888888",
-          "session_status": "completed",
-          "already_matched": true
-        }
-      },
-      "assessment_status": "completed",
-      "completion_rules": {
-        "rule_set_id": "abcdefab-cdef-4abc-8def-abcdefabcdef",
-        "rule_version": "1.0",
-        "content_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
-      },
-      "assessed_at": "2026-12-26T10:30:00Z",
-      "explanation": "Synthetic completion assessment"
-    }
-  ],
-  "rider-feedback": [
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "feedback_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-      "report_type": "rpe",
-      "context": {
-        "session_id": "88888888-8888-4888-8888-888888888888"
-      },
-      "report": {
-        "rpe": 7
-      },
-      "reported_at": "2026-12-26T11:00:00Z"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "feedback_id": "dddddddd-dddd-4ddd-8ddd-ddddddddddde",
-      "report_type": "pain",
-      "context": {
-        "activity_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-      },
-      "report": {
-        "notes": "Synthetic pain report"
-      },
-      "reported_at": "2026-12-26T11:01:00Z"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "feedback_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddf",
-      "report_type": "illness",
-      "context": {
-        "session_id": "88888888-8888-4888-8888-888888888888"
-      },
-      "report": {
-        "notes": "Synthetic illness report"
-      },
-      "reported_at": "2026-12-26T11:02:00Z"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "feedback_id": "dddddddd-dddd-4ddd-8ddd-ddddddddddd0",
-      "report_type": "reschedule",
-      "context": {
-        "session_id": "88888888-8888-4888-8888-888888888888"
-      },
-      "report": {
-        "requested_date": "2026-12-28",
-        "reason": "Synthetic reschedule request"
-      },
-      "reported_at": "2026-12-26T11:03:00Z"
-    }
-  ],
-  "plan-change-proposal": [
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "proposal_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-      "base_plan": {
-        "plan_id": "77777777-7777-4777-8777-777777777777",
-        "plan_version": "1"
-      },
-      "trigger": "Synthetic rider request",
-      "reason": "Synthetic reschedule request",
-      "proposed_changes": [
-        {
-          "session_id": "88888888-8888-4888-8888-888888888888",
-          "change_type": "reschedule",
-          "new_date": "2026-12-28"
-        }
-      ],
-      "proposal_status": "pending",
-      "created_at": "2026-12-26T11:10:00Z"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "proposal_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-      "base_plan": {
-        "plan_id": "77777777-7777-4777-8777-777777777777",
-        "plan_version": "1"
-      },
-      "trigger": "Synthetic rider request",
-      "reason": "Synthetic reschedule request",
-      "proposed_changes": [
-        {
-          "session_id": "88888888-8888-4888-8888-888888888888",
-          "change_type": "reschedule",
-          "new_date": "2026-12-28"
-        }
-      ],
-      "proposal_status": "confirmed",
-      "created_at": "2026-12-26T11:10:00Z",
-      "confirmed_at": "2026-12-26T11:20:00Z",
-      "confirmer_rider_id": "11111111-1111-4111-8111-111111111111"
-    },
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "proposal_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-      "base_plan": {
-        "plan_id": "77777777-7777-4777-8777-777777777777",
-        "plan_version": "1"
-      },
-      "trigger": "Synthetic rider request",
-      "reason": "Synthetic reschedule request",
-      "proposed_changes": [
-        {
-          "session_id": "88888888-8888-4888-8888-888888888888",
-          "change_type": "reschedule",
-          "new_date": "2026-12-28"
-        }
-      ],
-      "proposal_status": "rejected",
-      "created_at": "2026-12-26T11:10:00Z",
-      "rejected_at": "2026-12-26T11:21:00Z"
-    }
-  ],
-  "engine-rule-set": [
-    {
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-      "version": "0.1.0",
-      "format": "json",
-      "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-      "validation_status": "valid",
-      "rules": {
-        "scheduling": {}
-      },
-      "editable_fields": [
-        "scheduling"
-      ],
-      "ownership_type": "rider",
-      "open_points": [
-        "Rule contents, activation, editing permissions, rollback and audit remain open."
-      ]
-    },
-    {
-      "rule_set_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-      "version": "0.1.0",
-      "format": "json",
-      "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-      "validation_status": "valid",
-      "rules": {
-        "scheduling": {}
-      },
-      "editable_fields": [
-        "scheduling"
-      ],
-      "ownership_type": "shared",
-      "open_points": [
-        "Rule contents, activation, editing permissions, rollback and audit remain open."
-      ]
-    },
-    {
-      "rule_set_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-      "version": "0.1.0",
-      "format": "json",
-      "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-      "validation_status": "valid",
-      "rules": {
-        "scheduling": {}
-      },
-      "editable_fields": [
-        "scheduling"
-      ],
-      "ownership_type": "shared",
-      "open_points": [
-        "Rule contents, activation, editing permissions, rollback and audit remain open."
-      ]
-    }
-  ],
-  "planning-request": [
-    {
-      "contract_version": "0.4.0",
-      "request_id": "66666666-6666-4666-8666-666666666666",
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "source_submission_id": "44444444-4444-4444-8444-444444444444",
-      "confirmed_at": "2026-12-27T10:00:00Z",
-      "confirmed_by_rider": true,
-      "plan_start_date": "2027-01-04",
-      "hard_constraints": {
-        "blocked_dates": [
-          {
-            "start_date": "2027-02-15",
-            "end_date": "2027-02-19"
-          },
-          {
-            "start_date": "2027-03-02",
-            "end_date": "2027-03-02"
-          }
-        ],
-        "long_ride_day": "sat",
-        "max_sessions_per_week": 5,
-        "equipment_capabilities": {
-          "indoor_setup": true
-        }
-      },
-      "soft_preferences": {
-        "weekday_targets": {
-          "mon": 60,
-          "tue": 0,
-          "wed": 60,
-          "thu": 0,
-          "fri": 0,
-          "sat": 120,
-          "sun": 60
-        },
-        "indoor_outdoor_preference": "outdoor"
-      },
-      "structured_experience": "Some structured rides"
-    }
-  ],
-  "scheduling-result": [
-    {
-      "result_version": "0.2.0",
-      "result_id": "77777777-7777-4777-8777-777777777777",
-      "request_id": "66666666-6666-4666-8666-666666666666",
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "source_submission_id": "44444444-4444-4444-8444-444444444444",
-      "plan_start_date": "2027-01-04",
-      "input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "synthetic": true,
-      "test_only": true,
-      "status": "confirmation_required",
-      "rule_set_reference": {
-        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "rule_set_version": "0.2.0-test",
-        "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
-        "approval_status": "test-only"
-      },
-      "conflicts": [
-        {
-          "conflict_id": "88888888-8888-4888-8888-888888888888",
-          "kind": "soft_conflict",
-          "blocks_scheduling": false,
-          "rider_action": "select_alternative",
-          "requires_explicit_rider_confirmation": true,
-          "requires_alternative_selection": true,
-          "reason_code": "MULTIPLE_SOFT_PLACEMENT_ALTERNATIVES",
-          "message": "Multiple soft placement alternatives exist; explicit rider selection is required without silent ranking.",
-          "planned_session_key": "synthetic-session-1"
-        }
-      ],
-      "confirmations": [
-        {
-          "confirmation_id": "99999999-9999-4999-8999-999999999999",
-          "conflict_id": "88888888-8888-4888-8888-888888888888",
-          "status": "pending",
-          "explicit_rider_confirmation": false
-        }
-      ],
-      "placement_alternatives": [
-        {
-          "alternative_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          "session_key": "synthetic-session-1",
-          "week": 1,
-          "scheduled_date": "2027-01-04",
-          "weekday": "mon",
-          "duration_minutes": 45,
-          "duration_source": {
-            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-            "rule_set_version": "0.2.0-test",
-            "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
-            "approval_status": "test-only",
-            "duration_rule": "session_duration_minutes",
-            "duration_rule_status": "test-only"
-          },
-          "environment": "outdoor",
-          "requires_explicit_rider_confirmation": false
-        },
-        {
-          "alternative_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-          "session_key": "synthetic-session-1",
-          "week": 1,
-          "scheduled_date": "2027-01-05",
-          "weekday": "tue",
-          "duration_minutes": 45,
-          "duration_source": {
-            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-            "rule_set_version": "0.2.0-test",
-            "content_hash": "sha256:b19c6eb7d57deacc25ba71d432874b59f12e4f50e7b19ef8dc35dd6ea8654eb3",
-            "approval_status": "test-only",
-            "duration_rule": "session_duration_minutes",
-            "duration_rule_status": "test-only"
-          },
-          "environment": "outdoor",
-          "requires_explicit_rider_confirmation": true
-        }
-      ],
-      "planned_slots": []
-    },
-    {
-      "result_version": "0.2.0",
-      "result_id": "77777777-7777-4777-8777-777777777778",
-      "request_id": "66666666-6666-4666-8666-666666666666",
-      "rider_id": "11111111-1111-4111-8111-111111111111",
-      "source_submission_id": "44444444-4444-4444-8444-444444444444",
-      "plan_start_date": "2027-01-04",
-      "input_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "synthetic": false,
-      "test_only": false,
-      "status": "ready_for_engine",
-      "rule_set_reference": {
-        "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "rule_set_version": "1.0.0-synthetic-example",
-        "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-        "approval_status": "approved"
-      },
-      "conflicts": [],
-      "confirmations": [],
-      "placement_alternatives": [],
-      "planned_slots": [
-        {
-          "slot_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-          "alternative_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-          "session_key": "synthetic-session-1",
-          "week": 1,
-          "scheduled_date": "2027-01-04",
-          "weekday": "mon",
-          "duration_minutes": 45,
-          "duration_source": {
-            "rule_set_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
-            "rule_set_version": "1.0.0-synthetic-example",
-            "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-            "approval_status": "approved",
-            "duration_rule": "session_duration_minutes",
-            "duration_rule_status": "confirmed"
-          },
-          "environment": "outdoor",
-          "requires_explicit_rider_confirmation": false
-        }
-      ]
+      "status": "scheduled",
+      "version": 1,
+      "workout_id": "99999999-9999-4999-8999-999999999999"
     }
   ]
 }

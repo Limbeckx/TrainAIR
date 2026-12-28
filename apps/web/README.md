@@ -23,12 +23,22 @@ TrainAIR application.
 - Effort/equipment fields, including sensors, indoor setup, optional FTP with source/method/date
   provenance when FTP watts are entered, heart rate, weight and terrain.
 - Full review screen with explicit confirmation.
-- Local JSON API on `127.0.0.1:8787` that delegates to the existing `src/trainair_scheduling.py`
-  boundary with the current `planning-request` 0.4.0, `engine-input` 0.2.0-draft, and
-  `scheduling-result` 0.2.0 contracts and checked-in synthetic fixtures. It stores nothing and
-  generates no engine plan. Structured experience changes actual engine/scheduling session
-  template selection (New = 3 week-1 templates, Some = 4, Experienced = 5 in the test-only
-  complete fixture) without bypassing availability, caps, blocked dates or confirmations.
+- Local JSON API on `127.0.0.1:8787` that saves the actual confirmed onboarding submission,
+  schedules against that saved submission (never the checked-in onboarding fixture), and persists
+  saved plans, rider decisions and retained plan versions in local SQLite storage outside the pure
+  engine (current version mutable for decisions until superseded; earlier versions immutable/read-only).
+  It uses `planning-request` 0.4.0, `engine-input` 0.2.0-draft, `scheduling-result` 0.2.0,
+  `saved-plan` 0.1.0 and `plan-version` 0.1.0 and generates no production engine plan. Structured
+  experience changes actual engine/scheduling session template selection (New = 3 week-1 templates,
+  Some = 4, Experienced = 5 in the test-only complete fixture) without bypassing availability,
+  caps, blocked dates or confirmations.
+- Saved-plan flow with SQLite persistence, migrations and version retention: onboarding confirmation
+  posts the actual form payload and retains the returned submission ID; the calendar creates a
+  saved plan version from that ID, saves candidate/selected/confirmed/pending/declined decisions
+  through `/api/plans/{id}/decisions` with visible saving/saved/error status, restores the same plan
+  after a browser reload or API restart, and lists plans in a Saved plans view with status,
+  created/updated timestamps, rule-set version and read-only previous versions. Adjusting a saved
+  plan requires a change reason and creates version 2 while version 1 stays unchanged.
 - Onboarding-to-calendar flow that posts the explicit planning request and rider decisions, shows
   scheduling conflicts, and lets the rider adjust inputs or explicitly choose/confirm/decline
   returned alternatives. It never silently moves, resizes, ranks or preselects sessions.
@@ -37,10 +47,14 @@ TrainAIR application.
   durations or protocols.
 - Browser component tests for the five-step flow, removed Availability screen/timezone, daily-availability
   rows/hour validation and weekly total, structured-experience picklist and request payload, removed
-  legacy fields, session-cap conflicts, blocked long rides, invalid inputs, and pending/declined choices.
+  legacy fields, session-cap conflicts, blocked long rides, invalid inputs, pending/declined choices,
+  actual onboarding submission ID use, saved-plan health, decision saving, reload resume, adjustment
+  with change-reason validation, version 2 creation, read-only version 1, loading/empty/list/save/load
+  failure states.
 - Contract-shaped local onboarding submission preview that keeps original imported values separate
   from rider corrections, lists cleared imported keys in `removed_fields`, and marks
-  `submission_status: "confirmed"` with a fixed synthetic timestamp.
+  `submission_status: "confirmed"`. The API assigns new record IDs and actual confirmation timestamps
+  for newly saved submissions; rider-only notes are never persisted.
 - Explicit correction-removal convention: cleared FTP/provenance, unknown heart rate/weight, and
   event-goal `duration_weeks` are omitted from effective values and listed in `removed_fields`.
 - Event details are filtered to event goals only; event ambition is editable and the synthetic email
@@ -52,17 +66,32 @@ TrainAIR application.
 
 ## Run locally
 
-Start the local JSON API from the repository root using the project Python environment (terminal 1):
+SQLite location defaults to `var/trainair.sqlite3` and is configurable with
+`TRAINAIR_DB_PATH` (a file path; `:memory:` is supported for tests). Database files and `var/`
+are gitignored. Numbered migrations live in `migrations/001_initial.sql` and
+`migrations/002_indexes.sql`, record applied versions in `schema_version`, and are repeatable.
+
+From the repository root, create the Python environment and run migrations explicitly:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -e .
-.venv/bin/python apps/web/local_api.py
+.venv/bin/python -m pip install -e '.[test]'
+TRAINAIR_DB_PATH=var/trainair.sqlite3 .venv/bin/python apps/web/local_api.py --migrate
 ```
 
-If you already have an environment with the dependencies from `pyproject.toml`, activate it and run
-`python apps/web/local_api.py` instead. It listens only on `http://127.0.0.1:8787` (override the port
-with `TRAINAIR_LOCAL_API_PORT`). Check it with `curl http://127.0.0.1:8787/api/health`.
+The API also applies pending migrations on startup, so explicit `--migrate` is safe before each
+fresh start. Migrate alone with `python -m trainair_storage --migrate --db PATH` (or
+`--status` to print schema versions/tables).
+
+Start the local API (terminal 1):
+
+```sh
+TRAINAIR_DB_PATH=var/trainair.sqlite3 .venv/bin/python apps/web/local_api.py
+```
+
+It binds only to `http://127.0.0.1:8787` (override the port with `TRAINAIR_LOCAL_API_PORT`,
+concurrency with `TRAINAIR_LOCAL_API_CONCURRENCY`; default 8). Check it with
+`curl http://127.0.0.1:8787/api/health`.
 
 Start the web app from `apps/web` (terminal 2):
 
@@ -71,30 +100,92 @@ npm install
 npm run dev
 ```
 
-Vite serves the app on `http://127.0.0.1:5173` and proxies `/api` to the local API. The calendar
-currently supports the checked-in 8-week Raise FTP synthetic fixture; it uses fake/synthetic data
-and never deploys or writes persisted rider data.
+Vite serves the app on `http://127.0.0.1:5173` and proxies `/api` to the local API. The local
+single-rider flow supports the synthetic 8-week Raise FTP test fixture; it stores data only in the
+local SQLite database and never deploys or calls external services.
+
+### API endpoints and local write protections
+
+- `POST /api/onboarding` — validates a confirmed onboarding submission, assigns a new submission ID
+  and actual UTC confirmation timestamp, strips rider-only notes, saves it, and returns
+  `submission_id`/`confirmed_at`.
+- `POST /api/schedule` — loads the saved submission referenced by `planning_request.source_submission_id`,
+  verifies rider/submission IDs, evaluates the scheduling boundary and creates saved plan version 1.
+  With `plan_id`, `expected_revision`/`expected_version` and a required `change_reason`, it creates a
+  new current version (adjustment); earlier versions become immutable/read-only.
+- `GET /api/plans` — list saved plans with current status, created/updated timestamps, rule-set
+  version, current version and version summaries.
+- `GET /api/plans/{plan_id}` — retrieve one plan with its current version snapshot and state.
+- `GET /api/plans/{plan_id}/versions/{version_number}` — retrieve a version snapshot; `read_only` is
+  `false` for the current version (still mutable for decisions) and `true` for earlier superseded
+  versions.
+- `POST /api/plans/{plan_id}/decisions` (also `PUT`) — save `rider_decisions` with
+  `expected_revision`; stale revisions return `409 conflict` and do not overwrite newer state.
+- Write requests require `Content-Type: application/json`, a body up to 256 KiB, an allowlisted
+  local `Host`/optional `Origin`, and are bounded by a request-concurrency semaphore. Errors return
+  JSON with `validation_error`/`PLANNING_REQUEST_SCHEMA_INVALID` (422), `submission_not_found`/
+  `plan_not_found` (404), `conflict` (409), `unsupported_media_type` (415), `request_too_large` (413),
+  `host_not_allowed`/`origin_not_allowed` (403), `server_busy` (503) or generic `internal_error` (500).
+
+### Backup and restore
+
+Stop the API before copying a SQLite database file, or use SQLite's backup command:
+
+```sh
+.venv/bin/python - <<'PY'
+import sqlite3
+source = sqlite3.connect('var/trainair.sqlite3')
+backup = sqlite3.connect('var/trainair-backup.sqlite3')
+with backup:
+    source.backup(backup)
+backup.close(); source.close()
+PY
+```
+
+Restore by stopping the API, placing the backup at the configured `TRAINAIR_DB_PATH` (or pointing
+the env var at the backup), and restarting the API; migrations are idempotent and will not reapply
+recorded versions.
 
 ## Verify
 
 ```sh
-npm test
-npm run build
+cd apps/web && npm test && npm run build
 ```
 
-From the repository root, verify the Python scheduling boundary and local API too:
+From the repository root, verify Python storage/API/contracts and local browser flow too:
 
 ```sh
-python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q
+.venv/bin/python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q
 ```
 
-The web suite covers the standalone goal picker, onboarding flow, daily availability and
-structured-experience picklist, and the calendar flow: happy path, cap conflicts, blocked long
-rides, invalid inputs, pending/declined choices, explicit alternative selection, and assessment
-placeholder/cap messaging. The Python tests verify the local API, contracts, engine profiles and
-scheduling boundary against the existing fixtures, including identical-availability different-
-experience output, unchecked days receiving no sessions, entered daily hours reaching the
-scheduler, and invalid hours being rejected.
+The Python suite now includes migration repeatability (`test_storage.py`), restart persistence,
+actual submission-driven scheduling, all rider-decision states, validation/security errors, concurrent
+optimistic writes, note exclusion and version retention (`test_saved_plans.py`), plus the existing
+engine/contract suites. The web suite covers the standalone goal picker, onboarding flow, daily
+availability and structured-experience picklist, calendar lifecycle and the saved-plan/resume/version
+journey with loading, empty, save-failure and load-failure states.
+
+### Clean-checkout browser verification
+
+1. Run `TRAINAIR_DB_PATH=/tmp/trainair-verify.sqlite3 .venv/bin/python apps/web/local_api.py --migrate`.
+2. Start the API with the same `TRAINAIR_DB_PATH`, then `cd apps/web && npm run dev`.
+3. Open `http://127.0.0.1:5173`, complete onboarding with values different from the fixture (for
+   example display name and daily hours), confirm, and open the scheduling calendar. Verify the
+   displayed submission ID is the API-returned ID, not `44444444-4444-4444-8444-444444444444`.
+4. Make explicit candidate choices; verify `Saving decisions…`/`Saved` and revision increments.
+5. Open `Saved plans`, click `Back`, verify saved selected/confirmed states remain visible; make
+   another candidate choice and verify it saves with the latest revision (no 409 conflict).
+6. Reload the page; the same plan/version/revision and choices return. Stop and restart the API with
+   the same database, reload again, and verify the same state returns.
+7. Click `Adjust inputs`, change a confirmed input (for example max sessions), reach review, and
+   verify confirmation requires a change reason. Enter a reason and confirm; verify version 2 becomes
+   current while version 1 remains unchanged and opens read-only from `Saved plans`.
+8. `Saved plans` shows status, created/updated dates and rule-set version; older versions have
+   `Open version N (read-only)` and never render Adjust/Choose/Confirm controls. Returning from an
+   earlier version through `Saved plans` → `Back` restores the latest current version editable.
+   Opening `Saved plans` during the `Adjust inputs` flow and closing it with `Back` preserves
+   unsaved form values and adjustment mode (change-reason/review state).
+   Rider-only notes never appear in plan/history responses, SQLite rows or API logs.
 
 ## Scope and handoff
 
@@ -102,12 +193,14 @@ scheduler, and invalid hours being rejected.
 - Flowstep chat history confirmed that the DESIGN.md and React screens were canvas
   components, not standalone files; this prototype provides an actual repository implementation.
 - The Flowstep MCP file instructions are empty (`null`).
-- No deployed backend, authentication, persistence, or plan generation is included. The only server
-  is the local JSON API on `127.0.0.1`, which wraps the existing synthetic scheduling boundary and
-  keeps no state.
-- “Confirm onboarding” emits a local contract-shaped submission object. The calendar step sends an
-  explicit planning request to the local API and renders the returned synthetic scheduling result;
-  the flow ends at the calendar. No engine plan or actionable output is generated.
+- No deployed backend, authentication, multi-rider authorization, production encryption/retention,
+  or production plan generation is included. The only server is the local JSON API on `127.0.0.1`;
+  it persists a single-rider local SQLite database configured by `TRAINAIR_DB_PATH`, outside the
+  pure engine, and excludes rider-only notes from saved data.
+- “Confirm onboarding” posts the actual contract-shaped submission to `POST /api/onboarding`, keeps
+  the API-assigned submission ID/confirmation timestamp, and uses that saved ID when creating the
+  saved plan. The calendar persists versions, decisions and rider choices; no engine plan or
+  actionable output is generated.
 - Safety screening is explicitly deferred. The prototype states that qualified review is required
   and does not collect or display clinical screening questions or outcomes.
 
