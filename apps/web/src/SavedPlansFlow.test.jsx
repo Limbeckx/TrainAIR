@@ -336,7 +336,11 @@ function createMockApi({ initialStatus = 'confirmation_required', submissionSeed
     if (versionMatch && method === 'GET') {
       const snapshot = state.versionSnapshots[Number(versionMatch[1])];
       if (!snapshot) return response(404, { error: 'plan_not_found' });
-      return response(200, { plan: state.currentPlan, version: snapshot, read_only: true });
+      return response(200, {
+        plan: state.currentPlan,
+        version: snapshot,
+        read_only: Number(versionMatch[1]) !== Number(state.currentPlan.current_version_number),
+      });
     }
     return response(404, { error: 'not_found' });
   });
@@ -405,6 +409,49 @@ describe('Saved plans, resume and version history', () => {
     expect(screen.getByRole('button', { name: /saved plans/i })).toBeEnabled();
   });
 
+  it('refreshes latest saved state after Saved plans -> Back and saves another decision with the latest revision', async () => {
+    const user = userEvent.setup();
+    const { fetchMock, state } = createMockApi();
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findAllByTestId(/^candidate-card-/)).toHaveLength(4);
+
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    expect(await screen.findByText('selected')).toBeInTheDocument();
+    expect(screen.getAllByText('confirmed').length).toBeGreaterThan(0);
+    expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/decisions')).toHaveLength(1);
+    expect(state.requests.find((item) => item.url === '/api/plans/plan-1/decisions').body.expected_revision).toBe(1);
+    expect(screen.getByLabelText('Saved plan details')).toHaveTextContent(/Revision 2/);
+
+    await user.click(screen.getByRole('button', { name: /saved plans/i }));
+    expect(await screen.findByRole('heading', { name: /saved plans/i })).toBeInTheDocument();
+    await screen.findByTestId('saved-plan-plan-1');
+    const getCallsBeforeBack = fetchMock.mock.calls.filter(
+      ([url, options = {}]) => url === '/api/plans/plan-1' && (options.method || 'GET') === 'GET',
+    ).length;
+
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findByText('selected')).toBeInTheDocument();
+    expect(screen.getAllByText('confirmed').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Saved plan details')).toHaveTextContent(/Revision 2/);
+    expect(fetchMock.mock.calls.filter(
+      ([url, options = {}]) => url === '/api/plans/plan-1' && (options.method || 'GET') === 'GET',
+    ).length).toBe(getCallsBeforeBack + 1);
+
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-06/i }));
+    await waitFor(() => {
+      expect(state.requests.filter((item) => item.url === '/api/plans/plan-1/decisions')).toHaveLength(2);
+    });
+    const decisionCalls = state.requests.filter((item) => item.url === '/api/plans/plan-1/decisions');
+    expect(decisionCalls[1].body.expected_revision).toBe(2);
+    expect(screen.getByLabelText('Saved plan details')).toHaveTextContent(/Revision 3/);
+    expect(screen.getByTestId('candidate-card-alt-a-mon')).toHaveTextContent(/selected/);
+    expect(screen.getByTestId('candidate-card-alt-b-wed')).toHaveTextContent(/selected/);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('requires a change reason, creates version 2, and opens version 1 read-only', async () => {
     const user = userEvent.setup();
     const { state } = createMockApi({ submissionSeed: 1 });
@@ -452,6 +499,22 @@ describe('Saved plans, resume and version history', () => {
     expect(await screen.findByText(/Viewing version 1/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /adjust inputs/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /choose option/i })).not.toBeInTheDocument();
+
+    // Returning from an earlier read-only version through Saved plans -> Back must
+    // fetch and restore the latest current version, not the stale read-only snapshot.
+    await user.click(screen.getByRole('button', { name: /saved plans/i }));
+    expect(await screen.findByRole('heading', { name: /saved plans/i })).toBeInTheDocument();
+    await screen.findByTestId('saved-plan-plan-1');
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /adjust inputs/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Saved plan details')).toHaveTextContent(/Version 2/);
+    expect(screen.queryByText(/Viewing version 1/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /saved plans/i }));
+    await screen.findByTestId('saved-plan-plan-1');
+    await user.click(screen.getByRole('button', { name: /open version 1 \(read-only\)/i }));
+    expect(await screen.findByText(/Viewing version 1/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /back to current plan/i }));
     expect(await screen.findByRole('button', { name: /adjust inputs/i })).toBeInTheDocument();
     expect(screen.getByLabelText('Saved plan details')).toHaveTextContent(/Version 2/);

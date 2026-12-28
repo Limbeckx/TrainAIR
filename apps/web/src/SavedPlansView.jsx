@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { listSavedPlans } from './pilotApi';
 
-export function SavedPlansView({ onBack, onOpenPlan, onOpenVersion }) {
+export function SavedPlansView({
+  onBack,
+  onOpenPlan,
+  onOpenVersion,
+  returning = false,
+  returnError = '',
+}) {
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -59,10 +65,24 @@ export function SavedPlansView({ onBack, onOpenPlan, onOpenVersion }) {
       <h1>Saved plans</h1>
       <p className="lede">Resume a saved plan or open an earlier version read-only.</p>
       <div className="calendar-toolbar">
-        <button type="button" className="secondary" onClick={onBack}>Back</button>
-        <button type="button" className="secondary" onClick={loadPlans} disabled={loading}>Refresh</button>
+        <button
+          type="button"
+          className="secondary"
+          onClick={onBack}
+          disabled={returning || opening !== ''}
+        >
+          Back
+        </button>
+        <button type="button" className="secondary" onClick={loadPlans} disabled={loading || returning}>Refresh</button>
       </div>
 
+      {returning && <p role="status">Returning to current plan…</p>}
+      {returnError && (
+        <div role="alert" className="error-box">
+          <p>Unable to return to the current plan.</p>
+          <p>{returnError}</p>
+        </div>
+      )}
       {loading && <p role="status">Loading saved plans…</p>}
       {error && (
         <div role="alert" className="error-box">

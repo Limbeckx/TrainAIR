@@ -46,7 +46,8 @@ The core is `src/trainair_engine/`:
   implementing `SavedPlanStore` with numbered migrations, foreign keys, transactions and optimistic
   revision checks; see `SAVED_PLANS.md`.
 - `src/trainair_plans.py`: application service for actual onboarding submission persistence, saved
-  plans, rider decisions, reload/resume and immutable version history; IDs and timestamps are
+  plans, rider decisions, reload/resume and retained version history (current version mutable for
+  decisions until superseded; earlier versions immutable/read-only); IDs and timestamps are
   assigned in this application layer. See `SAVED_PLANS.md`.
 
 **No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, `STRUCTURED_EXPERIENCE.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts `planning-request` 0.4.0 / `engine-input` 0.2.0-draft / `scheduling-result` 0.2.0, exact structured-experience session-template behavior, synthetic-only scheduling mechanics, open future-engine/travel/privacy details, and the docs-only real-user pilot readiness/approval gates.

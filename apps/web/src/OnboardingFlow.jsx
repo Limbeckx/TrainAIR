@@ -234,6 +234,8 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [restoreError, setRestoreError] = useState('');
   const [restoreNonce, setRestoreNonce] = useState(0);
+  const [returningFromPlans, setReturningFromPlans] = useState(false);
+  const [returnError, setReturnError] = useState('');
   const headingRef = useRef(null);
 
   useEffect(() => {
@@ -349,7 +351,15 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
   function handlePlanSaved(planSummary, version) {
     if (!planSummary) return;
     setSavedPlan(planSummary);
+    const nextVersion = version || currentVersion;
     if (version) setCurrentVersion(version);
+    if (nextVersion) {
+      setCalendarInitialState((current) => {
+        // A read-only historical snapshot is never promoted by a save callback.
+        if (current?.readOnly) return current;
+        return { plan: planSummary, version: nextVersion, readOnly: false };
+      });
+    }
     const storage = browserStorage();
     if (storage) {
       try {
@@ -381,9 +391,12 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
 
   async function openSavedVersion(planId, versionNumber) {
     const payload = await getPlanVersion(planId, versionNumber);
+    const readOnly = payload.read_only !== undefined
+      ? Boolean(payload.read_only)
+      : Number(versionNumber) !== Number(payload.plan.current_version_number);
     applySavedVersion(payload.plan, payload.version);
     setPlanRequest(payload.version.planning_request);
-    setCalendarInitialState({ plan: payload.plan, version: payload.version, readOnly: true });
+    setCalendarInitialState({ plan: payload.plan, version: payload.version, readOnly });
     setAdjustingPlan(null);
     setChangeReason('');
     setShowPlans(false);
@@ -406,13 +419,34 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     }
   }
 
-  function handleShowPlans() {
-    if (step === 'calendar') {
-      if (!savedPlan || !currentVersion) return;
-      if (!calendarInitialState) {
-        setCalendarInitialState({ plan: savedPlan, version: currentVersion, readOnly: false });
-      }
+  async function handleBackFromPlans() {
+    if (!savedPlan?.plan_id) {
+      setShowPlans(false);
+      return;
     }
+    setReturningFromPlans(true);
+    setReturnError('');
+    try {
+      // Always refresh from the API before remounting PlanCalendar so it uses the
+      // latest revision and rider-decision snapshot (including after reading an
+      // earlier read-only version).
+      const payload = await getSavedPlan(savedPlan.plan_id);
+      applySavedVersion(payload.plan, payload.current_version);
+      setPlanRequest(payload.current_version.planning_request);
+      setCalendarInitialState({ plan: payload.plan, version: payload.current_version, readOnly: false });
+      setAdjustingPlan(null);
+      setChangeReason('');
+      setShowPlans(false);
+    } catch (requestError) {
+      setReturnError(requestError.message || 'Unable to load the current plan version.');
+    } finally {
+      setReturningFromPlans(false);
+    }
+  }
+
+  function handleShowPlans() {
+    if (step === 'calendar' && (!savedPlan || !currentVersion)) return;
+    setReturnError('');
     setError('');
     setShowPlans(true);
   }
@@ -828,9 +862,11 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
 
         {!restoreLoading && !restoreError && showPlans && (
           <SavedPlansView
-            onBack={() => setShowPlans(false)}
+            onBack={handleBackFromPlans}
             onOpenPlan={openSavedPlan}
             onOpenVersion={openSavedVersion}
+            returning={returningFromPlans}
+            returnError={returnError}
           />
         )}
 

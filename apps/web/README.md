@@ -25,8 +25,9 @@ TrainAIR application.
 - Full review screen with explicit confirmation.
 - Local JSON API on `127.0.0.1:8787` that saves the actual confirmed onboarding submission,
   schedules against that saved submission (never the checked-in onboarding fixture), and persists
-  saved plans, rider decisions and immutable plan versions in local SQLite storage outside the pure
-  engine. It uses `planning-request` 0.4.0, `engine-input` 0.2.0-draft, `scheduling-result` 0.2.0,
+  saved plans, rider decisions and retained plan versions in local SQLite storage outside the pure
+  engine (current version mutable for decisions until superseded; earlier versions immutable/read-only).
+  It uses `planning-request` 0.4.0, `engine-input` 0.2.0-draft, `scheduling-result` 0.2.0,
   `saved-plan` 0.1.0 and `plan-version` 0.1.0 and generates no production engine plan. Structured
   experience changes actual engine/scheduling session template selection (New = 3 week-1 templates,
   Some = 4, Experienced = 5 in the test-only complete fixture) without bypassing availability,
@@ -111,11 +112,13 @@ local SQLite database and never deploys or calls external services.
 - `POST /api/schedule` — loads the saved submission referenced by `planning_request.source_submission_id`,
   verifies rider/submission IDs, evaluates the scheduling boundary and creates saved plan version 1.
   With `plan_id`, `expected_revision`/`expected_version` and a required `change_reason`, it creates a
-  new immutable version (adjustment).
+  new current version (adjustment); earlier versions become immutable/read-only.
 - `GET /api/plans` — list saved plans with current status, created/updated timestamps, rule-set
   version, current version and version summaries.
 - `GET /api/plans/{plan_id}` — retrieve one plan with its current version snapshot and state.
-- `GET /api/plans/{plan_id}/versions/{version_number}` — retrieve an earlier version read-only.
+- `GET /api/plans/{plan_id}/versions/{version_number}` — retrieve a version snapshot; `read_only` is
+  `false` for the current version (still mutable for decisions) and `true` for earlier superseded
+  versions.
 - `POST /api/plans/{plan_id}/decisions` (also `PUT`) — save `rider_decisions` with
   `expected_revision`; stale revisions return `409 conflict` and do not overwrite newer state.
 - Write requests require `Content-Type: application/json`, a body up to 256 KiB, an allowlisted
@@ -170,14 +173,17 @@ journey with loading, empty, save-failure and load-failure states.
    example display name and daily hours), confirm, and open the scheduling calendar. Verify the
    displayed submission ID is the API-returned ID, not `44444444-4444-4444-8444-444444444444`.
 4. Make explicit candidate choices; verify `Saving decisions…`/`Saved` and revision increments.
-5. Reload the page; the same plan/version/revision and choices return. Stop and restart the API with
+5. Open `Saved plans`, click `Back`, verify saved selected/confirmed states remain visible; make
+   another candidate choice and verify it saves with the latest revision (no 409 conflict).
+6. Reload the page; the same plan/version/revision and choices return. Stop and restart the API with
    the same database, reload again, and verify the same state returns.
-6. Click `Adjust inputs`, change a confirmed input (for example max sessions), reach review, and
+7. Click `Adjust inputs`, change a confirmed input (for example max sessions), reach review, and
    verify confirmation requires a change reason. Enter a reason and confirm; verify version 2 becomes
    current while version 1 remains unchanged and opens read-only from `Saved plans`.
-7. `Saved plans` shows status, created/updated dates and rule-set version; older versions have
-   `Open version N (read-only)` and never render Adjust/Choose/Confirm controls. Rider-only notes
-   never appear in plan/history responses, SQLite rows or API logs.
+8. `Saved plans` shows status, created/updated dates and rule-set version; older versions have
+   `Open version N (read-only)` and never render Adjust/Choose/Confirm controls. Returning from an
+   earlier version through `Saved plans` → `Back` restores the latest current version editable.
+   Rider-only notes never appear in plan/history responses, SQLite rows or API logs.
 
 ## Scope and handoff
 

@@ -7,7 +7,7 @@
   "x-status": "confirmed-with-open-detail",
   "x-open-points": [
     "Single-rider local mode: no authentication, sharing, roles or multi-rider tenancy is implemented in this contract.",
-    "Version history stores immutable plan-version snapshots; rider-only notes are excluded from saved plans, versions, responses, logs and hashes."
+    "Version history retains every version: the current version is mutable for rider decisions until superseded, while earlier versions are immutable/read-only. Rider-only notes are excluded from saved plans, versions, responses, logs and hashes."
   ],
   "properties": {
     "contract_version": {

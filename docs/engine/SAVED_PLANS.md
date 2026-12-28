@@ -54,10 +54,13 @@ Existing active contracts are unchanged: `planning-request` 0.4.0, `scheduling-r
   timestamps, `current_version_number`, `current_version_id`, `status`, optimistic `revision`,
   `rule_set_reference`, and version summaries (`version_number`, `version_id`, `created_at`,
   `change_reason`, `source`).
-- `plan-version.schema.json` **0.1.0** — immutable version snapshot: plan/rider/version IDs,
+- `plan-version.schema.json` **0.1.0** — saved version snapshot: plan/rider/version IDs,
   `version_number`, `created_at`, `change_reason`, `source` (`initial`/`adjustment`), the confirmed
   `onboarding_submission`, `planning_request`, `scheduling_result`, `rider_decisions`,
-  `rule_set_reference` and `assessment_placeholders` needed to reconstruct the saved plan.
+  `rule_set_reference` and `assessment_placeholders` needed to reconstruct the saved plan. The
+  current version is mutable until superseded: rider-decision saves update its result and decisions
+  in place with optimistic revision checking; adjustments create a new version and freeze earlier
+  versions as immutable/read-only snapshots.
 
 Both contracts are registered in `make_contract_validators` and have synthetic valid/invalid
 examples in `docs/contracts/examples/`.
@@ -72,7 +75,7 @@ SQLite tables in `migrations/001_initial.sql` (+ indexes `002_indexes.sql`):
 | `scheduling_results` | Scheduling-boundary results linked to the submission |
 | `rider_decisions` | Explicit rider confirmation decision sets |
 | `saved_plans` | Current plan metadata, status, current version pointer, optimistic revision |
-| `plan_versions` | Immutable version rows linking submission/request/result/decisions/rule reference |
+| `plan_versions` | Version rows linking submission/request/result/decisions/rule reference; current row mutable for decisions until superseded, earlier rows immutable/read-only |
 
 Foreign keys are enabled on every connection. Runtime SQL uses parameterized queries and explicit
 `BEGIN IMMEDIATE` transactions. Optimistic checks compare `expected_revision` (and
@@ -110,12 +113,20 @@ sent to the scheduler.
     (`source: adjustment`) without modifying earlier rows.
 - `GET /api/plans` — list saved plans.
 - `GET /api/plans/{plan_id}` — saved plan summary + full current version snapshot.
-- `GET /api/plans/{plan_id}/versions/{version_number}` — immutable version snapshot
-  (`read_only: true`).
+- `GET /api/plans/{plan_id}/versions/{version_number}` — version snapshot; returns
+  `read_only: false` for the current version (still mutable for rider decisions) and
+  `read_only: true` for superseded, immutable versions.
 - `POST` or `PUT /api/plans/{plan_id}/decisions` — requires `rider_decisions` and
   `expected_revision`; re-evaluates against the saved submission/request with the explicit decision
   state (pending/confirmed/declined, selected alternative), updates the current version's result and
-  decision snapshot, increments the plan revision and preserves earlier versions.
+  rider decisions in place under optimistic revision checking, increments the plan revision and
+  preserves earlier versions.
+
+**Version mutability:** only the current version is mutable. Saving rider decisions updates that
+version in place and increments the plan revision. Adjusting confirmed inputs creates a new current
+version and freezes the previous version; earlier versions are never rewritten and open read-only.
+`GET /api/plans/{plan_id}/versions/{version_number}` reports `read_only: false` only for the current
+version and `read_only: true` for superseded versions.
 
 Rider decisions and the scheduling result are stored together per current version so candidate,
 selected, confirmed, pending and declined states survive reload/restart. The UI autosaves explicit
@@ -141,9 +152,10 @@ verification.
 - `tests/trainair_engine/test_storage.py` — numbered/repeatable migrations, schema-version record,
   parameterized/FK behavior, configurable `TRAINAIR_DB_PATH`, optimistic conflict.
 - `tests/trainair_engine/test_saved_plans.py` — actual submission values vs fixture, fixture fallback
-  removed, API restart persistence, all decision states, invalid/unknown/mismatch/malformed/security
-  failures, concurrent writes without lost updates, change reason + retained version 1, notes
-  exclusion from responses/DB/hashes.
+  removed, API restart persistence, all decision states, current-version decision mutability and
+  earlier-version immutability, invalid/unknown/mismatch/malformed/security failures, concurrent
+  writes without lost updates, change reason + retained version 1, notes exclusion from
+  responses/DB/hashes and body-error `Connection: close` / non-finite JSON rejection.
 - `docs/contracts/tests/test_contracts.py` — saved-plan/plan-version valid/invalid examples.
 - `apps/web/src/SavedPlansFlow.test.jsx` and existing flow tests — actual submission ID, saved
   decisions, reload restore, version 2 + read-only version 1, save failure retry, loading/empty/load

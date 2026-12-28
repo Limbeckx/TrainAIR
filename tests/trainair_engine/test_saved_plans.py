@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import http.client
 import importlib.util
 import json
 from pathlib import Path
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -461,6 +463,120 @@ def test_notes_are_excluded_from_responses_database_hashes_and_logs(api, tmp_pat
     captured = capfd.readouterr()
     assert secret not in captured.out
     assert secret not in captured.err
+
+
+def test_current_version_is_mutable_for_decisions_until_superseded(api):
+    _saved, _plan, created = create_plan(api)
+    plan_id = created["plan_id"]
+    status, version_one_open = api.get(f"/api/plans/{plan_id}/versions/1")
+    assert status == 200
+    assert version_one_open["read_only"] is False
+
+    selection, alternatives = first_selection(created["scheduling_result"])
+    decision = {
+        "confirmations": [{
+            "conflict_id": selection["conflict_id"],
+            "status": "confirmed",
+            "explicit_rider_confirmation": True,
+            "confirmed_at": "2026-12-27T23:20:00Z",
+            "selected_alternative_id": alternatives[0]["alternative_id"],
+        }]
+    }
+    status, decision_saved = api.post(f"/api/plans/{plan_id}/decisions", {
+        "rider_decisions": decision,
+        "expected_revision": created["revision"],
+    })
+    assert status == 200, decision_saved
+    status, version_one_after_decision = api.get(f"/api/plans/{plan_id}/versions/1")
+    assert status == 200
+    assert version_one_after_decision["read_only"] is False
+    assert version_one_after_decision["version"]["rider_decisions"] == decision
+    assert version_one_after_decision["version"]["scheduling_result"]["result_id"] == decision_saved["scheduling_result"]["result_id"]
+
+    new_submission = onboard(api, make_submission(**{
+        "rider_corrections.structured_experience": "New to structured training",
+    }))
+    adjusted_plan = make_plan(new_submission["submission_id"], **{
+        "hard_constraints.max_sessions_per_week": 6,
+    })
+    status, version_two = api.post("/api/schedule", {
+        "planning_request": adjusted_plan,
+        "rider_decisions": {"confirmations": []},
+        "plan_id": plan_id,
+        "expected_revision": decision_saved["plan"]["revision"],
+        "expected_version": 1,
+        "change_reason": "Supersede the decision-bearing current version",
+    })
+    assert status == 200, version_two
+    assert version_two["version_number"] == 2
+
+    status, version_one_frozen = api.get(f"/api/plans/{plan_id}/versions/1")
+    assert status == 200
+    assert version_one_frozen["read_only"] is True
+    assert version_one_frozen["version"] == version_one_after_decision["version"]
+    status, version_two_open = api.get(f"/api/plans/{plan_id}/versions/2")
+    assert status == 200
+    assert version_two_open["read_only"] is False
+    assert version_two_open["version"]["rider_decisions"] == {"confirmations": []}
+
+
+def test_body_errors_close_connections_and_reject_non_finite_json(api):
+    host, port = api.server.server_address
+
+    def call(body: bytes, content_type: str, path: str = "/api/onboarding"):
+        connection = http.client.HTTPConnection(host, port, timeout=10)
+        try:
+            connection.request("POST", path, body=body, headers={"Content-Type": content_type})
+            response = connection.getresponse()
+            payload = response.read()
+            return response.status, payload, response.getheader("Connection")
+        finally:
+            connection.close()
+
+    # Normal GETs retain HTTP/1.1 keep-alive.
+    keep_alive = http.client.HTTPConnection(host, port, timeout=10)
+    try:
+        keep_alive.request("GET", "/api/health")
+        first = keep_alive.getresponse()
+        first.read()
+        assert first.status == 200
+        assert first.getheader("Connection") is None
+        keep_alive.request("GET", "/api/health")
+        second = keep_alive.getresponse()
+        second.read()
+        assert second.status == 200
+    finally:
+        keep_alive.close()
+
+    # Content-Type rejection happens before the body is read: force close.
+    status, payload, connection_header = call(b'{"rider_id":"stale-body"}', "text/plain")
+    assert status == 415
+    assert json.loads(payload.decode("utf-8"))["error"] == "unsupported_media_type"
+    assert connection_header == "close"
+
+    # NaN/Infinity are rejected as invalid JSON, not accepted into validation/storage.
+    for body in (b'{"rider_id":NaN}', b'{"rider_id":Infinity}', b'{"rider_id":-Infinity}'):
+        status, payload, connection_header = call(body, "application/json")
+        assert status == 400
+        assert json.loads(payload.decode("utf-8"))["error"] == "invalid_json"
+        assert connection_header == "close"
+
+    # Oversized Content-Length is rejected before the body is sent/read: force close.
+    with socket.create_connection((host, port), timeout=10) as sock:
+        sock.sendall(
+            b"POST /api/onboarding HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: 300000\r\n"
+            b"\r\n"
+        )
+        response = b""
+        while b"\r\n\r\n" not in response:
+            chunk = sock.recv(4096)
+            assert chunk
+            response += chunk
+        assert response.startswith(b"HTTP/1.1 413")
+        assert b"Connection: close" in response
 
 
 def test_bounded_request_concurrency_returns_busy_when_slots_full(tmp_path):

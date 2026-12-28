@@ -51,6 +51,10 @@ PLAN_VERSION_PATH_RE = re.compile(r"^/api/plans/([^/]+)/versions/([^/]+)$")
 PLAN_DECISIONS_PATH_RE = re.compile(r"^/api/plans/([^/]+)/decisions$")
 
 
+def _reject_non_finite_json(value: str) -> Any:
+    raise ValueError(f"non-finite JSON constant is not allowed: {value}")
+
+
 class LocalRequestError(Exception):
     def __init__(self, status: int, code: str, message: str | None = None):
         super().__init__(message or code)
@@ -98,12 +102,14 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
     def local_server(self) -> LocalSchedulingServer:
         return self.server  # type: ignore[return-value]
 
-    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
-        body = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    def _send_json(self, status: int, payload: dict[str, Any], *, close: bool = False) -> None:
+        body = json.dumps(payload, separators=(",", ":"), sort_keys=True, allow_nan=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if close:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
 
@@ -113,13 +119,15 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
         code: str,
         message: str | None = None,
         diagnostics: list[dict[str, Any]] | None = None,
+        *,
+        close: bool = False,
     ) -> None:
         payload: dict[str, Any] = {"error": code}
         if message:
             payload["message"] = message
         if diagnostics:
             payload["diagnostics"] = diagnostics
-        self._send_json(status, payload)
+        self._send_json(status, payload, close=close)
 
     def _host_allowed(self, raw_host: str | None) -> bool:
         if not raw_host:
@@ -176,9 +184,13 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
         if len(raw) != length:
             raise LocalRequestError(400, "invalid_body_length", "Request body was shorter than Content-Length.")
         try:
-            payload = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            raise LocalRequestError(400, "invalid_json", "Request body must be valid UTF-8 JSON.")
+            payload = json.loads(raw.decode("utf-8"), parse_constant=_reject_non_finite_json)
+        except (UnicodeDecodeError, ValueError):
+            raise LocalRequestError(
+                400,
+                "invalid_json",
+                "Request body must be valid UTF-8 JSON without NaN or Infinity.",
+            )
         if not isinstance(payload, dict):
             raise LocalRequestError(400, "invalid_request_shape", "Request body must be a JSON object.")
         return payload
@@ -234,7 +246,7 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
             payload = self._read_json_body()
             self._send_json(200, self.local_server.service.save_rider_decisions(plan_id, payload))
             return
-        self._send_error_payload(404, "not_found", "The requested endpoint was not found.")
+        self._send_error_payload(404, "not_found", "The requested endpoint was not found.", close=True)
 
     def _dispatch_put(self) -> None:
         path = self._path()
@@ -244,19 +256,23 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
             payload = self._read_json_body()
             self._send_json(200, self.local_server.service.save_rider_decisions(plan_id, payload))
             return
-        self._send_error_payload(404, "not_found", "The requested endpoint was not found.")
+        self._send_error_payload(404, "not_found", "The requested endpoint was not found.", close=True)
 
     def _handle(self, callback: Any) -> None:
         slots = self.local_server.request_slots
         if not slots.acquire(blocking=False):
-            self._send_error_payload(503, "server_busy", "Too many concurrent requests; retry shortly.")
+            self.close_connection = True
+            self._send_error_payload(503, "server_busy", "Too many concurrent requests; retry shortly.", close=True)
             return
         try:
             try:
                 self._check_local_request()
                 callback()
             except LocalRequestError as error:
-                self._send_error_payload(error.status, error.code, error.message)
+                # Body/read/access errors happen before the body is consumed. Close the
+                # connection so unread bytes cannot desynchronize HTTP/1.1 keep-alive.
+                self.close_connection = True
+                self._send_error_payload(error.status, error.code, error.message, close=True)
             except (PlanValidationError, SchedulingValidationError, SubmissionNotFound, PlanNotFound, SaveConflict) as error:
                 status, payload = format_api_error(error)
                 self._send_json(status, payload)

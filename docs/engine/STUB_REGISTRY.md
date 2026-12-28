@@ -45,7 +45,8 @@ Every executable stub in this PR is registered below. None is production storage
 ## 5. SQLiteSingleRiderStore
 
 - **Purpose:** local single-rider persistence for actual onboarding submissions, planning requests,
-  scheduling results, rider decisions, saved plans and immutable plan versions; replaces the
+  scheduling results, rider decisions, saved plans and retained plan versions (current mutable for
+  decisions until superseded; earlier versions immutable/read-only); replaces the
   stateless runtime-fixture behaviour of the prototype.
 - **Location:** `src/trainair_storage.py`; interfaces in `src/trainair_engine/ports.py`
   (`SavedPlanStore`); migrations in `migrations/`.

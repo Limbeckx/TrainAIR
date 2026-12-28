@@ -56,6 +56,21 @@ def test_numbered_migrations_are_repeatable_and_record_schema_versions(tmp_path)
         connection.close()
 
 
+def test_migration_applied_at_is_bound_as_a_parameter(tmp_path):
+    db_path = tmp_path / "migration_parameter.sqlite3"
+    injected_clock_value = "2026-12-27T22:00:00'Z'); DROP TABLE schema_version;--"
+    assert migrate_database(db_path, clock=lambda: injected_clock_value) == [1, 2]
+    connection = sqlite3.connect(db_path)
+    try:
+        rows = connection.execute("SELECT applied_at FROM schema_version ORDER BY version").fetchall()
+        assert rows == [(injected_clock_value,), (injected_clock_value,)]
+        assert connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'"
+        ).fetchone() == ("schema_version",)
+    finally:
+        connection.close()
+
+
 def test_store_migrates_on_startup_and_environment_path_is_configurable(tmp_path, monkeypatch):
     db_path = tmp_path / "configured" / "trainair.sqlite3"
     monkeypatch.setenv("TRAINAIR_DB_PATH", str(db_path))

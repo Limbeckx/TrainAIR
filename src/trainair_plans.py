@@ -703,7 +703,11 @@ class SavedPlanService:
         version = self.store.get_plan_version(plan_id, version_number)
         self._validate_contract("saved-plan", plan, code="SAVED_PLAN_CONTRACT_INVALID", label="saved plan")
         self._validate_contract("plan-version", version, code="PLAN_VERSION_CONTRACT_INVALID", label="plan version")
-        return {"plan": plan, "version": version, "read_only": True}
+        return {
+            "plan": plan,
+            "version": version,
+            "read_only": version_number != plan["current_version_number"],
+        }
 
 
 def format_api_error(error: Exception) -> tuple[int, dict[str, Any]]:

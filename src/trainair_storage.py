@@ -91,6 +91,52 @@ def _connect(db_path: str) -> sqlite3.Connection:
     return connection
 
 
+def _sql_statements(sql: str) -> list[str]:
+    """Split a migration script into individual statements outside quoted text."""
+    statements: list[str] = []
+    buffer: list[str] = []
+    quote: str | None = None
+    index = 0
+    length = len(sql)
+    while index < length:
+        char = sql[index]
+        if quote is not None:
+            buffer.append(char)
+            if char == quote:
+                if index + 1 < length and sql[index + 1] == quote:
+                    buffer.append(sql[index + 1])
+                    index += 2
+                    continue
+                quote = None
+            index += 1
+            continue
+        if char in ("'", '"'):
+            quote = char
+            buffer.append(char)
+            index += 1
+            continue
+        if char == "-" and index + 1 < length and sql[index + 1] == "-":
+            newline = sql.find("\n", index + 2)
+            if newline == -1:
+                break
+            buffer.append("\n")
+            index = newline + 1
+            continue
+        if char == ";":
+            statement = "".join(buffer).strip()
+            if statement:
+                statements.append(statement)
+            buffer = []
+            index += 1
+            continue
+        buffer.append(char)
+        index += 1
+    trailing = "".join(buffer).strip()
+    if trailing:
+        statements.append(trailing)
+    return statements
+
+
 def _apply_migrations(connection: sqlite3.Connection, migrations_dir: Path, *, now: Callable[[], str]) -> list[int]:
     connection.execute(
         "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
@@ -101,16 +147,16 @@ def _apply_migrations(connection: sqlite3.Connection, migrations_dir: Path, *, n
         if number in applied:
             continue
         sql = path.read_text(encoding="utf-8")
-        applied_at = now().replace("'", "''")
-        script = (
-            "BEGIN IMMEDIATE;\n"
-            f"{sql}\n"
-            "INSERT INTO schema_version (version, applied_at) "
-            f"VALUES ({number}, '{applied_at}');\n"
-            "COMMIT;\n"
-        )
+        applied_at = now()
+        connection.execute("BEGIN IMMEDIATE")
         try:
-            connection.executescript(script)
+            for statement in _sql_statements(sql):
+                connection.execute(statement)
+            connection.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
+                (number, applied_at),
+            )
+            connection.execute("COMMIT")
         except Exception:
             if connection.in_transaction:
                 connection.execute("ROLLBACK")

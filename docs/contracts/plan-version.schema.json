@@ -6,8 +6,8 @@
   "x-contract-version": "0.1.0",
   "x-status": "confirmed-with-open-detail",
   "x-open-points": [
-    "A plan version is an immutable snapshot of the confirmed onboarding submission, planning request, scheduling result, rider decisions, rule-set reference and version metadata.",
-    "Rider-only notes are excluded from version snapshots, responses, scheduling records, logs and hashes; changing a confirmed plan creates a new version instead of rewriting history."
+    "A plan version is a snapshot of the confirmed onboarding submission, planning request, scheduling result, rider decisions, rule-set reference and version metadata. The current version is mutable until superseded: saving rider decisions updates its scheduling_result and rider_decisions in place with optimistic revision checking. Adjusting confirmed inputs creates a new version and freezes earlier versions as immutable/read-only.",
+    "Rider-only notes are excluded from version snapshots, responses, scheduling records, logs and hashes; changing a confirmed plan creates a new version instead of rewriting earlier version history."
   ],
   "properties": {
     "contract_version": {

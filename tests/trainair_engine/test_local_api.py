@@ -123,7 +123,7 @@ def test_local_api_health_and_happy_path_schedule(local_server):
     assert current[0] == 200 and current[1]["plan"]["plan_id"] == plan_id
     assert current[1]["current_version"]["version_id"] == payload["current_version"]["version_id"]
     version = get_json(f"{base}/api/plans/{plan_id}/versions/1")
-    assert version[0] == 200 and version[1]["read_only"] is True
+    assert version[0] == 200 and version[1]["read_only"] is False
 
 
 def test_local_api_validation_cap_and_blocked_long_ride(local_server):
