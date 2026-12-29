@@ -192,8 +192,8 @@ All endpoints keep the existing local API binding/Host/Origin/body protections.
   crash.
 - `POST /api/plans/{plan_id}/versions/{version_number}/workouts/{workout_id}/karoo-export-retry`
   Dedicated explicit retry path. Body must contain only `expected_revision`, `source_hash`,
-  `confirm: true`, and optionally `failed_export_id` (the latest failed attempt; when omitted
-  the server targets the latest attempt only if it is failed). Missing/not-true confirmation
+  `confirm: true`, and `failed_export_id` (the latest failed attempt; missing returns `400
+  FAILED_EXPORT_ID_REQUIRED`). Missing/not-true confirmation
   returns `422 CONFIRMATION_REQUIRED`; client-supplied workout/date/name/step/target fields are
   rejected as `400 invalid_request_shape`; a mismatched hash returns `409
   SOURCE_HASH_MISMATCH`; stale revision returns `409 conflict`; unsupported workouts,
@@ -252,7 +252,7 @@ failure) and `unknown` (timeout, ambiguous result, interrupted/in-flight recover
   either the latest attempt's confirmed revision or the current plan revision; any other stale
   revision is rejected. A failed attempt does not retry via the normal export endpoint.
 - `failed` -> dedicated `POST .../karoo-export-retry` with a new explicit `confirm: true`,
-  `expected_revision`, reviewed `source_hash` and optional/latest `failed_export_id` -> new
+  `expected_revision`, reviewed `source_hash` and required latest `failed_export_id` -> new
   attempt (`attempt_number` incremented, `retry_of_export_id` = failed attempt) -> `sending`
   -> `staged`, `failed` or `unknown`. Previous attempt rows and receipts remain stored.
 - Exact repeat of the same retry request (same `failed_export_id`) replays the existing retry
@@ -321,10 +321,12 @@ updates for 005-006 and packaging smoke checks. Coverage includes:
 - explicit retry after definite failure creating a new attempt/receipt while preserving prior
   attempts; repeated/concurrent retry and in-flight repeats without duplicate creation;
   provider timeout during retry becoming unknown with no automatic retry; unknown/staged/
-  in-flight retry blocking with zero MCP calls; stale revision, wrong source hash, missing
-  confirmation and client-payload retry rejection;
-- migration 005 -> 006 legacy data preservation, attempt/retry columns and unique indexes,
-  and clean-wheel resource migrations 001-006;
+  in-flight retry blocking with zero MCP calls; missing required `failed_export_id`, stale
+  revision, wrong source hash, missing confirmation and client-payload retry rejection;
+- migration 005 -> 006 legacy data preservation, attempt/retry columns and direct partial
+  unique-index duplicate rejection, and clean-wheel resource migrations 001-006;
+- restart recovery of an interrupted in-flight retry row to `unknown` without automatic retry
+  while preserving the prior failed attempt;
 - review UI content, explicit confirmation, staged wording, failed/unknown/auth/configured-false/
   expiry-guard/network-error/replay/last-known states, explicit failed-retry confirmation and
   retry network/unknown guidance, PlanCalendar review/export wiring, multi-step exact steady

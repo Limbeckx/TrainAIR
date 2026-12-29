@@ -60,7 +60,11 @@ TrainAIR application.
   confirmation. Accessible idle/checking/ready/sending/staged/failed/unknown states and exact
   success wording (`Staged on Karoo. Open Workouts on your Karoo and start it when ready.`) are
   implemented; no ride start, completion, plan activation or other-workout change occurs. The UI
-  says last known export state, never synchronized, because KarooMCP has no list/read API. Karoo
+  says last known export state, never synchronized, because KarooMCP has no list/read API. A
+  definitively `failed` last-known export shows only a separate, freshly checked explicit retry
+  confirmation (`Confirm retry and send to Karoo`) that creates a new attempt/receipt while keeping
+  prior attempts; `unknown`, in-flight and staged outcomes never show the retry control, and
+  `unknown` directs the rider to check Hammerhead/Karoo before manual reconciliation. Karoo
   configuration is server-side only (`TRAINAIR_KAROO_MCP_URL`,
   `TRAINAIR_KAROO_MCP_API_KEY`); no live OAuth/Hammerhead mutation was executed in this PR. See
   `docs/engine/KAROO_EXPORT.md`.
@@ -184,6 +188,18 @@ local SQLite database and never deploys or calls external services.
   access. Calls only KarooMCP `hammerhead_create_workout` through the official Python MCP client,
   persists `staged`/`failed`/`unknown` export state and returns `export` plus updated plan fields;
   exact repeats return the existing state with `idempotent_replay: true` and no second remote create.
+- `POST /api/plans/{plan_id}/versions/{version_number}/workouts/{workout_id}/karoo-export-retry` —
+  dedicated explicit retry endpoint for a definitively `failed` latest export attempt. Body must
+  contain only `expected_revision`, reviewed `source_hash`, `confirm: true`, and the latest
+  `failed_export_id` (missing -> `400 FAILED_EXPORT_ID_REQUIRED`; client-supplied workout payloads
+  -> `400 invalid_request_shape`; missing/false confirmation -> `422 CONFIRMATION_REQUIRED`; wrong
+  source hash -> `409 SOURCE_HASH_MISMATCH`; stale revision -> `409 conflict`; non-failed/stale/
+  unknown target -> `409 KAROO_RETRY_NOT_FAILED`/`KAROO_RETRY_NOT_AVAILABLE` with zero MCP calls).
+  It persists a new attempt (`attempt_number` incremented, `retry_of_export_id` set) before the
+  single KarooMCP create, preserves all prior attempts/receipts, and returns `export`,
+  `idempotent_replay` and updated plan fields. Repeated/concurrent retries for the same
+  `failed_export_id` replay the existing retry attempt without another remote create; `unknown`,
+  in-flight and succeeded outcomes are never retried and never auto-retry.
 - Write requests require `Content-Type: application/json`, a body up to 256 KiB, an allowlisted
   local `Host`/optional `Origin`, and are bounded by a request-concurrency semaphore. Errors return
   JSON with `validation_error`/`PLANNING_REQUEST_SCHEMA_INVALID` (422), `submission_not_found`/
