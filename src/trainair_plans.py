@@ -810,17 +810,22 @@ class SavedPlanService:
         failed_export_id = None
         if retry:
             failed_export_id = body.get("failed_export_id")
-            if failed_export_id is not None:
-                if (
-                    not isinstance(failed_export_id, str)
-                    or not failed_export_id.strip()
-                    or len(failed_export_id) > 200
-                ):
-                    raise PlanValidationError(
-                        "failed_export_id must identify the latest failed export attempt.",
-                        code="INVALID_FAILED_EXPORT_ID",
-                        status_code=400,
-                    )
+            if failed_export_id is None:
+                raise PlanValidationError(
+                    "failed_export_id must identify the latest failed export attempt.",
+                    code="FAILED_EXPORT_ID_REQUIRED",
+                    status_code=400,
+                )
+            if (
+                not isinstance(failed_export_id, str)
+                or not failed_export_id.strip()
+                or len(failed_export_id) > 200
+            ):
+                raise PlanValidationError(
+                    "failed_export_id must identify the latest failed export attempt.",
+                    code="INVALID_FAILED_EXPORT_ID",
+                    status_code=400,
+                )
         return expected_revision, source_hash, failed_export_id
 
     def _require_karoo_export_adapter(self) -> KarooMCPAdapter:
@@ -1051,54 +1056,44 @@ class SavedPlanService:
                 code="KAROO_RETRY_NOT_AVAILABLE",
                 status_code=409,
             )
-        target_failed = latest
-        if failed_export_id is not None:
-            candidate = self.store.get_karoo_workout_export(failed_export_id)
-            identity = (
-                plan_id,
-                version["version_id"],
-                generation["generation_id"],
-                review["session_key"],
-                review["session_id"],
-                workout_id,
-                review["source_hash"],
+        candidate = self.store.get_karoo_workout_export(failed_export_id)
+        identity = (
+            plan_id,
+            version["version_id"],
+            generation["generation_id"],
+            review["session_key"],
+            review["session_id"],
+            workout_id,
+            review["source_hash"],
+        )
+        if candidate is None or (
+            candidate.get("plan_id"),
+            candidate.get("version_id"),
+            candidate.get("generation_id"),
+            candidate.get("session_key"),
+            candidate.get("session_id"),
+            candidate.get("workout_id"),
+            candidate.get("source_hash"),
+        ) != identity:
+            raise PlanValidationError(
+                "Only the latest failed export attempt for this reviewed workout can be retried.",
+                code="KAROO_RETRY_NOT_AVAILABLE",
+                status_code=409,
             )
-            if candidate is None or (
-                candidate.get("plan_id"),
-                candidate.get("version_id"),
-                candidate.get("generation_id"),
-                candidate.get("session_key"),
-                candidate.get("session_id"),
-                candidate.get("workout_id"),
-                candidate.get("source_hash"),
-            ) != identity:
-                raise PlanValidationError(
-                    "Only the latest failed export attempt for this reviewed workout can be retried.",
-                    code="KAROO_RETRY_NOT_AVAILABLE",
-                    status_code=409,
-                )
-            existing_retry = self.store.get_karoo_workout_export_retry(failed_export_id)
-            if existing_retry is not None:
-                if expected_revision not in {plan["revision"], existing_retry.get("confirmed_revision")}:
-                    raise SaveConflict("saved plan revision does not match expected revision")
-                return self._karoo_export_response(
-                    plan_id, version_number, existing_retry, idempotent_replay=True
-                )
-            if latest["export_id"] != candidate["export_id"]:
-                raise PlanValidationError(
-                    "Only the latest failed export attempt for this reviewed workout can be retried.",
-                    code="KAROO_RETRY_NOT_AVAILABLE",
-                    status_code=409,
-                )
-            target_failed = candidate
-        else:
-            existing_retry = self.store.get_karoo_workout_export_retry(latest["export_id"])
-            if existing_retry is not None:
-                if expected_revision not in {plan["revision"], existing_retry.get("confirmed_revision")}:
-                    raise SaveConflict("saved plan revision does not match expected revision")
-                return self._karoo_export_response(
-                    plan_id, version_number, existing_retry, idempotent_replay=True
-                )
+        existing_retry = self.store.get_karoo_workout_export_retry(failed_export_id)
+        if existing_retry is not None:
+            if expected_revision not in {plan["revision"], existing_retry.get("confirmed_revision")}:
+                raise SaveConflict("saved plan revision does not match expected revision")
+            return self._karoo_export_response(
+                plan_id, version_number, existing_retry, idempotent_replay=True
+            )
+        if latest["export_id"] != candidate["export_id"]:
+            raise PlanValidationError(
+                "Only the latest failed export attempt for this reviewed workout can be retried.",
+                code="KAROO_RETRY_NOT_AVAILABLE",
+                status_code=409,
+            )
+        target_failed = candidate
         if target_failed["status"] != "failed":
             if target_failed["status"] == "unknown":
                 detail = (

@@ -597,24 +597,6 @@ def test_explicit_retry_after_definite_failure_records_new_attempt_and_receipt(h
     assert preview_after["last_known_export"]["matches_current_source"] is True
 
 
-def test_explicit_retry_without_failed_export_id_targets_latest_failed_attempt(harness):
-    failed = _failed_context(harness)
-    harness.adapter.create_result = {
-        "hammerhead_workout_id": "hh-retry-implicit",
-        "receipt": {"id": "hh-retry-implicit"},
-    }
-    status, retried = _retry(harness, failed["context"], {
-        "expected_revision": failed["revision_after_fail"],
-        "source_hash": failed["preview"]["source_hash"],
-        "confirm": True,
-    })
-    assert status == 200, retried
-    assert retried["export"]["status"] == "staged"
-    assert retried["export"]["attempt_number"] == 2
-    assert retried["export"]["retry_of_export_id"] == failed["failed_export"]["export_id"]
-    assert len(harness.adapter.calls) == 2
-
-
 def test_repeated_retry_requests_are_idempotent_without_duplicate_creation(harness):
     failed = _failed_context(harness)
     harness.adapter.create_result = {
@@ -768,10 +750,17 @@ def test_provider_timeout_during_retry_becomes_unknown_with_no_automatic_retry(h
         "expected_revision": retried["plan"]["revision"],
         "source_hash": failed["preview"]["source_hash"],
         "confirm": True,
+        "failed_export_id": record["export_id"],
     })
     assert status == 409, blocked
     assert blocked["error"] == "KAROO_RETRY_NOT_FAILED"
     assert "manual reconciliation" in json.dumps(blocked).lower()
+    status, missing_id = _retry(harness, context, {
+        "expected_revision": retried["plan"]["revision"],
+        "source_hash": failed["preview"]["source_hash"],
+        "confirm": True,
+    })
+    assert status == 400 and missing_id["error"] == "FAILED_EXPORT_ID_REQUIRED"
     assert len(harness.adapter.calls) == 2
     assert len(harness.server.store.list_karoo_workout_exports(
         context["plan_id"], context["version"]["version_id"]
@@ -906,6 +895,8 @@ def test_retry_requires_confirmation_valid_revision_reviewed_hash_and_no_client_
     context = failed["context"]
     base = _retry_payload(failed)
     cases = [
+        ({key: value for key, value in base.items() if key != "failed_export_id"}, 400, "FAILED_EXPORT_ID_REQUIRED"),
+        ({**base, "failed_export_id": None}, 400, "FAILED_EXPORT_ID_REQUIRED"),
         ({key: value for key, value in base.items() if key != "confirm"}, 422, "CONFIRMATION_REQUIRED"),
         ({**base, "confirm": False}, 422, "CONFIRMATION_REQUIRED"),
         ({**base, "confirm": "true"}, 422, "CONFIRMATION_REQUIRED"),
@@ -1153,10 +1144,133 @@ def test_migration_005_to_006_preserves_legacy_export_and_packaged_migrations_ar
         assert legacy["error_code"] == "KAROO_PROVIDER_ERROR"
     finally:
         store.close()
+    # Directly verify the 006 partial unique indexes enforce one initial attempt,
+    # one retry per failed attempt and unique attempt numbers per source.
+    def insert_export(connection, export_id, attempt_number, retry_of):
+        connection.execute(
+            "INSERT INTO karoo_workout_exports ("
+            "export_id, plan_id, version_id, version_number, generation_id, rider_id, "
+            "session_key, session_id, workout_id, source_hash, reviewed_payload, planned_date, "
+            "provenance, status, confirmed_at, confirmed_revision, hammerhead_workout_id, receipt, "
+            "error_code, error_message, created_at, updated_at, attempt_number, retry_of_export_id"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                export_id,
+                "plan-1",
+                "version-1",
+                1,
+                "gen-1",
+                "rider-1",
+                "session-a",
+                "session-1",
+                "workout-1",
+                "hash-1",
+                json.dumps({"name": "legacy"}),
+                "2027-01-04",
+                json.dumps({"draft": True, "synthetic": True, "test_only": True}),
+                "staged",
+                "2026-12-29T12:00:00Z",
+                3,
+                "hh-retry",
+                json.dumps({"id": "hh-retry"}),
+                None,
+                None,
+                "2026-12-29T12:00:00Z",
+                "2026-12-29T12:00:00Z",
+                attempt_number,
+                retry_of,
+            ),
+        )
+
+    connection = sqlite3.connect(database)
+    try:
+        insert_export(connection, "retry-1", 2, "legacy-export")
+        connection.commit()
+    finally:
+        connection.close()
+    for duplicate_export_id, attempt_number, retry_of in [
+        ("retry-2", 3, "legacy-export"),
+        ("initial-2", 2, None),
+        ("attempt-dup", 1, "other-parent"),
+    ]:
+        connection = sqlite3.connect(database)
+        try:
+            with pytest.raises(sqlite3.IntegrityError):
+                insert_export(connection, duplicate_export_id, attempt_number, retry_of)
+        finally:
+            connection.close()
+    reopened = SQLiteSingleRiderStore(database)
+    try:
+        latest = reopened.get_karoo_workout_export_for_source(
+            "plan-1", "version-1", "gen-1", "session-a", "session-1", "workout-1", "hash-1"
+        )
+        assert latest["export_id"] == "retry-1"
+        assert latest["attempt_number"] == 2
+        assert latest["retry_of_export_id"] == "legacy-export"
+        assert latest["status"] == "staged"
+    finally:
+        reopened.close()
     # Fresh packaged migrations also apply exactly once through 006.
     fresh_database = tmp_path / "fresh.sqlite3"
     assert migrate_database(fresh_database) == [1, 2, 3, 4, 5, 6]
     assert migrate_database(fresh_database) == []
+
+
+def test_restart_recovery_marks_inflight_retry_unknown_without_automatic_retry(tmp_path):
+    db_path = tmp_path / "retry-restart.sqlite3"
+    first = ApiHarness(db_path, FakeKarooAdapter())
+    try:
+        failed = _failed_context(first)
+        context = failed["context"]
+        old_failed = failed["failed_export"]
+        export = deepcopy(old_failed)
+        export.update({
+            "export_id": "retry-interrupted",
+            "status": "sending",
+            "confirmed_at": "2026-12-29T12:00:00.000Z",
+            "confirmed_revision": failed["revision_after_fail"],
+            "hammerhead_workout_id": None,
+            "receipt": None,
+            "error_code": None,
+            "error_message": None,
+            "created_at": "2026-12-29T12:00:00.000Z",
+            "updated_at": "2026-12-29T12:00:00.000Z",
+            "retry_of_export_id": old_failed["export_id"],
+        })
+        calls_before = len(first.adapter.calls)
+    finally:
+        first.close()
+    store = SQLiteSingleRiderStore(db_path)
+    try:
+        store.begin_karoo_workout_export_retry(
+            context["plan_id"],
+            failed["revision_after_fail"],
+            failed_export_id=old_failed["export_id"],
+            export=export,
+        )
+        sending = store.get_karoo_workout_export("retry-interrupted")
+        assert sending["status"] == "sending" and sending["attempt_number"] == 2
+    finally:
+        store.close()
+    reopened = SQLiteSingleRiderStore(db_path)
+    try:
+        recovered = reopened.get_karoo_workout_export("retry-interrupted")
+        assert recovered["status"] == "unknown"
+        assert recovered["error_code"] == "KAROO_EXPORT_INTERRUPTED"
+        assert "manual reconciliation" in recovered["error_message"].lower()
+        assert "No automatic retry" in recovered["error_message"]
+        assert recovered["attempt_number"] == 2
+        assert recovered["retry_of_export_id"] == old_failed["export_id"]
+        old_record = reopened.get_karoo_workout_export(old_failed["export_id"])
+        assert old_record["status"] == "failed"
+        assert old_record["attempt_number"] == 1
+        assert old_record["retry_of_export_id"] is None
+        assert len(reopened.list_karoo_workout_exports(
+            context["plan_id"], context["version"]["version_id"]
+        )) == 2
+    finally:
+        reopened.close()
+    assert calls_before == 1
 
 
 def test_auth_endpoints_never_expose_bearer_key(harness):
