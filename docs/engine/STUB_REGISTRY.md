@@ -1,6 +1,6 @@
 # Stub registry
 
-Every executable stub in this repository is registered below. None is production storage, clinical logic, completed adaptation, or a real provider integration.
+Every executable stub in this repository is registered below. None is production storage, clinical logic, completed adaptation, or a production/live provider integration.
 
 ## 1. InMemorySyntheticStore
 
@@ -47,13 +47,16 @@ Every executable stub in this repository is registered below. None is production
 - **Purpose:** local single-rider persistence for actual onboarding submissions, planning requests,
   scheduling results, rider decisions, saved plans and retained plan versions (current mutable for
   decisions until superseded; earlier versions immutable/read-only), manual session status/RPE
-  feedback per confirmed placement (migration 003), and append-only plan generations for
-  confirmed-placement resolved-slot draft workouts (migration 004); replaces the
-  stateless runtime-fixture behaviour of the prototype.
+  feedback per confirmed placement (migration 003), append-only plan generations for
+  confirmed-placement resolved-slot draft workouts (migration 004), and minimal per-workout Karoo
+  export state for explicit test-only draft staging (migration 005); replaces the stateless
+  runtime-fixture behaviour of the prototype.
 - **Location:** `src/trainair_storage.py`; interfaces in `src/trainair_engine/ports.py`
   (`SavedPlanStore`); numbered migrations in `migrations/` include `001_initial.sql`,
-  `002_indexes.sql`, `003_session_feedback.sql`, and `004_plan_generations.sql`; the generation
-  builder is `src/trainair_generation.py` and the application service is `src/trainair_plans.py`.
+  `002_indexes.sql`, `003_session_feedback.sql`, `004_plan_generations.sql`, and
+  `005_karoo_workout_exports.sql`; the generation builder is `src/trainair_generation.py`, the
+  KarooMCP adapter is `src/trainair_karoo_export.py`, and the application service is
+  `src/trainair_plans.py`.
 - **Limitations:** single-rider local mode only; no authentication/authorization, encryption,
   multi-rider isolation, backup automation, retention/deletion policy, audit log or cross-process
   write coordination beyond SQLite locking/optimistic revision checks. Rider-only notes are
@@ -63,7 +66,10 @@ Every executable stub in this repository is registered below. None is production
   rules remain gated, and there is no activity import/matching, automatic completion, training-load,
   progression or automatic/production adaptation behavior. Draft generations become stale after
   scheduling-decision changes, not after status/RPE feedback alone; earlier versions and their
-  generations are read-only.
+  generations are read-only. Migration 005 stores last-known Karoo export state for explicit
+  one-workout staging; it is not a synchronization ledger because KarooMCP has no workout list/read
+  API, and `sending` rows recovered after an API/store restart become `unknown` without automatic
+  retry.
 - **Intended replacement:** reviewed rider-scoped production persistence with authentication,
   authorization, encryption, retention/deletion, backup/monitoring and audit controls before real
   rider data or hosted use.
@@ -73,5 +79,37 @@ Every executable stub in this repository is registered below. None is production
 - **Removal criteria:** replace with the approved persistent storage implementation and remove this
   local single-rider adapter after migration/export and security review; keep SQLite/temp-database
   tests for migration and adapter conformance.
+
+## 6. KarooMCP export adapter (explicit staging prototype)
+
+- **Purpose:** stage one reviewed generated draft/test-only workout on a rider's Karoo through
+  KarooMCP's official MCP Streamable HTTP tools after explicit rider confirmation, preserving
+  TrainAIR's provenance/actionability boundaries and recording minimal last-known export state.
+- **Location:** `src/trainair_karoo_export.py` (configuration, official Python MCP client adapter,
+  pure mapping/validation, source hash); service/storage integration in `src/trainair_plans.py`,
+  `src/trainair_storage.py`, and `migrations/005_karoo_workout_exports.sql`; endpoints in
+  `apps/web/local_api.py`; review UI in `apps/web/src/KarooExportReview.jsx` and
+  `PlanCalendar.jsx`; design/security/mapping/acceptance details in `docs/engine/KAROO_EXPORT.md`.
+- **Limitations:** prototype external integration, not production. No live OAuth or live
+  Hammerhead staging/playback has been executed; tests use a fake adapter/session and offline
+  validation against KarooMCP main `01444a1c62c6318c9d19a8f9abcafe165a38ee4321235a53123da57cea9e8f55`
+  (CI run 51803722738 success). Only `hammerhead_auth_status`,
+  `hammerhead_authorization_url`, and `hammerhead_create_workout` are supported. Only exact
+  generated `synthetic_steady` power-fraction steps map; all other steps/targets/durations fail
+  closed. No update/delete/list/reconciliation/activity import/Strava/completion/adaptation,
+  FIT/ZWO generation, automatic retry, or client-supplied workout payloads. KarooMCP has no
+  workout list/read API, so UI shows last known export state, not "synchronized"; timeout or
+  ambiguous results are `unknown` and require checking Hammerhead before retrying. Requires
+  server-side `TRAINAIR_KAROO_MCP_URL`/`TRAINAIR_KAROO_MCP_API_KEY` on a trusted LAN/HTTPS
+  connection; no key is exposed to web clients, logs, responses, errors, fixtures or repository.
+- **Intended replacement:** reviewed production device-export contract and authorization model,
+  approved broader target conversions, live acceptance evidence, and an independent second
+  head-unit adapter; keep the current adapter prototype-only until those gates are satisfied.
+- **Owner:** TrainAIR engineering maintainer with product/security review to be assigned.
+- **Review cadence:** at every device-export/security design review, KarooMCP schema change,
+  before any real-rider Karoo workflow, and before release.
+- **Removal criteria:** replace with the approved device-independent export contract and
+  reviewed production integration; retain adapter boundary tests without presenting this
+  prototype adapter as a production integration.
 
 The register owner, final review cadence and removal approval remain open under O11/NFR-STUB-01. Assign a named owner before release.

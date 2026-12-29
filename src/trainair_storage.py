@@ -32,6 +32,11 @@ from trainair_resources import list_files, read_text
 
 DEFAULT_DB_PATH = Path("var") / "trainair.sqlite3"
 MIGRATION_NAME_RE = re.compile(r"^(\d+)_[A-Za-z0-9_-]+\.sql$")
+KAROO_EXPORT_STATUSES = frozenset({"sending", "staged", "failed", "unknown"})
+KAROO_INTERRUPTED_MESSAGE = (
+    "An export attempt was interrupted before an outcome was recorded. "
+    "Check Hammerhead on your Karoo before retrying. No automatic retry was attempted."
+)
 
 
 def utc_now() -> str:
@@ -251,6 +256,7 @@ class SQLiteSingleRiderStore(SavedPlanStore):
         self._connection = _connect(self.db_path)
         if migrate:
             self.migrate()
+            self.recover_interrupted_karoo_workout_exports()
 
     def close(self) -> None:
         with self._lock:
@@ -878,6 +884,200 @@ class SQLiteSingleRiderStore(SavedPlanStore):
             if updated.rowcount != 1:
                 raise SaveConflict("saved plan changed concurrently")
         return self.get_saved_plan(plan_id)
+
+    @staticmethod
+    def _karoo_export_from_row(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "export_id": row["export_id"],
+            "plan_id": row["plan_id"],
+            "version_id": row["version_id"],
+            "version_number": row["version_number"],
+            "generation_id": row["generation_id"],
+            "rider_id": row["rider_id"],
+            "session_key": row["session_key"],
+            "session_id": row["session_id"],
+            "workout_id": row["workout_id"],
+            "source_hash": row["source_hash"],
+            "reviewed_payload": _load(row["reviewed_payload"]),
+            "planned_date": row["planned_date"],
+            "provenance": _load(row["provenance"]),
+            "status": row["status"],
+            "confirmed_at": row["confirmed_at"],
+            "confirmed_revision": row["confirmed_revision"],
+            "hammerhead_workout_id": row["hammerhead_workout_id"],
+            "receipt": None if row["receipt"] is None else _load(row["receipt"]),
+            "error_code": row["error_code"],
+            "error_message": row["error_message"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def recover_interrupted_karoo_workout_exports(self, *, now: str | None = None) -> int:
+        """Mark in-flight exports unknown after a restart instead of retrying them."""
+        updated_at = now or self._now()
+        with self._transaction() as connection:
+            table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'karoo_workout_exports'"
+            ).fetchone()
+            if table is None:
+                return 0
+            result = connection.execute(
+                "UPDATE karoo_workout_exports SET status = 'unknown', error_code = ?, "
+                "error_message = ?, updated_at = ? WHERE status = 'sending'",
+                ("KAROO_EXPORT_INTERRUPTED", KAROO_INTERRUPTED_MESSAGE, updated_at),
+            )
+            return result.rowcount
+
+    def get_karoo_workout_export(self, export_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM karoo_workout_exports WHERE export_id = ?", (export_id,)
+            ).fetchone()
+            return None if row is None else deepcopy(self._karoo_export_from_row(row))
+
+    def get_karoo_workout_export_for_source(
+        self,
+        plan_id: str,
+        version_id: str,
+        generation_id: str,
+        session_key: str,
+        session_id: str,
+        workout_id: str,
+        source_hash: str,
+    ) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM karoo_workout_exports WHERE plan_id = ? AND version_id = ? "
+                "AND generation_id = ? AND session_key = ? AND session_id = ? AND workout_id = ? "
+                "AND source_hash = ? LIMIT 1",
+                (plan_id, version_id, generation_id, session_key, session_id, workout_id, source_hash),
+            ).fetchone()
+            return None if row is None else deepcopy(self._karoo_export_from_row(row))
+
+    def list_karoo_workout_exports(self, plan_id: str, version_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM karoo_workout_exports WHERE plan_id = ? AND version_id = ? "
+                "ORDER BY created_at DESC, rowid DESC",
+                (plan_id, version_id),
+            ).fetchall()
+            return [deepcopy(self._karoo_export_from_row(row)) for row in rows]
+
+    def begin_karoo_workout_export(
+        self,
+        plan_id: str,
+        expected_revision: int,
+        *,
+        export: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Persist a sending export attempt and increment revision atomically."""
+        with self._transaction() as connection:
+            plan_row = connection.execute(
+                "SELECT * FROM saved_plans WHERE plan_id = ?", (plan_id,)
+            ).fetchone()
+            if plan_row is None:
+                raise PlanNotFound(plan_id)
+            if plan_row["revision"] != expected_revision:
+                raise SaveConflict("saved plan revision does not match expected revision")
+            if (
+                export["plan_id"] != plan_id
+                or export["version_id"] != plan_row["current_version_id"]
+                or export["version_number"] != plan_row["current_version_number"]
+                or export["rider_id"] != plan_row["rider_id"]
+            ):
+                raise SaveConflict("karoo export must target the current plan version")
+            generation_row = connection.execute(
+                "SELECT generation_id, plan_id, version_id, rider_id FROM plan_generations "
+                "WHERE generation_id = ?",
+                (export["generation_id"],),
+            ).fetchone()
+            if (
+                generation_row is None
+                or generation_row["plan_id"] != plan_id
+                or generation_row["version_id"] != plan_row["current_version_id"]
+                or generation_row["rider_id"] != plan_row["rider_id"]
+            ):
+                raise SaveConflict("karoo export must target a generation of the current plan version")
+            try:
+                connection.execute(
+                    "INSERT INTO karoo_workout_exports ("
+                    "export_id, plan_id, version_id, version_number, generation_id, rider_id, "
+                    "session_key, session_id, workout_id, source_hash, reviewed_payload, planned_date, "
+                    "provenance, status, confirmed_at, confirmed_revision, hammerhead_workout_id, receipt, "
+                    "error_code, error_message, created_at, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        export["export_id"],
+                        plan_id,
+                        export["version_id"],
+                        export["version_number"],
+                        export["generation_id"],
+                        export["rider_id"],
+                        export["session_key"],
+                        export["session_id"],
+                        export["workout_id"],
+                        export["source_hash"],
+                        _dump(export["reviewed_payload"]),
+                        export["planned_date"],
+                        _dump(export["provenance"]),
+                        export["status"],
+                        export["confirmed_at"],
+                        export["confirmed_revision"],
+                        export["hammerhead_workout_id"],
+                        None if export["receipt"] is None else _dump(export["receipt"]),
+                        export["error_code"],
+                        export["error_message"],
+                        export["created_at"],
+                        export["updated_at"],
+                    ),
+                )
+            except sqlite3.IntegrityError as error:
+                raise SaveConflict("karoo export for this reviewed workout already exists") from error
+            updated = connection.execute(
+                "UPDATE saved_plans SET revision = revision + 1, updated_at = ? "
+                "WHERE plan_id = ? AND revision = ?",
+                (export["created_at"], plan_id, expected_revision),
+            )
+            if updated.rowcount != 1:
+                raise SaveConflict("saved plan changed concurrently")
+        return self.get_saved_plan(plan_id)
+
+    def update_karoo_workout_export(
+        self,
+        export_id: str,
+        *,
+        status: str,
+        hammerhead_workout_id: str | None = None,
+        receipt: dict[str, Any] | None = None,
+        error_code: str | None = None,
+        error_message: str | None = None,
+        updated_at: str,
+    ) -> dict[str, Any]:
+        if status not in KAROO_EXPORT_STATUSES:
+            raise StorageError("invalid karoo export status")
+        with self._transaction() as connection:
+            existing = connection.execute(
+                "SELECT export_id FROM karoo_workout_exports WHERE export_id = ?", (export_id,)
+            ).fetchone()
+            if existing is None:
+                raise StorageError("karoo export record not found")
+            connection.execute(
+                "UPDATE karoo_workout_exports SET status = ?, hammerhead_workout_id = ?, receipt = ?, "
+                "error_code = ?, error_message = ?, updated_at = ? WHERE export_id = ?",
+                (
+                    status,
+                    hammerhead_workout_id,
+                    None if receipt is None else _dump(receipt),
+                    error_code,
+                    error_message,
+                    updated_at,
+                    export_id,
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM karoo_workout_exports WHERE export_id = ?", (export_id,)
+            ).fetchone()
+        return deepcopy(self._karoo_export_from_row(row))
 
     def list_saved_plans(self) -> list[dict[str, Any]]:
         with self._lock:

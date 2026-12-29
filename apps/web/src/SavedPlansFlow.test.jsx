@@ -1139,6 +1139,7 @@ describe('Saved plans, resume and version history', () => {
     await within(generatedCard).findByText(/^Saved$/);
     expect(screen.queryByTestId('generation-stale')).not.toBeInTheDocument();
     expect(within(generatedCard).getByLabelText('Generated draft workout')).toBeInTheDocument();
+    expect(within(generatedCard).getByRole('button', { name: /review and send to karoo/i })).toBeInTheDocument();
 
     // Reload restores the saved generation and workouts.
     cleanup();

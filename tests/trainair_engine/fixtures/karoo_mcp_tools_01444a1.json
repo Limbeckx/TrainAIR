@@ -1,0 +1,922 @@
+{
+  "tools": [
+    {
+      "name": "hammerhead_auth_status",
+      "inputSchema": {
+        "properties": {},
+        "title": "hammerhead_auth_statusArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "hammerhead_authorization_url",
+      "inputSchema": {
+        "properties": {},
+        "title": "hammerhead_authorization_urlArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "hammerhead_create_workout",
+      "inputSchema": {
+        "$defs": {
+          "Cooldown": {
+            "properties": {
+              "type": {
+                "const": "cooldown",
+                "title": "Type",
+                "type": "string"
+              },
+              "duration_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Duration Seconds",
+                "type": "integer"
+              },
+              "power_low": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power Low"
+              },
+              "power_high": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power High"
+              },
+              "hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr Low"
+              },
+              "hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr High"
+              }
+            },
+            "required": [
+              "type",
+              "duration_seconds"
+            ],
+            "title": "Cooldown",
+            "type": "object"
+          },
+          "FreeRide": {
+            "properties": {
+              "type": {
+                "const": "free_ride",
+                "title": "Type",
+                "type": "string"
+              },
+              "duration_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Duration Seconds",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "duration_seconds"
+            ],
+            "title": "FreeRide",
+            "type": "object"
+          },
+          "Intervals": {
+            "properties": {
+              "type": {
+                "const": "intervals",
+                "title": "Type",
+                "type": "string"
+              },
+              "repeats": {
+                "exclusiveMinimum": 0,
+                "title": "Repeats",
+                "type": "integer"
+              },
+              "on_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "On Seconds",
+                "type": "integer"
+              },
+              "off_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Off Seconds",
+                "type": "integer"
+              },
+              "on_power": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "On Power"
+              },
+              "off_power": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Off Power"
+              },
+              "on_hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "On Hr Low"
+              },
+              "on_hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "On Hr High"
+              },
+              "off_hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Off Hr Low"
+              },
+              "off_hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Off Hr High"
+              }
+            },
+            "required": [
+              "type",
+              "repeats",
+              "on_seconds",
+              "off_seconds"
+            ],
+            "title": "Intervals",
+            "type": "object"
+          },
+          "Steady": {
+            "properties": {
+              "type": {
+                "const": "steady",
+                "title": "Type",
+                "type": "string"
+              },
+              "duration_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Duration Seconds",
+                "type": "integer"
+              },
+              "power": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power"
+              },
+              "hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr Low"
+              },
+              "hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr High"
+              }
+            },
+            "required": [
+              "type",
+              "duration_seconds"
+            ],
+            "title": "Steady",
+            "type": "object"
+          },
+          "Warmup": {
+            "properties": {
+              "type": {
+                "const": "warmup",
+                "title": "Type",
+                "type": "string"
+              },
+              "duration_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Duration Seconds",
+                "type": "integer"
+              },
+              "power_low": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power Low"
+              },
+              "power_high": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power High"
+              },
+              "hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr Low"
+              },
+              "hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr High"
+              }
+            },
+            "required": [
+              "type",
+              "duration_seconds"
+            ],
+            "title": "Warmup",
+            "type": "object"
+          },
+          "Workout": {
+            "properties": {
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Name",
+                "type": "string"
+              },
+              "description": {
+                "default": "",
+                "title": "Description",
+                "type": "string"
+              },
+              "author": {
+                "default": "Hammerhead Karoo MCP",
+                "title": "Author",
+                "type": "string"
+              },
+              "steps": {
+                "items": {
+                  "discriminator": {
+                    "mapping": {
+                      "cooldown": "#/$defs/Cooldown",
+                      "free_ride": "#/$defs/FreeRide",
+                      "intervals": "#/$defs/Intervals",
+                      "steady": "#/$defs/Steady",
+                      "warmup": "#/$defs/Warmup"
+                    },
+                    "propertyName": "type"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/Warmup"
+                    },
+                    {
+                      "$ref": "#/$defs/Steady"
+                    },
+                    {
+                      "$ref": "#/$defs/Intervals"
+                    },
+                    {
+                      "$ref": "#/$defs/Cooldown"
+                    },
+                    {
+                      "$ref": "#/$defs/FreeRide"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "title": "Steps",
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "steps"
+            ],
+            "title": "Workout",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "workout": {
+            "$ref": "#/$defs/Workout"
+          },
+          "planned_date": {
+            "format": "date",
+            "title": "Planned Date",
+            "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "workout",
+          "planned_date"
+        ],
+        "title": "hammerhead_create_workoutArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "hammerhead_update_workout",
+      "inputSchema": {
+        "$defs": {
+          "Cooldown": {
+            "properties": {
+              "type": {
+                "const": "cooldown",
+                "title": "Type",
+                "type": "string"
+              },
+              "duration_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Duration Seconds",
+                "type": "integer"
+              },
+              "power_low": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power Low"
+              },
+              "power_high": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power High"
+              },
+              "hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr Low"
+              },
+              "hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr High"
+              }
+            },
+            "required": [
+              "type",
+              "duration_seconds"
+            ],
+            "title": "Cooldown",
+            "type": "object"
+          },
+          "FreeRide": {
+            "properties": {
+              "type": {
+                "const": "free_ride",
+                "title": "Type",
+                "type": "string"
+              },
+              "duration_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Duration Seconds",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "duration_seconds"
+            ],
+            "title": "FreeRide",
+            "type": "object"
+          },
+          "Intervals": {
+            "properties": {
+              "type": {
+                "const": "intervals",
+                "title": "Type",
+                "type": "string"
+              },
+              "repeats": {
+                "exclusiveMinimum": 0,
+                "title": "Repeats",
+                "type": "integer"
+              },
+              "on_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "On Seconds",
+                "type": "integer"
+              },
+              "off_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Off Seconds",
+                "type": "integer"
+              },
+              "on_power": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "On Power"
+              },
+              "off_power": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Off Power"
+              },
+              "on_hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "On Hr Low"
+              },
+              "on_hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "On Hr High"
+              },
+              "off_hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Off Hr Low"
+              },
+              "off_hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Off Hr High"
+              }
+            },
+            "required": [
+              "type",
+              "repeats",
+              "on_seconds",
+              "off_seconds"
+            ],
+            "title": "Intervals",
+            "type": "object"
+          },
+          "Steady": {
+            "properties": {
+              "type": {
+                "const": "steady",
+                "title": "Type",
+                "type": "string"
+              },
+              "duration_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Duration Seconds",
+                "type": "integer"
+              },
+              "power": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power"
+              },
+              "hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr Low"
+              },
+              "hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr High"
+              }
+            },
+            "required": [
+              "type",
+              "duration_seconds"
+            ],
+            "title": "Steady",
+            "type": "object"
+          },
+          "Warmup": {
+            "properties": {
+              "type": {
+                "const": "warmup",
+                "title": "Type",
+                "type": "string"
+              },
+              "duration_seconds": {
+                "exclusiveMinimum": 0,
+                "title": "Duration Seconds",
+                "type": "integer"
+              },
+              "power_low": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power Low"
+              },
+              "power_high": {
+                "anyOf": [
+                  {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Power High"
+              },
+              "hr_low": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr Low"
+              },
+              "hr_high": {
+                "anyOf": [
+                  {
+                    "maximum": 220,
+                    "minimum": 30,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hr High"
+              }
+            },
+            "required": [
+              "type",
+              "duration_seconds"
+            ],
+            "title": "Warmup",
+            "type": "object"
+          },
+          "Workout": {
+            "properties": {
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Name",
+                "type": "string"
+              },
+              "description": {
+                "default": "",
+                "title": "Description",
+                "type": "string"
+              },
+              "author": {
+                "default": "Hammerhead Karoo MCP",
+                "title": "Author",
+                "type": "string"
+              },
+              "steps": {
+                "items": {
+                  "discriminator": {
+                    "mapping": {
+                      "cooldown": "#/$defs/Cooldown",
+                      "free_ride": "#/$defs/FreeRide",
+                      "intervals": "#/$defs/Intervals",
+                      "steady": "#/$defs/Steady",
+                      "warmup": "#/$defs/Warmup"
+                    },
+                    "propertyName": "type"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/Warmup"
+                    },
+                    {
+                      "$ref": "#/$defs/Steady"
+                    },
+                    {
+                      "$ref": "#/$defs/Intervals"
+                    },
+                    {
+                      "$ref": "#/$defs/Cooldown"
+                    },
+                    {
+                      "$ref": "#/$defs/FreeRide"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "title": "Steps",
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "steps"
+            ],
+            "title": "Workout",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "workout_id": {
+            "title": "Workout Id",
+            "type": "string"
+          },
+          "workout": {
+            "$ref": "#/$defs/Workout"
+          },
+          "planned_date": {
+            "format": "date",
+            "title": "Planned Date",
+            "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "workout_id",
+          "workout",
+          "planned_date"
+        ],
+        "title": "hammerhead_update_workoutArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "hammerhead_delete_workout",
+      "inputSchema": {
+        "properties": {
+          "workout_id": {
+            "title": "Workout Id",
+            "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "workout_id"
+        ],
+        "title": "hammerhead_delete_workoutArguments",
+        "type": "object"
+      }
+    }
+  ]
+}

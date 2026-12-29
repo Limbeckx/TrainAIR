@@ -4,7 +4,9 @@
 granted by this document, no production rule or actionable output is
 activated, and no real rider or health data has been collected.** The local
 single-rider prototype now includes SQLite persistence/version history, manual
-session status/RPE, and confirmed-placement draft generation, but those are
+session status/RPE, confirmed-placement draft generation, and an explicit
+rider-confirmed KarooMCP staging adapter for one generated test-only draft
+(live OAuth/Hammerhead acceptance still pending), but those are
 prototype/test-only capabilities; every checklist item below remains
 **unchecked/pending**. This document does not close issues or weaken any
 safeguard.

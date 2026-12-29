@@ -194,12 +194,32 @@ on Python 3.11 and 3.12 at exact head (run 52483605748, success) and on main at 
 52484889380, success). No schema, training-rule, UI, loopback/Host/Origin, revision or actionability
 behavior changed; generated drafts remain test-only and non-actionable.
 
+### KarooMCP explicit staging boundary (US-020/US-021/US-022, issues #20/#21/#22)
+
+Karoo export is implemented outside the engine as `src/trainair_karoo_export.py`, using the official
+Python MCP Streamable HTTP client against KarooMCP main
+`01444a1c62c6318c9d19a8f9abcafe165a38ee4321235a53123da57cea9e8f55` (verified 2026-12-29; CI run
+51803722738 success). Only `hammerhead_auth_status`, `hammerhead_authorization_url` and
+`hammerhead_create_workout` are supported; no update/delete/listing, reconciliation, activity import,
+Strava, completion or adaptation is included. The service derives exact `synthetic_steady` power
+mapping/text/identity/source hash server-side, requires explicit rider confirmation and persisted
+`expected_revision`/source hash, and stages at most one reviewed draft through migration 005 export
+state. KarooMCP has no workout list/read API, so state is last known export state, not synchronized;
+exact repeats are idempotent without a second remote create, and timeout/ambiguous outcomes remain
+`unknown` without automatic retry. The packaged migration set now includes
+`005_karoo_workout_exports.sql`; no new contract schema is added and the pure engine has no Karoo
+dependency. Live OAuth and live Hammerhead staging/playback acceptance remain pending; see
+`docs/engine/KAROO_EXPORT.md` for mapping, security, configuration, tests and the separate manual
+acceptance checklist.
+
 ## Out of scope for this PR
 
-No production training rules, clinical rules, authentication provider, real Strava/Karoo integration,
-export adapter, automatic plan mutation, activity import/matching, training-load calculation,
-progression/adaptation recommendation, missed-session stacking, rescheduling, pain/illness workflow or
-production engine generation is implemented. The local single-rider SQLite adapter is prototype
+No production training rules, clinical rules, authentication provider, production/live Strava or
+Karoo integration, FIT/ZWO export, automatic plan mutation, activity import/matching, training-load
+calculation, progression/adaptation recommendation, missed-session stacking, rescheduling, pain/illness
+workflow or production engine generation is implemented. The explicit KarooMCP staging adapter is a
+separate prototype boundary for test-only generated drafts (migration 005, no contract schema change;
+live acceptance pending; see `KAROO_EXPORT.md`). The local single-rider SQLite adapter is prototype
 persistence only, not a production database or multi-rider release. Draft generation is local
 prototype/test-only output and remains non-actionable.
 

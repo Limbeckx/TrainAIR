@@ -53,6 +53,17 @@ TrainAIR application.
 - Eight-week calendar view with candidate, selected, confirmed, pending and declined states.
   Assessment placeholders count toward the weekly cap and are no longer given invented dates,
   durations or protocols.
+- Explicit KarooMCP staging of one generated draft workout (issues #20/#21/#22): each eligible
+  generated workout card has `Review and send to Karoo`; the review shows generated draft/test-only
+  provenance, exact source steps and duration/target, exact Karoo conversion and create arguments,
+  planned date, Karoo authorization state and last known export state, with a required explicit
+  confirmation. Accessible idle/checking/ready/sending/staged/failed/unknown states and exact
+  success wording (`Staged on Karoo. Open Workouts on your Karoo and start it when ready.`) are
+  implemented; no ride start, completion, plan activation or other-workout change occurs. The UI
+  says last known export state, never synchronized, because KarooMCP has no list/read API. Karoo
+  configuration is server-side only (`TRAINAIR_KAROO_MCP_URL`,
+  `TRAINAIR_KAROO_MCP_API_KEY`); no live OAuth/Hammerhead mutation was executed in this PR. See
+  `docs/engine/KAROO_EXPORT.md`.
 - Browser component tests for the five-step flow, removed Availability screen/timezone, daily-availability
   rows/hour validation and weekly total, structured-experience picklist and request payload, removed
   legacy fields, session-cap conflicts, blocked long rides, invalid inputs, pending/declined choices,
@@ -77,18 +88,20 @@ TrainAIR application.
 SQLite location defaults to `var/trainair.sqlite3` relative to the process working directory and is
 configurable with `TRAINAIR_DB_PATH` (a file path; `:memory:` is supported for tests). Database files
 and `var/` are gitignored. Numbered migrations live in `migrations/001_initial.sql`,
-`migrations/002_indexes.sql`, `migrations/003_session_feedback.sql`, and
-`migrations/004_plan_generations.sql`; they record applied versions in `schema_version` and are
-repeatable. Migration 003 preserves existing populated databases; migration 004 adds append-only
-`plan_generations` records for draft generations.
+`migrations/002_indexes.sql`, `migrations/003_session_feedback.sql`,
+`migrations/004_plan_generations.sql`, and `migrations/005_karoo_workout_exports.sql`; they record
+applied versions in `schema_version` and are repeatable. Migration 003 preserves existing populated
+databases; migration 004 adds append-only `plan_generations` records for draft generations; migration
+005 adds minimal `karoo_workout_exports` last-known state (source identity/hash, reviewed payload,
+planned date, status, confirmation timestamp, Hammerhead ID/receipt, safe error state) and marks
+interrupted `sending` rows `unknown` on restart without automatic retry.
 
 Wheel builds package contract schemas/examples, rule schemas/fixtures, engine fixtures, and
-migrations under `trainair_resources`. The sdist carries the canonical resource files under `docs/`
-and `migrations/` and stages the resource subsets into `trainair_resources` when a wheel is built.
-Runtime loaders read the installed package resources with `importlib.resources`; source checkouts
-fall back to the repository `docs/` and `migrations/` paths. `pyproject.toml` includes every
-application module, and `setup.py`/`MANIFEST.in` perform build-time staging without duplicating
-resources in Git.
+migrations 001-005 under `trainair_resources`. The sdist carries the canonical resource files under
+`docs/` and `migrations/` and stages the resource subsets into `trainair_resources` when a wheel is
+built. `pyproject.toml` includes every application module (including `trainair_karoo_export`) and
+declares the official `mcp` (1.x) / `httpx` dependencies; `setup.py`/`MANIFEST.in` perform
+build-time staging without duplicating resources in Git.
 
 From the repository root, create the Python environment and run migrations explicitly:
 
@@ -152,12 +165,40 @@ local SQLite database and never deploys or calls external services.
   is called. Returns 409 for stale revisions, increments plan revision on save, and returns
   `generation`/`latest_generation`. `GET /api/plans/{id}` and version responses include
   `latest_generation` (stale after scheduling decision changes, not after status/RPE feedback alone;
-  new versions start without a generation; earlier generations are read-only).
+  new versions start without a generation; earlier generations are read-only) and `karoo_exports`
+  last-known state records.
+- `GET /api/karoo/auth-status` — configured/authorized/expires_at state from KarooMCP auth status;
+  unconfigured returns configured/authorized false without a network call; never exposes the key.
+- `GET /api/karoo/authorization-url` — KarooMCP OAuth authorization URL and redirect URI; safe
+  `503 KAROO_NOT_CONFIGURED` when server-side environment variables are missing.
+- `GET /api/plans/{plan_id}/versions/{version_number}/workouts/{workout_id}/karoo-export-preview` —
+  server-derived exact mapping/review preview plus `last_known_export`; rejects historical/read-only
+  versions, stale generations, cross-rider/mismatched relationships and unsupported workouts before
+  any KarooMCP network call.
+- `POST /api/plans/{plan_id}/versions/{version_number}/workouts/{workout_id}/karoo-export` — body
+  must contain only `expected_revision`, reviewed `source_hash` and `confirm: true`; rejects client
+  workout payloads, missing/false confirmation, stale revisions (409), read-only versions, stale
+  generations, cross-rider access, unsupported workouts and mismatched source hashes before network
+  access. Calls only KarooMCP `hammerhead_create_workout` through the official Python MCP client,
+  persists `staged`/`failed`/`unknown` export state and returns `export` plus updated plan fields;
+  exact repeats return the existing state with `idempotent_replay: true` and no second remote create.
 - Write requests require `Content-Type: application/json`, a body up to 256 KiB, an allowlisted
   local `Host`/optional `Origin`, and are bounded by a request-concurrency semaphore. Errors return
   JSON with `validation_error`/`PLANNING_REQUEST_SCHEMA_INVALID` (422), `submission_not_found`/
   `plan_not_found` (404), `conflict` (409), `unsupported_media_type` (415), `request_too_large` (413),
   `host_not_allowed`/`origin_not_allowed` (403), `server_busy` (503) or generic `internal_error` (500).
+
+### KarooMCP staging configuration
+
+KarooMCP configuration is server-side environment only: `TRAINAIR_KAROO_MCP_URL` (http(s) URL,
+no embedded credentials/query/fragment; use trusted LAN or HTTPS) and
+`TRAINAIR_KAROO_MCP_API_KEY` (MCP bearer key). Never place the key in web code, logs, errors,
+fixtures, responses or the repository. TrainAIR's local API remains bound to `127.0.0.1` with its
+Host/Origin protections. Only `hammerhead_auth_status`, `hammerhead_authorization_url` and
+`hammerhead_create_workout` are called through the official Python MCP Streamable HTTP client; the
+adapter does not generate FIT/ZWO or call Hammerhead REST directly. Live OAuth and live Hammerhead
+staging were not executed in this branch; use the manual acceptance checklist in
+`docs/engine/KAROO_EXPORT.md` only after approval.
 
 ### Backup and restore
 
@@ -194,11 +235,13 @@ The Python suite now includes migration repeatability/migration-003 preservation
 restart persistence, actual submission-driven scheduling, all rider-decision states, validation/security
 errors, concurrent optimistic writes, note exclusion and version retention (`test_saved_plans.py`),
 plus manual session status/RPE contract and API behavior (`test_session_feedback.py`), draft
-generation contract/engine/storage/API coverage (`test_generation.py`), packaging declaration/resource
+generation contract/engine/storage/API coverage (`test_generation.py`), KarooMCP mapping/adapter/API/
+migration/restart/idempotency/security coverage (`test_karoo_export.py`), packaging declaration/resource
 coverage (`test_packaging.py`), and the existing engine/contract suites. The web suite covers the
 standalone goal picker, onboarding flow, daily availability and structured-experience picklist,
 calendar lifecycle, manual session feedback save/edit/clear/retry/read-only/weekly counts, draft
-generation retry/reload/stale/regenerate and read-only historical generations, and the
+generation retry/reload/stale/regenerate and read-only historical generations, explicit Karoo review
+content/confirmation/staged/failed/unknown/auth/last-known states (`KarooExportReview.test.jsx`), and the
 saved-plan/resume/version journey with loading, empty, save-failure and load-failure states.
 
 ### Clean-wheel verification
@@ -217,10 +260,11 @@ cd /tmp/trainair-wheel-smoke
 env -u PYTHONPATH /tmp/trainair-wheel-venv/bin/python clean_wheel_smoke.py
 ```
 
-The smoke test imports every application and engine module from the venv, loads all packaged
-JSON/SQL resources, applies migrations 001-004 to a temporary SQLite database, and exercises
-saved-plan resolved-slot draft generation (asserting synthetic/test-only and non-actionable output).
-CI runs this clean-wheel check on Python 3.11 and 3.12.
+The smoke test imports every application and engine module from the venv (including
+`trainair_karoo_export`), loads all packaged JSON/SQL resources, applies migrations 001-005 to a
+temporary SQLite database, exercises saved-plan resolved-slot draft generation (asserting
+synthetic/test-only and non-actionable output), and exercises offline Karoo mapping without network
+or OAuth. CI runs this clean-wheel check on Python 3.11 and 3.12.
 
 ### Clean-checkout browser verification
 
@@ -256,6 +300,13 @@ CI runs this clean-wheel check on Python 3.11 and 3.12.
     generation is not stale; change a scheduling decision and verify the stale state and
     `Regenerate draft` action, then regenerate. Adjust to version 2 and verify it starts without a
     generation (Generate draft required) while version 1 shows its generation read-only.
+11. For Karoo staging review (no live Hammerhead mutation without Eyup's separate approval):
+    confirm the `Review and send to Karoo` action appears only on eligible generated draft workout
+    cards; inspect the review's provenance, exact source/converted steps and payload, authorization
+    state and last known export state. With fake/offline tests, verify confirmation is required,
+    staged/failed/unknown wording is safe, and no session status/plan actionability/other workout
+    changes. Live Karoo OAuth/staging acceptance follows the separate manual checklist in
+    `docs/engine/KAROO_EXPORT.md`.
 
 ## Scope and handoff
 

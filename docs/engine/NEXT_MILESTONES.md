@@ -5,9 +5,9 @@ actionability rules are approved by this document. Existing prototype output rem
 test-only and non-actionable; runtime `ready_for_engine` remains gated. Each milestone needs its own
 reviewed issue/PR with tests and explicit product/qualified-review evidence where applicable.
 
-## Current verified baseline (main after PR #68)
+## Current verified baseline (main after PR #68 plus explicit KarooMCP staging branch)
 
-- Single-rider local SQLite persistence (migrations 001–004), saved plans, rider decisions, retained
+- Single-rider local SQLite persistence (migrations 001–005), saved plans, rider decisions, retained
   version history, and session-feedback carry-forward.
 - Manual session status (`scheduled`/`completed`/`skipped`/`missed`) and optional RPE 1–10 for confirmed
   calendar placements; this is not activity-matched completion.
@@ -15,6 +15,25 @@ reviewed issue/PR with tests and explicit product/qualified-review evidence wher
   plan generations and shown on confirmed calendar dates as draft/test-only/non-actionable output.
 - Packaged contract schemas/examples, rule schemas/fixtures, engine fixtures, and migrations in the
   installed wheel/sdist (`trainair_resources`), verified by clean-wheel CI on Python 3.11/3.12.
+- Explicit rider-confirmed KarooMCP staging of one generated draft workout (`trainair_karoo_export`,
+  migration 005 `karoo_workout_exports`, review UI and four local API endpoints) using KarooMCP main
+  `01444a1…` verified on 2026-12-29. Only exact `synthetic_steady` power-fraction steps map; no live
+  OAuth/Hammerhead staging/playback acceptance has been executed yet. Existing draft/actionability/
+  production gates are unchanged. See `KAROO_EXPORT.md` (including the separate manual acceptance
+  checklist for Eyup).
+
+### Open follow-up from Karoo staging
+
+- **Manual live acceptance:** run Eyup's approved checklist against KarooMCP on a trusted LAN/HTTPS
+  host with server-side credentials; verify staged workout appears in Karoo Workouts awaiting rider
+  selection/start, no ride/session/plan side effects, last known state survives restart, and exact
+  replay does not create a second Hammerhead workout. Do not claim live playback/import until
+  demonstrated.
+- **Broader target/step decisions:** HR/cadence/distance/absolute-power targets and non-steady step
+  types remain fail-closed; any future conversion requires explicit product/qualified-review decisions
+  and tests, never silent midpoint/drop behavior.
+- **Second adapter proof:** demonstrate another head-unit adapter behind the same device-independent
+  export boundary without changing prescription logic before closing US-022/#22.
 
 ## Priority 1 — FIT import foundation
 

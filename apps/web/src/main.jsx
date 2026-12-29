@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { OnboardingFlow } from './OnboardingFlow';
 import './styles.css';
+import './karoo-export.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

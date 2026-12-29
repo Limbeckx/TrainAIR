@@ -22,6 +22,12 @@ from trainair_contracts import make_contract_validators
 from trainair_engine.ports import PlanNotFound, SaveConflict, SubmissionNotFound
 from trainair_engine.rules import RuleSetError
 from trainair_generation import GenerationError, generate_draft_from_saved_plan
+from trainair_karoo_export import (
+    KarooExportError,
+    KarooMCPAdapter,
+    KarooOutcomeUnknown,
+    build_karoo_export_review,
+)
 from trainair_rules import load_bundled_rule_set, load_rule_set
 from trainair_scheduling import (
     SchedulingValidationError,
@@ -40,6 +46,7 @@ SESSION_FEEDBACK_BODY_KEYS = frozenset({
     "session_identity", "status", "rpe", "clear_rpe", "expected_revision",
 })
 GENERATE_BODY_KEYS = frozenset({"expected_revision"})
+KAROO_EXPORT_BODY_KEYS = frozenset({"expected_revision", "source_hash", "confirm"})
 FEEDBACK_STATUSES = frozenset({"scheduled", "completed", "skipped", "missed"})
 INITIAL_CHANGE_REASON = "Initial plan"
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
@@ -246,12 +253,14 @@ class SavedPlanService:
         validators: dict[str, Any] | None = None,
         clock: Callable[[], str] | None = None,
         id_factory: Callable[[], str] | None = None,
+        karoo_adapter: Any | None = None,
     ) -> None:
         self.store = store
         self.rule_set_path = None if rule_set_path is None else Path(rule_set_path)
         self.validators = validators if validators is not None else make_contract_validators()
         self._clock = clock or utc_now
         self._new_id = id_factory or (lambda: str(uuid.uuid4()))
+        self.karoo_adapter = karoo_adapter if karoo_adapter is not None else KarooMCPAdapter.from_env()
 
     def now(self) -> str:
         return self._clock()
@@ -599,6 +608,366 @@ class SavedPlanService:
         projection["read_only"] = version["version_id"] != plan["current_version_id"]
         return projection
 
+    def _karoo_export_projection(
+        self,
+        record: dict[str, Any] | None,
+        plan: dict[str, Any],
+        version: dict[str, Any],
+        *,
+        matches_current_source: bool | None = None,
+    ) -> dict[str, Any] | None:
+        if record is None:
+            return None
+        projection = deepcopy(record)
+        projection["read_only"] = version["version_id"] != plan["current_version_id"]
+        projection["last_known_state"] = True
+        projection["synchronized"] = False
+        if matches_current_source is not None:
+            projection["matches_current_source"] = matches_current_source
+        return projection
+
+    def _karoo_exports_for_version(
+        self,
+        plan: dict[str, Any],
+        version: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        records = self.store.list_karoo_workout_exports(plan["plan_id"], version["version_id"])
+        return [
+            self._karoo_export_projection(record, plan, version)
+            for record in records
+        ]
+
+    @staticmethod
+    def _karoo_error_to_plan_error(error: KarooExportError) -> PlanValidationError:
+        return PlanValidationError(
+            str(error),
+            code=error.code,
+            diagnostics=error.diagnostics,
+            status_code=error.status_code,
+        )
+
+    def _load_karoo_source(
+        self,
+        plan_id: str,
+        version_number: int,
+        workout_id: str,
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+        if not isinstance(plan_id, str) or not plan_id:
+            raise PlanValidationError("plan_id must be a non-empty string.", code="invalid_plan_id", status_code=400)
+        if not isinstance(version_number, int) or isinstance(version_number, bool) or version_number < 1:
+            raise PlanValidationError("version_number must be a positive integer.", code="invalid_version_number", status_code=400)
+        if not isinstance(workout_id, str) or not workout_id.strip():
+            raise PlanValidationError("workout_id must be a non-empty string.", code="WORKOUT_ID_INVALID", status_code=400)
+        plan = self.store.get_saved_plan(plan_id)
+        version = self.store.get_plan_version(plan_id, version_number)
+        self._validate_contract("saved-plan", plan, code="SAVED_PLAN_CONTRACT_INVALID", label="saved plan")
+        self._validate_contract(
+            "plan-version", version, code="PLAN_VERSION_CONTRACT_INVALID", label="plan version"
+        )
+        if version_number != plan["current_version_number"]:
+            raise PlanValidationError(
+                "Only the current plan version can be reviewed for Karoo export.",
+                code="READ_ONLY_VERSION",
+                status_code=409,
+            )
+        if version["plan_id"] != plan_id or version["rider_id"] != plan["rider_id"]:
+            raise PlanValidationError(
+                "Plan version does not match the saved plan/rider.",
+                code="CROSS_RIDER_ACCESS",
+                status_code=403,
+            )
+        generation = self.store.get_latest_plan_generation(plan_id, version["version_id"])
+        if generation is None:
+            raise PlanValidationError(
+                "Generate a draft before reviewing a Karoo export.",
+                code="GENERATION_REQUIRED",
+                status_code=409,
+            )
+        if generation["scheduling_input_hash"] != version["scheduling_result"]["input_hash"]:
+            raise PlanValidationError(
+                "Draft generation is stale after scheduling decision changes; regenerate before exporting.",
+                code="GENERATION_STALE",
+                status_code=409,
+            )
+        confirmed_placements = _confirmed_placements(version["scheduling_result"])
+        try:
+            review = build_karoo_export_review(
+                plan=plan,
+                version=version,
+                generation=generation,
+                workout_id=workout_id,
+                confirmed_placements=confirmed_placements,
+            )
+        except KarooExportError as error:
+            raise self._karoo_error_to_plan_error(error) from error
+        return plan, version, generation, review, confirmed_placements
+
+    def karoo_auth_status(self) -> dict[str, Any]:
+        adapter = self.karoo_adapter
+        config_error = getattr(adapter, "configuration_error", None)
+        if isinstance(config_error, KarooExportError):
+            raise self._karoo_error_to_plan_error(config_error)
+        if not bool(getattr(adapter, "is_configured", False)):
+            return {"configured": False, "authorized": False, "expires_at": None}
+        try:
+            status = adapter.auth_status()
+        except KarooExportError as error:
+            raise self._karoo_error_to_plan_error(error) from error
+        if not isinstance(status, dict) or not isinstance(status.get("authorized"), bool):
+            raise PlanValidationError(
+                "KarooMCP returned malformed authorization status.",
+                code="KAROO_MALFORMED_RESPONSE",
+                status_code=502,
+            )
+        return {
+            "configured": True,
+            "authorized": status["authorized"],
+            "expires_at": status.get("expires_at"),
+        }
+
+    def karoo_authorization_url(self) -> dict[str, Any]:
+        adapter = self.karoo_adapter
+        config_error = getattr(adapter, "configuration_error", None)
+        if isinstance(config_error, KarooExportError):
+            raise self._karoo_error_to_plan_error(config_error)
+        if not bool(getattr(adapter, "is_configured", False)):
+            raise PlanValidationError(
+                "KarooMCP URL and MCP bearer key are not configured in server-side environment variables.",
+                code="KAROO_NOT_CONFIGURED",
+                status_code=503,
+            )
+        try:
+            result = adapter.authorization_url()
+        except KarooExportError as error:
+            raise self._karoo_error_to_plan_error(error) from error
+        if not isinstance(result, dict) or not isinstance(result.get("authorization_url"), str):
+            raise PlanValidationError(
+                "KarooMCP returned malformed authorization URL data.",
+                code="KAROO_MALFORMED_RESPONSE",
+                status_code=502,
+            )
+        return {
+            "configured": True,
+            "authorization_url": result["authorization_url"],
+            "redirect_uri": result.get("redirect_uri"),
+        }
+
+    def preview_karoo_export(self, plan_id: str, version_number: int, workout_id: str) -> dict[str, Any]:
+        plan, version, generation, review, _confirmed = self._load_karoo_source(
+            plan_id, version_number, workout_id
+        )
+        exact = self.store.get_karoo_workout_export_for_source(
+            plan_id,
+            version["version_id"],
+            generation["generation_id"],
+            review["session_key"],
+            review["session_id"],
+            workout_id,
+            review["source_hash"],
+        )
+        records = self.store.list_karoo_workout_exports(plan_id, version["version_id"])
+        last_known = exact
+        matches = exact is not None
+        if last_known is None:
+            last_known = next((item for item in records if item["workout_id"] == workout_id), None)
+        return {
+            "preview": review,
+            "last_known_export": self._karoo_export_projection(
+                last_known, plan, version, matches_current_source=matches
+            ),
+        }
+
+    def export_karoo_workout(
+        self,
+        plan_id: str,
+        version_number: int,
+        workout_id: str,
+        payload: Any,
+    ) -> dict[str, Any]:
+        body = self._validate_envelope(self._require_object(payload, "request body"), KAROO_EXPORT_BODY_KEYS)
+        expected_revision = body.get("expected_revision")
+        if not isinstance(expected_revision, int) or isinstance(expected_revision, bool) or expected_revision < 0:
+            raise PlanValidationError(
+                "expected_revision must be an integer.",
+                code="INVALID_EXPECTED_REVISION",
+                status_code=400,
+            )
+        source_hash = body.get("source_hash")
+        if not isinstance(source_hash, str) or not source_hash.strip() or len(source_hash) > 200:
+            raise PlanValidationError(
+                "source_hash must be the reviewed source hash returned by the export preview.",
+                code="SOURCE_HASH_REQUIRED",
+                status_code=400,
+            )
+        if body.get("confirm") is not True:
+            raise PlanValidationError(
+                "Explicit confirmation (confirm: true) is required before sending a workout to Karoo.",
+                code="CONFIRMATION_REQUIRED",
+                status_code=422,
+                diagnostics=[{"code": "CONFIRMATION_REQUIRED", "message": "confirm must be true"}],
+            )
+        plan, version, generation, review, _confirmed = self._load_karoo_source(
+            plan_id, version_number, workout_id
+        )
+        if source_hash != review["source_hash"]:
+            raise PlanValidationError(
+                "The reviewed workout source hash does not match the current generated draft; reload the preview before sending.",
+                code="SOURCE_HASH_MISMATCH",
+                status_code=409,
+            )
+        existing = self.store.get_karoo_workout_export_for_source(
+            plan_id,
+            version["version_id"],
+            generation["generation_id"],
+            review["session_key"],
+            review["session_id"],
+            workout_id,
+            review["source_hash"],
+        )
+        if existing is not None:
+            if expected_revision not in {plan["revision"], existing.get("confirmed_revision")}:
+                raise SaveConflict("saved plan revision does not match expected revision")
+            return self._karoo_export_response(
+                plan_id, version_number, existing, idempotent_replay=True
+            )
+        if plan["revision"] != expected_revision:
+            raise SaveConflict("saved plan revision does not match expected revision")
+        adapter = self.karoo_adapter
+        config_error = getattr(adapter, "configuration_error", None)
+        if isinstance(config_error, KarooExportError):
+            raise self._karoo_error_to_plan_error(config_error)
+        if not bool(getattr(adapter, "is_configured", False)):
+            raise PlanValidationError(
+                "KarooMCP URL and MCP bearer key are not configured in server-side environment variables.",
+                code="KAROO_NOT_CONFIGURED",
+                status_code=503,
+            )
+        now = self.now()
+        export = {
+            "export_id": self.new_id(),
+            "plan_id": plan_id,
+            "version_id": version["version_id"],
+            "version_number": version["version_number"],
+            "generation_id": generation["generation_id"],
+            "rider_id": plan["rider_id"],
+            "session_key": review["session_key"],
+            "session_id": review["session_id"],
+            "workout_id": workout_id,
+            "source_hash": review["source_hash"],
+            "reviewed_payload": deepcopy(review["karoo_workout"]),
+            "planned_date": review["planned_date"],
+            "provenance": deepcopy(review["provenance"]),
+            "status": "sending",
+            "confirmed_at": now,
+            "confirmed_revision": expected_revision,
+            "hammerhead_workout_id": None,
+            "receipt": None,
+            "error_code": None,
+            "error_message": None,
+            "created_at": now,
+            "updated_at": now,
+        }
+        try:
+            self.store.begin_karoo_workout_export(
+                plan_id, expected_revision, export=export
+            )
+        except SaveConflict:
+            existing = self.store.get_karoo_workout_export_for_source(
+                plan_id,
+                version["version_id"],
+                generation["generation_id"],
+                review["session_key"],
+                review["session_id"],
+                workout_id,
+                review["source_hash"],
+            )
+            if existing is not None and expected_revision in {plan["revision"], existing.get("confirmed_revision")}:
+                return self._karoo_export_response(
+                    plan_id, version_number, existing, idempotent_replay=True
+                )
+            raise
+        try:
+            outcome = adapter.create_workout(
+                workout=deepcopy(review["karoo_workout"]),
+                planned_date=review["planned_date"],
+            )
+            if (
+                not isinstance(outcome, dict)
+                or not isinstance(outcome.get("hammerhead_workout_id"), str)
+                or not outcome["hammerhead_workout_id"].strip()
+            ):
+                raise KarooOutcomeUnknown(
+                    "Outcome unknown. KarooMCP returned an ambiguous create result without a workout ID; "
+                    "the workout may have been staged. Check Hammerhead on your Karoo before retrying. "
+                    "No automatic retry was attempted.",
+                    code="KAROO_AMBIGUOUS_RECEIPT",
+                    status_code=502,
+                    outcome_unknown=True,
+                )
+            receipt = outcome.get("receipt")
+            receipt = deepcopy(receipt) if isinstance(receipt, dict) else {"id": outcome["hammerhead_workout_id"]}
+            updated = self.store.update_karoo_workout_export(
+                export["export_id"],
+                status="staged",
+                hammerhead_workout_id=outcome["hammerhead_workout_id"],
+                receipt=receipt,
+                error_code=None,
+                error_message=None,
+                updated_at=self.now(),
+            )
+        except KarooOutcomeUnknown as error:
+            updated = self.store.update_karoo_workout_export(
+                export["export_id"],
+                status="unknown",
+                error_code=error.code,
+                error_message=str(error)[:300],
+                updated_at=self.now(),
+            )
+        except KarooExportError as error:
+            status = "unknown" if error.outcome_unknown else "failed"
+            updated = self.store.update_karoo_workout_export(
+                export["export_id"],
+                status=status,
+                error_code=error.code,
+                error_message=str(error)[:300],
+                updated_at=self.now(),
+            )
+        except Exception:  # noqa: BLE001 - never leak provider/transport internals; never retry
+            updated = self.store.update_karoo_workout_export(
+                export["export_id"],
+                status="unknown",
+                error_code="KAROO_OUTCOME_UNKNOWN",
+                error_message=(
+                    "Outcome unknown. KarooMCP did not return a confirmed result; the workout may have been staged. "
+                    "Check Hammerhead on your Karoo before retrying. No automatic retry was attempted."
+                ),
+                updated_at=self.now(),
+            )
+        return self._karoo_export_response(
+            plan_id, version_number, updated, idempotent_replay=False
+        )
+
+    def _karoo_export_response(
+        self,
+        plan_id: str,
+        version_number: int,
+        export: dict[str, Any],
+        *,
+        idempotent_replay: bool,
+    ) -> dict[str, Any]:
+        plan = self.store.get_saved_plan(plan_id)
+        version = self.store.get_plan_version(plan_id, version_number)
+        self._validate_contract("saved-plan", plan, code="SAVED_PLAN_CONTRACT_INVALID", label="saved plan")
+        self._validate_contract("plan-version", version, code="PLAN_VERSION_CONTRACT_INVALID", label="plan version")
+        return {
+            "plan": deepcopy(plan),
+            "current_version": deepcopy(version),
+            "latest_generation": self._latest_generation_for_version(plan, version),
+            "karoo_exports": self._karoo_exports_for_version(plan, version),
+            "export": self._karoo_export_projection(export, plan, version),
+            "idempotent_replay": bool(idempotent_replay),
+        }
+
     def _response_payload(
         self,
         *,
@@ -616,6 +985,7 @@ class SavedPlanService:
             "current_version": deepcopy(version),
             "session_feedback": deepcopy(feedback),
             "latest_generation": self._latest_generation_for_version(plan, version),
+            "karoo_exports": self._karoo_exports_for_version(plan, version),
             "plan_id": plan["plan_id"],
             "version_number": plan["current_version_number"],
             "version_id": plan["current_version_id"],
@@ -1097,6 +1467,7 @@ class SavedPlanService:
             "current_version": current_version,
             "session_feedback": self._session_feedback_for_version(plan_id, current_version),
             "latest_generation": self._latest_generation_for_version(plan, current_version),
+            "karoo_exports": self._karoo_exports_for_version(plan, current_version),
         }
 
     def get_plan_version(self, plan_id: str, version_number: int) -> dict[str, Any]:
@@ -1112,6 +1483,7 @@ class SavedPlanService:
             "read_only": version_number != plan["current_version_number"],
             "session_feedback": self._session_feedback_for_version(plan_id, version),
             "latest_generation": self._latest_generation_for_version(plan, version),
+            "karoo_exports": self._karoo_exports_for_version(plan, version),
         }
 
     def save_session_feedback(self, plan_id: str, payload: Any) -> dict[str, Any]:

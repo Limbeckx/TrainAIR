@@ -31,9 +31,9 @@ def load(path: Path) -> dict:
 
 def test_numbered_migrations_are_repeatable_and_record_schema_versions(tmp_path):
     db_path = tmp_path / "trainair.sqlite3"
-    assert migrate_database(db_path) == [1, 2, 3, 4]
+    assert migrate_database(db_path) == [1, 2, 3, 4, 5]
     assert migrate_database(db_path) == []
-    assert applied_migrations(db_path) == [1, 2, 3, 4]
+    assert applied_migrations(db_path) == [1, 2, 3, 4, 5]
 
     connection = sqlite3.connect(db_path)
     try:
@@ -42,7 +42,7 @@ def test_numbered_migrations_are_repeatable_and_record_schema_versions(tmp_path)
             row[0]
             for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
-        assert rows == [(1,), (2,), (3,), (4,)]
+        assert rows == [(1,), (2,), (3,), (4,), (5,)]
         assert {
             "schema_version",
             "onboarding_submissions",
@@ -53,6 +53,7 @@ def test_numbered_migrations_are_repeatable_and_record_schema_versions(tmp_path)
             "saved_plans",
             "session_feedback",
             "plan_generations",
+            "karoo_workout_exports",
         } <= tables
         assert connection.execute("PRAGMA foreign_key_list(plan_versions)").fetchall()
         connection.execute("PRAGMA foreign_keys = ON")
@@ -64,11 +65,14 @@ def test_numbered_migrations_are_repeatable_and_record_schema_versions(tmp_path)
 def test_migration_applied_at_is_bound_as_a_parameter(tmp_path):
     db_path = tmp_path / "migration_parameter.sqlite3"
     injected_clock_value = "2026-12-27T22:00:00'Z'); DROP TABLE schema_version;--"
-    assert migrate_database(db_path, clock=lambda: injected_clock_value) == [1, 2, 3, 4]
+    assert migrate_database(db_path, clock=lambda: injected_clock_value) == [1, 2, 3, 4, 5]
     connection = sqlite3.connect(db_path)
     try:
         rows = connection.execute("SELECT applied_at FROM schema_version ORDER BY version").fetchall()
-        assert rows == [(injected_clock_value,), (injected_clock_value,), (injected_clock_value,), (injected_clock_value,)]
+        assert rows == [
+            (injected_clock_value,), (injected_clock_value,), (injected_clock_value,),
+            (injected_clock_value,), (injected_clock_value,),
+        ]
         assert connection.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'"
         ).fetchone() == ("schema_version",)
@@ -152,10 +156,10 @@ def test_migration_003_preserves_populated_database_and_adds_feedback_fk(tmp_pat
     finally:
         old_store.close()
 
-    assert migrate_database(db_path) == [3, 4]
+    assert migrate_database(db_path) == [3, 4, 5]
     store = SQLiteSingleRiderStore(db_path)
     try:
-        assert store.schema_versions() == [1, 2, 3, 4]
+        assert store.schema_versions() == [1, 2, 3, 4, 5]
         service = SavedPlanService(store)
         restored = service.get_saved_plan(plan_id)
         assert restored["plan"]["plan_id"] == plan_id
@@ -196,7 +200,7 @@ def test_store_migrates_on_startup_and_environment_path_is_configurable(tmp_path
     store = SQLiteSingleRiderStore()
     try:
         assert store.db_path == str(db_path)
-        assert store.schema_versions() == [1, 2, 3, 4]
+        assert store.schema_versions() == [1, 2, 3, 4, 5]
         assert store.migrate() == []
         assert db_path.exists()
     finally:
