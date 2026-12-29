@@ -74,7 +74,7 @@ TrainAIR application.
 
 ## Run locally
 
-SQLite location defaults to `var/trainair.sqlite3` and is configurable with
+SQLite location defaults to `var/trainair.sqlite3` relative to the working directory and is configurable with
 `TRAINAIR_DB_PATH` (a file path; `:memory:` is supported for tests). Database files and `var/`
 are gitignored. Numbered migrations live in `migrations/001_initial.sql`,
 `migrations/002_indexes.sql` and `migrations/003_session_feedback.sql`, record applied versions in

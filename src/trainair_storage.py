@@ -28,10 +28,9 @@ from trainair_engine.ports import (
     StorageError,
     SubmissionNotFound,
 )
+from trainair_resources import list_files, read_text
 
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MIGRATIONS_DIR = ROOT / "migrations"
-DEFAULT_DB_PATH = ROOT / "var" / "trainair.sqlite3"
+DEFAULT_DB_PATH = Path("var") / "trainair.sqlite3"
 MIGRATION_NAME_RE = re.compile(r"^(\d+)_[A-Za-z0-9_-]+\.sql$")
 
 
@@ -47,7 +46,7 @@ def utc_now() -> str:
 def resolve_db_path(db_path: str | os.PathLike[str] | None = None) -> str:
     value = db_path if db_path is not None else os.environ.get("TRAINAIR_DB_PATH")
     if value is None or str(value).strip() == "":
-        return str(DEFAULT_DB_PATH)
+        return str(Path(DEFAULT_DB_PATH).expanduser().resolve())
     if str(value) == ":memory:":
         return ":memory:"
     return str(Path(value).expanduser().resolve())
@@ -74,6 +73,34 @@ def _migration_files(migrations_dir: Path) -> list[tuple[int, Path]]:
     if len(numbers) != len(set(numbers)):
         raise StorageError("duplicate migration numbers found")
     return sorted(files, key=lambda item: item[0])
+
+
+def _bundled_migration_scripts() -> list[tuple[int, str]]:
+    files: list[tuple[int, str]] = []
+    for relative in list_files("migrations", ".sql"):
+        name = relative.rsplit("/", 1)[-1]
+        match = MIGRATION_NAME_RE.match(name)
+        if not match:
+            continue
+        files.append((int(match.group(1)), relative))
+    if not files:
+        raise StorageError("no numbered SQL migrations found in bundled resources")
+    numbers = [number for number, _ in files]
+    if len(numbers) != len(set(numbers)):
+        raise StorageError("duplicate migration numbers found")
+    return [
+        (number, read_text(relative))
+        for number, relative in sorted(files, key=lambda item: item[0])
+    ]
+
+
+def _migration_scripts(migrations_dir: Path | None) -> list[tuple[int, str]]:
+    if migrations_dir is None:
+        return _bundled_migration_scripts()
+    return [
+        (number, path.read_text(encoding="utf-8"))
+        for number, path in _migration_files(migrations_dir)
+    ]
 
 
 def _connect(db_path: str) -> sqlite3.Connection:
@@ -142,16 +169,15 @@ def _sql_statements(sql: str) -> list[str]:
     return statements
 
 
-def _apply_migrations(connection: sqlite3.Connection, migrations_dir: Path, *, now: Callable[[], str]) -> list[int]:
+def _apply_migrations(connection: sqlite3.Connection, migrations_dir: Path | None, *, now: Callable[[], str]) -> list[int]:
     connection.execute(
         "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
     )
     applied = {row["version"] for row in connection.execute("SELECT version FROM schema_version")}
     newly_applied: list[int] = []
-    for number, path in _migration_files(migrations_dir):
+    for number, sql in _migration_scripts(migrations_dir):
         if number in applied:
             continue
-        sql = path.read_text(encoding="utf-8")
         applied_at = now()
         connection.execute("BEGIN IMMEDIATE")
         try:
@@ -178,7 +204,7 @@ def migrate_database(
 ) -> list[int]:
     """Apply pending numbered migrations and return the versions applied now."""
     resolved = resolve_db_path(db_path)
-    directory = Path(migrations_dir) if migrations_dir is not None else DEFAULT_MIGRATIONS_DIR
+    directory = Path(migrations_dir) if migrations_dir is not None else None
     now = clock or utc_now
     connection = _connect(resolved)
     try:
@@ -219,7 +245,7 @@ class SQLiteSingleRiderStore(SavedPlanStore):
         migrate: bool = True,
     ) -> None:
         self.db_path = resolve_db_path(db_path)
-        self.migrations_dir = Path(migrations_dir) if migrations_dir is not None else DEFAULT_MIGRATIONS_DIR
+        self.migrations_dir = Path(migrations_dir) if migrations_dir is not None else None
         self._now = clock or utc_now
         self._lock = threading.RLock()
         self._connection = _connect(self.db_path)

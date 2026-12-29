@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import threading
@@ -21,20 +20,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
-
-from trainair_engine.ports import PlanNotFound, SaveConflict, SubmissionNotFound  # noqa: E402
-from trainair_plans import (  # noqa: E402
+from trainair_engine.ports import PlanNotFound, SaveConflict, SubmissionNotFound
+from trainair_plans import (
     PlanValidationError,
     SavedPlanService,
     format_api_error,
     parse_version_number,
 )
-from trainair_scheduling import SchedulingValidationError  # noqa: E402
-from trainair_storage import (  # noqa: E402
+from trainair_scheduling import SchedulingValidationError
+from trainair_storage import (
     SQLiteSingleRiderStore,
     applied_migrations,
     migrate_database,
