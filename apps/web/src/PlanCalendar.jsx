@@ -104,7 +104,19 @@ function feedbackForIdentity(feedbackList, identity) {
   return (feedbackList || []).find((item) => identityKey(item.session_identity) === key) || null;
 }
 
-function GeneratedWorkoutPanel({ session, workout, onReviewKaroo, showKarooAction = false }) {
+const LAST_KNOWN_EXPORT_LABELS = {
+  sending: 'send outcome not yet recorded',
+  staged: 'staged on Karoo',
+  failed: 'failed',
+  unknown: 'outcome unknown — check Hammerhead',
+};
+
+function latestExportForWorkout(exports, workoutId) {
+  if (!Array.isArray(exports) || !workoutId) return null;
+  return exports.find((item) => item?.workout_id === workoutId) || null;
+}
+
+function GeneratedWorkoutPanel({ session, workout, onReviewKaroo, showKarooAction = false, lastKnownExport = null }) {
   if (!session) return null;
   const target = session.target_power_range;
   const targetText = target
@@ -122,6 +134,11 @@ function GeneratedWorkoutPanel({ session, workout, onReviewKaroo, showKarooActio
       <p><strong>Zone:</strong> {session.zone_label || session.zone || 'Not recorded'}</p>
       {session.environment && <p><strong>Environment:</strong> {session.environment}</p>}
       <p className="helper">Draft/test-only generation — not an approved training plan.</p>
+      {lastKnownExport && (
+        <p className="helper" data-testid={`karoo-last-known-${workout?.workout_id || session.workout_id}`}>
+          Last known export state: {LAST_KNOWN_EXPORT_LABELS[lastKnownExport.status] || lastKnownExport.status}.
+        </p>
+      )}
       {showKarooAction && onReviewKaroo && (
         <div className="candidate-actions">
           <button type="button" className="secondary" onClick={onReviewKaroo}>
@@ -388,6 +405,7 @@ export function PlanCalendar({
       Object.prototype.hasOwnProperty.call(payload, 'latest_generation')
         ? payload.latest_generation
         : undefined,
+      Array.isArray(payload.karoo_exports) ? payload.karoo_exports : undefined,
     );
     return true;
   }
@@ -413,6 +431,7 @@ export function PlanCalendar({
       Object.prototype.hasOwnProperty.call(payload, 'latest_generation')
         ? payload.latest_generation
         : undefined,
+      Array.isArray(payload.karoo_exports) ? payload.karoo_exports : undefined,
     );
   }
 
@@ -426,6 +445,7 @@ export function PlanCalendar({
         payload.current_version,
         payload.session_feedback || [],
         nextGeneration,
+        Array.isArray(payload.karoo_exports) ? payload.karoo_exports : undefined,
       );
     }
   }
@@ -1048,6 +1068,10 @@ export function PlanCalendar({
                                       generatedSessionsByKey.get(alternative.session_key)?.workout_id,
                                     ),
                                   })}
+                                  lastKnownExport={latestExportForWorkout(
+                                    karooExports,
+                                    generatedSessionsByKey.get(alternative.session_key)?.workout_id,
+                                  )}
                                 />
                               )}
                             </article>

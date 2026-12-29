@@ -964,7 +964,9 @@ class SavedPlanService:
             "current_version": deepcopy(version),
             "latest_generation": self._latest_generation_for_version(plan, version),
             "karoo_exports": self._karoo_exports_for_version(plan, version),
-            "export": self._karoo_export_projection(export, plan, version),
+            "export": self._karoo_export_projection(
+                export, plan, version, matches_current_source=True
+            ),
             "idempotent_replay": bool(idempotent_replay),
         }
 

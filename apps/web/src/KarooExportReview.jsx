@@ -27,6 +27,13 @@ function exactNumber(value) {
   return typeof value === 'number' ? String(value) : String(value);
 }
 
+function authExpiryText(expiresAt) {
+  if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return '';
+  const date = new Date(expiresAt * 1000);
+  if (Number.isNaN(date.getTime())) return '';
+  return ` (expires ${date.toISOString()})`;
+}
+
 function exactTargetText(step) {
   const target = step?.target || {};
   if (Object.prototype.hasOwnProperty.call(target, 'power_ftp_fraction')) {
@@ -254,7 +261,7 @@ export function KarooExportReview({
                 </li>
               ))}
             </ul>
-            <p className="helper">Exact KarooMCP create arguments (server-derived; confirm: true is added only by the export endpoint):</p>
+            <p className="helper">Exact KarooMCP create arguments (server-derived; the web client never supplies workout payloads; confirm: true is included only with the explicit export confirmation):</p>
             <pre data-testid="karoo-payload">{JSON.stringify(preview.karoo_create_arguments, null, 2)}</pre>
           </section>
 
@@ -267,7 +274,7 @@ export function KarooExportReview({
             )}
             {authConfigured && authAuthorized && (
               <p className="save-status" data-testid="karoo-auth-state">
-                Authorized{authStatus?.expires_at ? ` (expires ${new Date(authStatus.expires_at * 1000).toISOString()})` : ''}.
+                Authorized{authExpiryText(authStatus?.expires_at)}.
               </p>
             )}
             {authConfigured && !authAuthorized && (

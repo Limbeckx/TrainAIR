@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import sqlite3
 import threading
+import tomllib
 import urllib.error
 import urllib.request
 from uuid import uuid4
@@ -907,6 +908,14 @@ def test_adapter_rejects_malformed_auth_status_and_authorization_urls():
             "content": [{"type": "text", "text": json.dumps({"authorized": "yes"})}]
         }])).auth_status()
     assert error.value.code == "KAROO_MALFORMED_RESPONSE"
+    for bad_expiry in (float("nan"), float("inf"), 1e20):
+        with pytest.raises(KarooMCPError) as error:
+            _adapter(FakeMcpSession(responses=[{
+                "content": [{"type": "text", "text": json.dumps({
+                    "authorized": True, "expires_at": bad_expiry
+                })}]
+            }])).auth_status()
+        assert error.value.code == "KAROO_MALFORMED_RESPONSE"
     with pytest.raises(KarooMCPError) as error:
         _adapter(FakeMcpSession(responses=[{
             "content": [{"type": "text", "text": json.dumps({
@@ -914,6 +923,206 @@ def test_adapter_rejects_malformed_auth_status_and_authorization_urls():
             })}]
         }])).authorization_url()
     assert error.value.code == "KAROO_MALFORMED_RESPONSE"
+
+
+def test_adapter_default_opened_session_uses_official_client_and_bearer_header(monkeypatch):
+    import trainair_karoo_export as module
+
+    recorder = {"headers": None, "url": None, "initialized": False, "listed": False}
+
+    class FakeAsyncClient:
+        def __init__(self, *, headers=None, timeout=None):
+            recorder["headers"] = dict(headers or {})
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+    class FakeStreamContext:
+        async def __aenter__(self):
+            return (object(), object(), None)
+
+        async def __aexit__(self, *_args):
+            return False
+
+    class FakeSession:
+        def __init__(self, _read, _write):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def initialize(self):
+            recorder["initialized"] = True
+
+        async def list_tools(self):
+            recorder["listed"] = True
+            return _actual_like_tools()
+
+        async def call_tool(self, name, arguments):
+            assert name == "hammerhead_auth_status" and arguments == {}
+            return {"content": [{"type": "text", "text": json.dumps({"authorized": False, "expires_at": None})}]}
+
+    def fake_streamable(url, **kwargs):
+        recorder["url"] = url
+        assert kwargs["http_client"] is not None
+        return FakeStreamContext()
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(module, "streamable_http_client", fake_streamable)
+    monkeypatch.setattr(module, "ClientSession", FakeSession)
+    config = KarooMCPConfig(url="http://karoo-mcp.test:3001/mcp/", api_key="real-test-bearer-token")
+    adapter = KarooMCPAdapter(config)
+    status = adapter.auth_status()
+    assert status == {"configured": True, "authorized": False, "expires_at": None}
+    assert recorder["headers"] == {"Authorization": "Bearer real-test-bearer-token"}
+    assert recorder["url"] == "http://karoo-mcp.test:3001/mcp"
+    assert recorder["initialized"] is True and recorder["listed"] is True
+    assert "real-test-bearer-token" not in json.dumps(status)
+
+
+def test_adapter_transport_error_is_sanitized_and_drops_cause(monkeypatch, caplog):
+    import logging
+    import trainair_karoo_export as module
+
+    class FailingAsyncClient:
+        def __init__(self, *, headers=None, timeout=None):
+            self.headers = headers
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+    class FailingStreamContext:
+        async def __aenter__(self):
+            raise RuntimeError("transport blew up real-test-bearer-token Authorization: Bearer real-test-bearer-token")
+
+        async def __aexit__(self, *_args):
+            return False
+
+    def failing_streamable(url, **kwargs):
+        return FailingStreamContext()
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", FailingAsyncClient)
+    monkeypatch.setattr(module, "streamable_http_client", failing_streamable)
+    monkeypatch.setattr(module, "ClientSession", object)
+    adapter = KarooMCPAdapter(KarooMCPConfig(url="http://karoo-mcp.test:3001/mcp", api_key="real-test-bearer-token"))
+    with caplog.at_level(logging.DEBUG):
+        with pytest.raises(KarooMCPError) as error:
+            adapter.auth_status()
+        assert error.value.code == "KAROO_MCP_ERROR"
+        assert error.value.__cause__ is None
+        assert "real-test-bearer-token" not in str(error.value)
+        with pytest.raises(KarooOutcomeUnknown) as create_error:
+            adapter.create_workout(workout={"name": "n", "steps": []}, planned_date="2027-01-05")
+        assert create_error.value.outcome_unknown is True
+        assert create_error.value.__cause__ is None
+        assert "real-test-bearer-token" not in str(create_error.value)
+    assert "real-test-bearer-token" not in caplog.text
+
+
+def test_mcp_dependency_lower_bound_exposes_streamable_http_client():
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dependencies = data["project"]["dependencies"]
+    assert "mcp>=1.24,<2" in dependencies
+    from mcp.client.streamable_http import streamable_http_client
+    assert callable(streamable_http_client)
+
+
+def test_mapping_rejects_ambiguous_links_unconfirmed_provenance_actionability_and_text_limits(harness):
+    context = _schedule_and_generate(harness)
+    plan, version, generation = _source_only(context)
+    confirmed = _confirmed_for(context)
+    workout_id = context["workout_id"]
+
+    def call(p=plan, v=version, g=generation, placements=confirmed):
+        return build_karoo_export_review(
+            plan=p, version=v, generation=g, workout_id=workout_id, confirmed_placements=placements
+        )
+
+    # Multi-step exact steady mapping preserves each duration/target exactly.
+    multi = deepcopy(generation)
+    out = multi["engine_output"]
+    workout = next(item for item in out["workouts"] if item["workout_id"] == workout_id)
+    session = next(item for item in out["sessions"] if item["workout_id"] == workout_id)
+    total = session["duration_minutes"] * 60
+    workout["steps"] = [
+        {"order": 1, "step_type": "synthetic_steady", "duration_seconds": total // 2,
+         "target": {"power_ftp_fraction": 0.75}},
+        {"order": 2, "step_type": "synthetic_steady", "duration_seconds": total - total // 2,
+         "target": {"power_ftp_fraction": 0.91}},
+    ]
+    multi_review = call(g=multi)
+    assert multi_review["converted_steps"] == [
+        {"type": "steady", "duration_seconds": total // 2, "power": 0.75},
+        {"type": "steady", "duration_seconds": total - total // 2, "power": 0.91},
+    ]
+
+    # Duplicate session/workout links are ambiguous.
+    duplicate = deepcopy(generation)
+    duplicate["engine_output"]["sessions"].append(deepcopy(duplicate["engine_output"]["sessions"][0]))
+    with pytest.raises(KarooMappingError) as error:
+        call(g=duplicate)
+    assert error.value.code == "AMBIGUOUS_SESSION_WORKOUT_LINK"
+    missing_session = deepcopy(generation)
+    missing_session["engine_output"]["sessions"] = [
+        item for item in missing_session["engine_output"]["sessions"] if item["workout_id"] != workout_id
+    ]
+    with pytest.raises(KarooMappingError) as error:
+        call(g=missing_session)
+    assert error.value.code == "AMBIGUOUS_SESSION_WORKOUT_LINK"
+
+    # Unconfirmed placement, provenance/actionability/non-generated gates.
+    with pytest.raises(KarooMappingError) as error:
+        call(placements=[])
+    assert error.value.code == "SESSION_NOT_CONFIRMED"
+    actionable = deepcopy(generation)
+    actionable["actionability_assessment"]["actionable"] = True
+    with pytest.raises(KarooMappingError) as error:
+        call(g=actionable)
+    assert error.value.code == "DRAFT_NOT_NON_ACTIONABLE"
+    blocked = deepcopy(generation)
+    blocked["engine_output"]["status"] = "blocked"
+    with pytest.raises(KarooMappingError) as error:
+        call(g=blocked)
+    assert error.value.code == "GENERATION_NOT_GENERATED"
+    not_synthetic = deepcopy(generation)
+    not_synthetic["engine_output"]["synthetic"] = False
+    with pytest.raises(KarooMappingError) as error:
+        call(g=not_synthetic)
+    assert error.value.code == "DRAFT_PROVENANCE_MISSING"
+
+    # XML/FIT text limits fail closed rather than truncate/mutate silently.
+    bad_xml = deepcopy(generation)
+    bad_xml_workout = next(
+        item for item in bad_xml["engine_output"]["workouts"] if item["workout_id"] == workout_id
+    )
+    bad_xml_workout["name"] = "bad\x00name"
+    with pytest.raises(KarooMappingError) as error:
+        call(g=bad_xml)
+    assert error.value.code == "KAROO_WORKOUT_NAME_INVALID"
+    overlong_name = deepcopy(generation)
+    next(
+        item for item in overlong_name["engine_output"]["workouts"] if item["workout_id"] == workout_id
+    )["name"] = "x" * 201
+    with pytest.raises(KarooMappingError) as error:
+        call(g=overlong_name)
+    assert error.value.code == "KAROO_TEXT_TOO_LONG"
+    overlong_ids_plan, overlong_ids_version, overlong_ids_generation = _source_only(context)
+    long_plan_id = "p" * 260
+    overlong_ids_plan["plan_id"] = long_plan_id
+    overlong_ids_version["plan_id"] = long_plan_id
+    overlong_ids_generation["plan_id"] = long_plan_id
+    with pytest.raises(KarooMappingError) as error:
+        call(p=overlong_ids_plan, v=overlong_ids_version, g=overlong_ids_generation)
+    assert error.value.code == "KAROO_TEXT_TOO_LONG"
 
 
 def test_config_validation_and_environment_loading_never_expose_secret(monkeypatch):

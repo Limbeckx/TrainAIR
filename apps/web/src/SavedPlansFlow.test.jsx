@@ -280,6 +280,7 @@ function createMockApi({
     feedbackConflicts,
     versionGenerations: { 1: [], 2: [] },
     generationCounter: 0,
+    karooExports: [],
     failGeneration: generationFailures,
     generationConflicts,
   };
@@ -609,6 +610,128 @@ function createMockApi({
         session_feedback: state.currentFeedback,
         latest_generation: latest,
         generation: latest,
+      });
+    }
+    if (url === '/api/karoo/auth-status' && method === 'GET') {
+      return response(200, { configured: true, authorized: true, expires_at: null });
+    }
+    const karooPreviewMatch = url.match(/^\/api\/plans\/plan-1\/versions\/(\d+)\/workouts\/([^/]+)\/karoo-export-preview$/);
+    if (karooPreviewMatch && method === 'GET') {
+      const versionNumber = Number(karooPreviewMatch[1]);
+      const workoutId = decodeURIComponent(karooPreviewMatch[2]);
+      const latest = latestGenerationFor(state.currentVersion, state.currentPlan);
+      const workout = latest?.engine_output?.workouts?.find((item) => item.workout_id === workoutId);
+      const session = latest?.engine_output?.sessions?.find((item) => item.workout_id === workoutId);
+      if (!workout || !session) return response(404, { error: 'not_found' });
+      const convertedSteps = workout.steps.map((step) => ({
+        type: 'steady',
+        duration_seconds: step.duration_seconds,
+        power: step.target.power_ftp_fraction,
+      }));
+      const karooWorkout = {
+        name: `${workout.name} [draft/test-only]`,
+        description: `TrainAIR draft/test-only (synthetic, non-actionable). p=plan-1 v=${versionNumber} g=${latest.generation_id} s=${session.session_key} w=${workoutId}`,
+        author: 'TrainAIR local prototype',
+        steps: convertedSteps,
+      };
+      const preview = {
+        plan_id: 'plan-1',
+        plan_version_id: state.currentVersion.version_id,
+        plan_version_number: versionNumber,
+        generation_id: latest.generation_id,
+        generation_input_hash: latest.input_hash,
+        rider_id: RIDER_ID,
+        session_key: session.session_key,
+        session_id: session.session_id,
+        workout_id: workoutId,
+        planned_date: session.scheduled_date,
+        source_workout_name: workout.name,
+        workout_name: karooWorkout.name,
+        workout_description: karooWorkout.description,
+        workout_author: karooWorkout.author,
+        source_steps: workout.steps,
+        converted_steps: convertedSteps,
+        karoo_workout: karooWorkout,
+        karoo_create_arguments: {
+          workout: karooWorkout,
+          planned_date: session.scheduled_date,
+          confirm: true,
+        },
+        provenance: { draft: true, synthetic: true, test_only: true },
+        source_hash: 'mock-source-hash',
+      };
+      const lastKnown = state.karooExports.find((item) => item.workout_id === workoutId) || null;
+      return response(200, { preview, last_known_export: lastKnown });
+    }
+    const karooExportMatch = url.match(/^\/api\/plans\/plan-1\/versions\/(\d+)\/workouts\/([^/]+)\/karoo-export$/);
+    if (karooExportMatch && method === 'POST') {
+      state.requests.push({ url, body });
+      const workoutId = decodeURIComponent(karooExportMatch[2]);
+      const latest = latestGenerationFor(state.currentVersion, state.currentPlan);
+      const existing = state.karooExports.find(
+        (item) => item.workout_id === workoutId && item.source_hash === body.source_hash,
+      );
+      if (existing) {
+        return response(200, {
+          plan: state.currentPlan,
+          current_version: state.currentVersion,
+          latest_generation: latest,
+          karoo_exports: state.karooExports,
+          export: existing,
+          idempotent_replay: true,
+        });
+      }
+      if (body.confirm !== true) return response(422, { error: 'CONFIRMATION_REQUIRED' });
+      if (body.source_hash !== 'mock-source-hash') return response(409, { error: 'SOURCE_HASH_MISMATCH' });
+      if (body.expected_revision !== state.currentPlan.revision) return response(409, { error: 'conflict' });
+      if (Object.keys(body).some((key) => !['expected_revision', 'source_hash', 'confirm'].includes(key))) {
+        return response(400, { error: 'invalid_request_shape' });
+      }
+      const previewResponse = await fetchMock(`/api/plans/plan-1/versions/1/workouts/${workoutId}/karoo-export-preview`, { method: 'GET' });
+      const previewPayload = await previewResponse.json();
+      const now = '2027-01-02T10:55:00.000Z';
+      const record = {
+        export_id: 'export-1',
+        plan_id: 'plan-1',
+        version_id: state.currentVersion.version_id,
+        version_number: state.currentVersion.version_number,
+        generation_id: latest.generation_id,
+        rider_id: RIDER_ID,
+        session_key: previewPayload.preview.session_key,
+        session_id: previewPayload.preview.session_id,
+        workout_id: workoutId,
+        source_hash: body.source_hash,
+        reviewed_payload: previewPayload.preview.karoo_workout,
+        planned_date: previewPayload.preview.planned_date,
+        provenance: { draft: true, synthetic: true, test_only: true },
+        status: 'staged',
+        confirmed_at: now,
+        confirmed_revision: state.currentPlan.revision,
+        hammerhead_workout_id: 'hh-workout-123',
+        receipt: { id: 'hh-workout-123' },
+        error_code: null,
+        error_message: null,
+        created_at: now,
+        updated_at: now,
+        last_known_state: true,
+        synchronized: false,
+        matches_current_source: true,
+      };
+      state.karooExports = [record, ...state.karooExports];
+      const plan = {
+        ...state.currentPlan,
+        revision: state.currentPlan.revision + 1,
+        updated_at: now,
+      };
+      state.currentPlan = plan;
+      state.plans = [plan];
+      return response(200, {
+        plan,
+        current_version: state.currentVersion,
+        latest_generation: latest,
+        karoo_exports: state.karooExports,
+        export: record,
+        idempotent_replay: false,
       });
     }
     if (url === '/api/plans' && method === 'GET') {
@@ -1164,6 +1287,49 @@ describe('Saved plans, resume and version history', () => {
     expect(screen.queryByTestId('generation-stale')).not.toBeInTheDocument();
     expect(within(screen.getByTestId('candidate-card-alt-a-tue')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
     expect(within(screen.getByTestId('candidate-card-alt-b-thu')).queryByLabelText('Generated draft workout')).not.toBeInTheDocument();
+  });
+
+  it('opens Karoo review from an eligible generated draft and sends only after explicit confirmation', async () => {
+    const user = userEvent.setup();
+    const { state } = createMockApi();
+    window.localStorage.setItem('trainair.lastPlanId', 'plan-1');
+    render(<OnboardingFlow />);
+    expect(await screen.findByRole('heading', { name: /scheduling calendar/i })).toBeInTheDocument();
+    expect(await screen.findAllByTestId(/^candidate-card-/)).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: /choose option 2027-01-04/i }));
+    const confirmedCard = await screen.findByTestId('candidate-card-alt-a-mon');
+    await within(confirmedCard).findByText('confirmed');
+    await user.click(screen.getByRole('button', { name: /^generate draft$/i }));
+    expect(await screen.findByText('Draft saved')).toBeInTheDocument();
+    const generatedCard = screen.getByTestId('candidate-card-alt-a-mon');
+    const expectedRevision = state.currentPlan.revision;
+    await user.click(within(generatedCard).getByRole('button', { name: /review and send to karoo/i }));
+    const review = await screen.findByTestId('karoo-export-review');
+    expect(await screen.findByTestId('karoo-export-status')).toHaveTextContent(/Ready — review the exact workout and confirm/i);
+    expect(within(review).getByText(/Generated draft \/ test-only workout — synthetic and non-actionable/i)).toBeInTheDocument();
+    expect(within(review).getByTestId('karoo-payload')).toHaveTextContent('"power": 0.655');
+    expect(within(review).getByTestId('karoo-payload')).toHaveTextContent('"planned_date": "2027-01-04"');
+    const confirmButton = screen.getByRole('button', { name: /Confirm and send to Karoo/i });
+    expect(confirmButton).toBeDisabled();
+    expect(state.requests.filter((item) => item.url.endsWith('/karoo-export'))).toHaveLength(0);
+    await user.click(screen.getByRole('checkbox', { name: /explicitly confirm sending this one workout/i }));
+    await user.click(confirmButton);
+    expect(await screen.findByTestId('karoo-staged-success')).toHaveTextContent(
+      'Staged on Karoo. Open Workouts on your Karoo and start it when ready.',
+    );
+    const exportRequests = state.requests.filter((item) => item.url.endsWith('/karoo-export'));
+    expect(exportRequests).toHaveLength(1);
+    expect(Object.keys(exportRequests[0].body).sort()).toEqual(['confirm', 'expected_revision', 'source_hash']);
+    expect(exportRequests[0].body).toEqual({
+      expected_revision: expectedRevision,
+      source_hash: 'mock-source-hash',
+      confirm: true,
+    });
+    expect(within(generatedCard).getByLabelText(/status$/i)).toHaveValue('scheduled');
+    expect(within(generatedCard).getByTestId(/^karoo-last-known-/)).toHaveTextContent(
+      'Last known export state: staged on Karoo.',
+    );
+    expect(within(review).getByTestId('karoo-last-known')).toHaveTextContent('not a live synchronization check');
   });
 
   it('generates a draft after confirming all calendar placements and keeps confirmed cards visible', async () => {

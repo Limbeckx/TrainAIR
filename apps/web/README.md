@@ -100,7 +100,7 @@ Wheel builds package contract schemas/examples, rule schemas/fixtures, engine fi
 migrations 001-005 under `trainair_resources`. The sdist carries the canonical resource files under
 `docs/` and `migrations/` and stages the resource subsets into `trainair_resources` when a wheel is
 built. `pyproject.toml` includes every application module (including `trainair_karoo_export`) and
-declares the official `mcp` (1.x) / `httpx` dependencies; `setup.py`/`MANIFEST.in` perform
+declares the official `mcp>=1.24,<2` / `httpx` dependencies; `setup.py`/`MANIFEST.in` perform
 build-time staging without duplicating resources in Git.
 
 From the repository root, create the Python environment and run migrations explicitly:

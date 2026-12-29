@@ -809,14 +809,21 @@ class KarooMCPAdapter:
                     status_code=502,
                 )
             try:
-                if not math.isfinite(float(expires_at)):
-                    raise ValueError
+                expiry_value = float(expires_at)
             except (OverflowError, ValueError) as error:
                 raise KarooMCPError(
                     "KarooMCP returned malformed authorization status.",
                     code="KAROO_MALFORMED_RESPONSE",
                     status_code=502,
                 ) from error
+            # Bound to a plausible epoch-seconds range that JavaScript Date can
+            # format safely; reject NaN/Infinity/absurd values before returning.
+            if not math.isfinite(expiry_value) or expiry_value < 0 or expiry_value > 253_402_300_799:
+                raise KarooMCPError(
+                    "KarooMCP returned malformed authorization status.",
+                    code="KAROO_MALFORMED_RESPONSE",
+                    status_code=502,
+                )
         return {"configured": True, "authorized": authorized, "expires_at": expires_at}
 
     def authorization_url(self) -> dict[str, Any]:

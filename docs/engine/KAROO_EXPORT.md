@@ -80,8 +80,9 @@ and any direct Hammerhead REST call.
 
 - `src/trainair_karoo_export.py` — device-independent KarooMCP export adapter and pure mapping.
   Uses the official Python MCP client (`mcp.ClientSession` and
-  `mcp.client.streamable_http.streamable_http_client`) over Streamable HTTP, with `httpx` for
-  the bearer-authorized HTTP client. It performs MCP initialization, tool discovery/schema
+  `mcp.client.streamable_http.streamable_http_client`, declared as `mcp>=1.24,<2` because that
+  is the first release exposing this Streamable HTTP client name) over Streamable HTTP, with
+  `httpx` for the bearer-authorized HTTP client. It performs MCP initialization, tool discovery/schema
   validation, one supported tool call, and safe response parsing. There is no hand-rolled
   JSON-RPC. The pure engine has no Karoo dependency.
 - `src/trainair_plans.py` — application service methods for auth status/URL, preview, and
@@ -263,20 +264,22 @@ updates for 005 and packaging smoke checks. Coverage includes:
 - missing/false confirmation and client payload tampering;
 - stale revision, stale generation, read-only/historical version, cross-rider ownership;
 - MCP initialization, tool discovery/schema checks (including the actual KarooMCP 01444a1 tool
-  schema snapshot fixture), structured/text/malformed responses;
+  schema snapshot fixture), default official-client transport bearer header, structured/text/
+  malformed responses and sanitized transport errors; bounded auth expiry;
 - authorization status/URL without secret leakage and unconfigured behavior;
 - create success, provider failure, timeout/ambiguous outcome, persisted state, restart
   recovery and exact idempotent replay;
 - migration 004 -> 005 data preservation and clean-wheel resource migration 001–005;
-- review UI content, explicit confirmation, staged wording, failed/unknown/auth/last-known
-  states.
+- review UI content, explicit confirmation, staged wording, failed/unknown/auth/configured-false/
+  expiry-guard/network-error/replay/last-known states, and PlanCalendar review/export wiring;
+  multi-step exact steady mapping and XML/FIT length/ambiguous-link/provenance rejection tests.
 
-Local verification evidence on the initial implementation head (before PR CI/review):
+Local verification evidence after fixing the exact-head review findings:
 
 - `env -u PYTHONPATH .../python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q`
-  -> **371 passed** (existing 335 Python/contract tests preserved, plus 36 Karoo export tests)
-- `cd apps/web && npm test -- --run` -> **43 passed in 5 files** (existing 37 web tests preserved,
-  plus 6 Karoo review UI tests)
+  -> **375 passed** (existing 335 Python/contract tests preserved, plus 40 Karoo export tests)
+- `cd apps/web && npm test -- --run` -> **49 passed in 5 files** (existing 37 web tests preserved,
+  plus 12 Karoo review UI tests including PlanCalendar wiring)
 - `cd apps/web && npm run build` -> Vite production build succeeded, 35 modules transformed
 - `git diff --check` -> clean
 - Clean wheel build + clean virtual environment install outside the checkout with `PYTHONPATH`

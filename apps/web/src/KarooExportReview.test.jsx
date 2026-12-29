@@ -103,7 +103,7 @@ function makeExport(overrides = {}) {
   };
 }
 
-function installFetch({ auth = { configured: true, authorized: true, expires_at: null }, preview = makePreview(), exportResponse = makeExport(), previewReject = null, authUrl = { configured: true, authorization_url: 'https://api.hammerhead.io/v1/auth/oauth/authorize?state=x', redirect_uri: 'http://127.0.0.1:3001/oauth/callback' } } = {}) {
+function installFetch({ auth = { configured: true, authorized: true, expires_at: null }, preview = makePreview(), exportResponse = makeExport(), previewReject = null, exportReject = null, exportError = null, authUrl = { configured: true, authorization_url: 'https://api.hammerhead.io/v1/auth/oauth/authorize?state=x', redirect_uri: 'http://127.0.0.1:3001/oauth/callback' } } = {}) {
   const fetchMock = vi.fn(async (url, options = {}) => {
     const method = options.method || 'GET';
     if (url === '/api/karoo/auth-status') return { ok: true, json: async () => auth };
@@ -113,6 +113,14 @@ function installFetch({ auth = { configured: true, authorized: true, expires_at:
       return { ok: true, json: async () => preview };
     }
     if (url.endsWith('/karoo-export') && method === 'POST') {
+      if (exportReject) throw exportReject;
+      if (exportError) {
+        return {
+          ok: false,
+          status: exportError.status,
+          json: async () => exportError.body,
+        };
+      }
       return { ok: true, json: async () => exportResponse };
     }
     return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
@@ -197,7 +205,7 @@ describe('Karoo export review UI', () => {
     await user.click(screen.getByRole('button', { name: /Get authorization link/i }));
     const link = await screen.findByRole('link', { name: /Open Karoo authorization/i });
     expect(link).toHaveAttribute('href', 'https://api.hammerhead.io/v1/auth/oauth/authorize?state=x');
-    expect(document.body.textContent).not.toContain('bearer');
+    expect(document.body.textContent).not.toMatch(/Bearer\s+[A-Za-z0-9]/);
   });
 
   it('shows last-known export state without claiming synchronization and blocks resend', async () => {
@@ -270,5 +278,76 @@ describe('Karoo export review UI', () => {
     renderReview();
     expect(await screen.findByTestId('karoo-export-status')).toHaveTextContent(/Export failed/i);
     expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('shows configured:false state without allowing confirmation or authorization links', async () => {
+    const fetchMock = installFetch({ auth: { configured: false, authorized: false, expires_at: null } });
+    renderReview();
+    await waitReady();
+    expect(screen.getByTestId('karoo-auth-state')).toHaveTextContent(/Not configured/i);
+    expect(screen.getByRole('checkbox', { name: /explicitly confirm/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Confirm and send to Karoo/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Get authorization link/i })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/karoo/authorization-url')).toBe(false);
+    expect(document.body.textContent).not.toMatch(/Bearer\s+[A-Za-z0-9]/);
+  });
+
+  it('safely renders an out-of-range authorization expiry without crashing', async () => {
+    installFetch({ auth: { configured: true, authorized: true, expires_at: 1e20 } });
+    renderReview();
+    await waitReady();
+    expect(screen.getByTestId('karoo-auth-state')).toHaveTextContent('Authorized.');
+    expect(screen.getByRole('checkbox', { name: /explicitly confirm/i })).toBeEnabled();
+  });
+
+  it('marks a network error during export as unknown without automatic retry', async () => {
+    const fetchMock = installFetch({ exportReject: new TypeError('network down') });
+    const onExported = vi.fn();
+    const user = userEvent.setup();
+    renderReview({ onExported });
+    await waitReady();
+    await user.click(screen.getByRole('checkbox', { name: /explicitly confirm/i }));
+    await user.click(screen.getByRole('button', { name: /Confirm and send to Karoo/i }));
+    expect(await screen.findByTestId('karoo-export-status')).toHaveTextContent(/Outcome unknown/i);
+    expect(screen.getByTestId('karoo-export-status')).toHaveTextContent(/check Hammerhead on your Karoo before retrying/i);
+    expect(screen.getByTestId('karoo-export-status')).toHaveTextContent(/No automatic retry was attempted/i);
+    expect(screen.getByTestId('karoo-export-review')).toHaveAttribute('data-state', 'unknown');
+    expect(fetchMock.mock.calls.filter(([url, options]) => url.endsWith('/karoo-export') && options?.method === 'POST')).toHaveLength(1);
+    expect(onExported).not.toHaveBeenCalled();
+  });
+
+  it('shows a safe failed state for a stale/hash API rejection without claiming staging', async () => {
+    installFetch({
+      exportError: {
+        status: 409,
+        body: { error: 'SOURCE_HASH_MISMATCH', message: 'The reviewed workout source hash does not match the current generated draft.' },
+      },
+    });
+    const user = userEvent.setup();
+    renderReview();
+    await waitReady();
+    await user.click(screen.getByRole('checkbox', { name: /explicitly confirm/i }));
+    await user.click(screen.getByRole('button', { name: /Confirm and send to Karoo/i }));
+    expect(await screen.findByTestId('karoo-export-status')).toHaveTextContent(/Export failed/i);
+    expect(screen.getByTestId('karoo-export-status')).toHaveTextContent(/source hash does not match/i);
+    expect(screen.queryByTestId('karoo-staged-success')).not.toBeInTheDocument();
+    expect(screen.getByTestId('karoo-export-review')).toHaveAttribute('data-state', 'failed');
+  });
+
+  it('shows staged last-known state when the server reports an idempotent replay', async () => {
+    const fetchMock = installFetch({
+      exportResponse: { ...makeExport(), idempotent_replay: true },
+    });
+    const onExported = vi.fn();
+    const user = userEvent.setup();
+    renderReview({ onExported });
+    await waitReady();
+    await user.click(screen.getByRole('checkbox', { name: /explicitly confirm/i }));
+    await user.click(screen.getByRole('button', { name: /Confirm and send to Karoo/i }));
+    expect(await screen.findByTestId('karoo-staged-success')).toHaveTextContent(
+      'Staged on Karoo. Open Workouts on your Karoo and start it when ready.',
+    );
+    expect(fetchMock.mock.calls.filter(([url, options]) => url.endsWith('/karoo-export') && options?.method === 'POST')).toHaveLength(1);
+    expect(onExported).toHaveBeenCalledTimes(1);
   });
 });
