@@ -83,11 +83,12 @@ repeatable. Migration 003 preserves existing populated databases; migration 004 
 `plan_generations` records for draft generations.
 
 Wheel builds package contract schemas/examples, rule schemas/fixtures, engine fixtures, and
-migrations under `trainair_resources`. The sdist carries the canonical `docs/` and `migrations/` trees
-and stages them into `trainair_resources` when a wheel is built. Runtime loaders read the installed
-package resources with `importlib.resources`; source checkouts fall back to the repository `docs/`
-and `migrations/` paths. `pyproject.toml` includes every application module, and
-`setup.py`/`MANIFEST.in` perform build-time staging without duplicating resources in Git.
+migrations under `trainair_resources`. The sdist carries the canonical resource files under `docs/`
+and `migrations/` and stages the resource subsets into `trainair_resources` when a wheel is built.
+Runtime loaders read the installed package resources with `importlib.resources`; source checkouts
+fall back to the repository `docs/` and `migrations/` paths. `pyproject.toml` includes every
+application module, and `setup.py`/`MANIFEST.in` perform build-time staging without duplicating
+resources in Git.
 
 From the repository root, create the Python environment and run migrations explicitly:
 
