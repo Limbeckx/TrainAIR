@@ -61,9 +61,9 @@ Every executable stub in this repository is registered below. None is production
   stored as append-only prototype records whose engine output is synthetic/test-only and
   non-actionable, not an approved training plan; runtime `ready_for_engine` and production numeric
   rules remain gated, and there is no activity import/matching, automatic completion, training-load,
-  progression or adaptation behavior. Draft generations become stale after scheduling-decision
-  changes, not after status/RPE feedback alone; earlier versions and their generations are
-  read-only.
+  progression or automatic/production adaptation behavior. Draft generations become stale after
+  scheduling-decision changes, not after status/RPE feedback alone; earlier versions and their
+  generations are read-only.
 - **Intended replacement:** reviewed rider-scoped production persistence with authentication,
   authorization, encryption, retention/deletion, backup/monitoring and audit controls before real
   rider data or hosted use.

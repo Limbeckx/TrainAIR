@@ -15,9 +15,9 @@ Draft V1 data contracts for the cycling training app. These remain **schema and 
   and structured training experience follow-up, section 8.4 saved plans/version history, section 8.5
   manual session status and RPE, and section 8.6 draft generation from confirmed placements).
   The document-control table in the DOCX currently lists entries through version 2.4 as “Current
-  working draft” while the header and section 8.6 identify version 2.5; this source-format
-  inconsistency is recorded in the current documentation-cleanup PR and does not change any
-  requirement interpretation.
+  working draft”; its document header identifies version 2.5 and section 8.6 is present. This
+  source-format inconsistency is recorded in the current documentation-cleanup PR and does not
+  change any requirement interpretation.
 - `docs/user-stories/Cycling_Training_App_User_Stories_v1.md`: supplied user stories,
   version 1.0 dated 26 December 2026.
 - TrainAIR issues #1–#45: matching issue copies of the user stories.
