@@ -1,10 +1,13 @@
 # Real-user 8-week raise_ftp pilot readiness
 
-**Status:** docs-only readiness plan for Eyup’s review. **No approval is claimed
-or granted by this document, no feature is implemented, no production rule or
-actionable output is activated, and no real rider or health data has been
-collected.** Every checklist item below starts **unchecked/pending**. This
-document does not close issues or weaken any safeguard.
+**Status:** readiness plan for Eyup’s review. **No approval is claimed or
+granted by this document, no production rule or actionable output is
+activated, and no real rider or health data has been collected.** The local
+single-rider prototype now includes SQLite persistence/version history, manual
+session status/RPE, and confirmed-placement draft generation, but those are
+prototype/test-only capabilities; every checklist item below remains
+**unchecked/pending**. This document does not close issues or weaken any
+safeguard.
 
 ## 1. Target pilot and recommendation
 
@@ -24,13 +27,21 @@ riders**, using the existing 8-week prototype slice only, with:
   actionability activation, never from synthetic/test-only output; and
 - an approved support, safety-escalation, withdrawal, and deletion process.
 
-**Current repository reality:** the pure engine still ignores
+**Current repository reality:** the local single-rider prototype has SQLite
+persistence with numbered migrations (through migration 004), retained saved-plan
+version history, manual session status/RPE for confirmed placements, and
+confirmed-placement resolved-slot draft generation through `ValidatedEngine`.
+Contract schemas/examples, rule schemas/fixtures, engine fixtures, and migrations
+are packaged in the installed Python wheel under `trainair_resources`. These are
+prototype capabilities only: generated drafts remain synthetic/test-only and
+non-actionable; the pure engine's legacy path still ignores
 `engine-input.availability` and schedules from fixed synthetic plan dates; the
 production draft rule set is unresolved/blocked; application scheduling is
 restricted to synthetic-only mechanics; runtime `ready_for_engine` is
 intentionally unreachable; `AVAILABILITY_UNMAPPED` and `SAFETY_SCREENING_OPEN`
 still block actionable output; actionability activation states are intentionally
-empty; and no production authentication, persistence, or rider-facing
+empty; and no production authentication, hosted persistence, encryption or
+retention approval, numeric training rules, or rider-facing
 consent/conflict/safety flow is implemented. **The pilot cannot produce an
 actionable plan today.**
 
@@ -607,10 +618,11 @@ mapping is explicit in the item text and in the gate-to-blocker map below.
   training rule, assessment protocol, clinical wording, privacy/legal position,
   authentication provider, database, or UI implementation, and does not claim
   that external validation has occurred.
-- Existing active application contracts (`planning-request` 0.4.0, `engine-input` 0.2.0-draft,
-  `scheduling-result` 0.2.0) and synthetic-only scheduling mechanics remain as
-  merged; no new code, rule, fixture, actionability activation, or real rider
-  data is added by this readiness document.
+- Existing active application contracts (`planning-request` 0.4.0, `engine-input` 0.3.0-draft,
+  `scheduling-result` 0.2.0, `saved-plan` 0.1.0, `plan-version` 0.1.0, `session-feedback` 0.1.0)
+  and synthetic-only scheduling/draft-generation mechanics remain as merged; no new production
+  numeric rule, actionable output, actionability activation, or real rider data is approved by
+  this readiness document.
 - Any future implementation that resolves a blocker must be reviewed separately
   with its own tests/evidence and must preserve all existing fail-closed
   safeguards.
