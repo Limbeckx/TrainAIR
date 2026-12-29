@@ -105,10 +105,10 @@ function feedbackForIdentity(feedbackList, identity) {
 }
 
 const LAST_KNOWN_EXPORT_LABELS = {
-  sending: 'send outcome not yet recorded',
+  sending: 'sending — outcome not yet recorded',
   staged: 'staged on Karoo',
-  failed: 'failed',
-  unknown: 'outcome unknown — check Hammerhead',
+  failed: 'failed — review for explicit retry',
+  unknown: 'outcome unknown — check Hammerhead/Karoo before manual reconciliation',
 };
 
 function latestExportForWorkout(exports, workoutId, generationId) {

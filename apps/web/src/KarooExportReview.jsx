@@ -4,7 +4,11 @@ import {
   getKarooAuthStatus,
   getKarooAuthorizationUrl,
   previewKarooExport,
+  retryKarooWorkout,
 } from './pilotApi';
+
+const MANUAL_RECONCILIATION_GUIDANCE =
+  'Outcome unknown. The workout may have been staged; check Hammerhead/Karoo before manual reconciliation. No automatic retry was attempted.';
 
 const STATE_LABELS = {
   idle: 'Idle — review not loaded.',
@@ -13,14 +17,14 @@ const STATE_LABELS = {
   sending: 'Sending the confirmed workout to Karoo…',
   staged: 'Staged on Karoo. Open Workouts on your Karoo and start it when ready.',
   failed: 'Export failed.',
-  unknown: 'Outcome unknown. The workout may have been staged; check Hammerhead on your Karoo before retrying. No automatic retry was attempted.',
+  unknown: MANUAL_RECONCILIATION_GUIDANCE,
 };
 
 const EXPORT_STATE_LABELS = {
-  sending: 'Sending (outcome not yet recorded)',
-  staged: 'Staged on Karoo (last known state)',
-  failed: 'Failed (last known state)',
-  unknown: 'Unknown outcome (last known state)',
+  sending: 'Sending — last known export state',
+  staged: 'Staged on Karoo — last known export state',
+  failed: 'Failed — last known export state',
+  unknown: 'Unknown outcome — last known export state',
 };
 
 function exactNumber(value) {
@@ -51,10 +55,12 @@ function lastKnownMessage(record) {
     return record.error_message || 'KarooMCP reported that the workout could not be staged.';
   }
   if (record.status === 'unknown') {
-    return record.error_message
-      || 'Outcome unknown. The workout may have been staged; check Hammerhead on your Karoo before retrying. No automatic retry was attempted.';
+    return MANUAL_RECONCILIATION_GUIDANCE;
   }
-  return 'A send attempt is recorded but no final outcome is known.';
+  if (record.status === 'sending') {
+    return 'A send attempt is recorded as in flight — last known export state; no automatic retry was attempted.';
+  }
+  return 'A send attempt is recorded but no final outcome is known — last known export state.';
 }
 
 export function KarooExportReview({
@@ -73,6 +79,7 @@ export function KarooExportReview({
   const [preview, setPreview] = useState(null);
   const [lastKnown, setLastKnown] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [retryConfirmed, setRetryConfirmed] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [loadNonce, setLoadNonce] = useState(0);
 
@@ -85,6 +92,7 @@ export function KarooExportReview({
     setAuthStatus(null);
     setAuthUrl('');
     setConfirmed(false);
+    setRetryConfirmed(false);
     Promise.all([
       getKarooAuthStatus(),
       previewKarooExport(planId, versionNumber, workout?.workout_id),
@@ -131,6 +139,30 @@ export function KarooExportReview({
     }
   }
 
+  function applyExportOutcome(payload, record) {
+    setLastKnown(record);
+    setConfirmed(false);
+    setRetryConfirmed(false);
+    onExported(payload, record);
+    if (record.status === 'staged') {
+      setStatus('staged');
+    } else if (record.status === 'unknown') {
+      setErrorMessage(MANUAL_RECONCILIATION_GUIDANCE);
+      setStatus('unknown');
+    } else if (record.status === 'failed') {
+      setErrorMessage(record.error_message || 'KarooMCP reported that the workout could not be staged.');
+      setStatus('failed');
+    } else {
+      setErrorMessage(MANUAL_RECONCILIATION_GUIDANCE);
+      setStatus('unknown');
+    }
+  }
+
+  function handleNetworkUnknown() {
+    setErrorMessage(MANUAL_RECONCILIATION_GUIDANCE);
+    setStatus('unknown');
+  }
+
   async function confirmAndSend() {
     if (status !== 'ready' || !confirmed || !preview) return;
     setStatus('sending');
@@ -141,29 +173,34 @@ export function KarooExportReview({
         sourceHash: preview.source_hash,
         confirm: true,
       });
-      const record = payload.export;
-      setLastKnown(record);
-      onExported(payload, record);
-      if (record.status === 'staged') {
-        setStatus('staged');
-      } else if (record.status === 'unknown') {
-        setErrorMessage(record.error_message || STATE_LABELS.unknown);
-        setStatus('unknown');
-      } else if (record.status === 'failed') {
-        setErrorMessage(record.error_message || 'KarooMCP reported that the workout could not be staged.');
-        setStatus('failed');
-      } else {
-        setStatus('unknown');
-      }
+      applyExportOutcome(payload, payload.export);
     } catch (requestError) {
       if (requestError.code === 'network_error') {
-        setErrorMessage(
-          'Outcome unknown. The request to the local API was interrupted; the workout may have been staged. '
-          + 'Check Hammerhead on your Karoo before retrying. No automatic retry was attempted.',
-        );
-        setStatus('unknown');
+        handleNetworkUnknown();
       } else {
         setErrorMessage(requestError.message || 'Unable to send the workout to Karoo.');
+        setStatus('failed');
+      }
+    }
+  }
+
+  async function confirmAndRetry() {
+    if (!currentFailedExport || !retryConfirmed || !preview || status === 'sending') return;
+    setStatus('sending');
+    setErrorMessage('');
+    try {
+      const payload = await retryKarooWorkout(planId, versionNumber, workout.workout_id, {
+        expectedRevision,
+        sourceHash: preview.source_hash,
+        confirm: true,
+        failedExportId: currentFailedExport.export_id,
+      });
+      applyExportOutcome(payload, payload.export);
+    } catch (requestError) {
+      if (requestError.code === 'network_error') {
+        handleNetworkUnknown();
+      } else {
+        setErrorMessage(requestError.message || 'Unable to retry the workout to Karoo.');
         setStatus('failed');
       }
     }
@@ -172,6 +209,9 @@ export function KarooExportReview({
   const authConfigured = authStatus?.configured !== false;
   const authAuthorized = authStatus?.authorized === true;
   const matchesCurrentSource = Boolean(lastKnown && lastKnown.matches_current_source);
+  const currentFailedExport = matchesCurrentSource && lastKnown?.status === 'failed'
+    ? lastKnown
+    : null;
   const existingBlocksResend = Boolean(
     matchesCurrentSource && ['sending', 'staged', 'unknown', 'failed'].includes(lastKnown.status),
   );
@@ -181,6 +221,13 @@ export function KarooExportReview({
     && authAuthorized
     && confirmed
     && !existingBlocksResend;
+  const canRetry = Boolean(preview)
+    && Boolean(currentFailedExport)
+    && authConfigured
+    && authAuthorized
+    && retryConfirmed
+    && status !== 'sending'
+    && status !== 'checking';
 
   return (
     <section
@@ -331,6 +378,12 @@ export function KarooExportReview({
               {lastKnown.error_code && (
                 <p className="helper">Safe error code: {lastKnown.error_code}</p>
               )}
+              {lastKnown.attempt_number && (
+                <p className="helper" data-testid="karoo-last-known-attempt">
+                  Attempt {lastKnown.attempt_number}
+                  {lastKnown.retry_of_export_id ? ` · explicit retry of ${lastKnown.retry_of_export_id}` : ''}
+                </p>
+              )}
             </section>
           )}
 
@@ -344,12 +397,45 @@ export function KarooExportReview({
             </div>
           )}
 
-          {status === 'ready' && (
+          {(status === 'ready' || (status === 'failed' && currentFailedExport)) && (
             <div className="karoo-confirmation">
-              {existingBlocksResend ? (
-                <p className="field-warning">
-                  An export for this exact reviewed draft already exists ({lastKnown?.status}). No second
-                  remote create will be sent; check the last known export state above.
+              {currentFailedExport ? (
+                <>
+                  <p className="field-warning" data-testid="karoo-retry-warning">
+                    The last known export state is failed. An explicit retry creates a new export attempt
+                    and keeps previous attempts and receipts; it requires a new confirmation.
+                  </p>
+                  <label htmlFor="karoo-retry-confirm-checkbox">
+                    <input
+                      id="karoo-retry-confirm-checkbox"
+                      type="checkbox"
+                      checked={retryConfirmed}
+                      disabled={!authConfigured || !authAuthorized || status === 'sending'}
+                      onChange={(event) => setRetryConfirmed(event.target.checked)}
+                    />{' '}
+                    I reviewed this failed generated draft/test-only workout and explicitly confirm retrying
+                    this one workout to Karoo.
+                  </label>
+                  <div className="candidate-actions">
+                    <button
+                      type="button"
+                      disabled={!canRetry}
+                      onClick={confirmAndRetry}
+                    >
+                      Confirm retry and send to Karoo
+                    </button>
+                  </div>
+                  {!authAuthorized && (
+                    <p className="helper">Authorization is required before a retry confirmation can be sent.</p>
+                  )}
+                </>
+              ) : existingBlocksResend ? (
+                <p className="field-warning" data-testid="karoo-no-resend">
+                  An export for this exact reviewed draft already exists ({lastKnown?.status} — last known export
+                  state). No second remote create will be sent;{' '}
+                  {lastKnown?.status === 'unknown'
+                    ? 'check Hammerhead/Karoo before manual reconciliation.'
+                    : 'check the last known export state above.'}
                 </p>
               ) : (
                 <>

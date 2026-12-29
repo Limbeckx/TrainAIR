@@ -197,6 +197,38 @@ export async function exportKarooWorkout(
   return payload;
 }
 
+export async function retryKarooWorkout(
+  planId,
+  versionNumber,
+  workoutId,
+  { expectedRevision, sourceHash, confirm = true, failedExportId },
+  fetchImpl = fetch,
+) {
+  const payload = await requestJson(
+    `/api/plans/${encodeURIComponent(planId)}/versions/${encodeURIComponent(versionNumber)}`
+    + `/workouts/${encodeURIComponent(workoutId)}/karoo-export-retry`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expected_revision: expectedRevision,
+        source_hash: sourceHash,
+        confirm,
+        failed_export_id: failedExportId,
+      }),
+    },
+    fetchImpl,
+    STORAGE_NETWORK_ERROR,
+  );
+  if (!payload.export || !payload.plan) {
+    const error = new Error('The local API returned an invalid Karoo export retry response.');
+    error.code = 'invalid_response';
+    error.diagnostics = [];
+    throw error;
+  }
+  return payload;
+}
+
 export async function listSavedPlans(fetchImpl = fetch) {
   const payload = await requestJson('/api/plans', { method: 'GET' }, fetchImpl, STORAGE_NETWORK_ERROR);
   if (!Array.isArray(payload.plans)) {
