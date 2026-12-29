@@ -2,6 +2,9 @@ include pyproject.toml
 include setup.py
 include MANIFEST.in
 recursive-include docs/contracts *.json
+recursive-include docs/contracts/tests *.py *.txt
 recursive-include docs/engine/rules *.json
 recursive-include docs/engine/fixtures *.json
 recursive-include migrations *.sql
+recursive-include scripts *.py
+recursive-include tests *.py

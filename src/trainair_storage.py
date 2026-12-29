@@ -46,7 +46,7 @@ def utc_now() -> str:
 def resolve_db_path(db_path: str | os.PathLike[str] | None = None) -> str:
     value = db_path if db_path is not None else os.environ.get("TRAINAIR_DB_PATH")
     if value is None or str(value).strip() == "":
-        return str(DEFAULT_DB_PATH)
+        return str(Path(DEFAULT_DB_PATH).expanduser().resolve())
     if str(value) == ":memory:":
         return ":memory:"
     return str(Path(value).expanduser().resolve())

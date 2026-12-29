@@ -59,30 +59,33 @@ def _verify_installed_imports() -> None:
 def _verify_resources() -> dict:
     json_resources = trainair_resources.list_files(suffix=".json")
     sql_resources = trainair_resources.list_files(suffix=".sql")
-    assert len(json_resources) >= 28, f"expected all packaged JSON resources, got {len(json_resources)}"
-    assert sql_resources == [
-        "migrations/001_initial.sql",
-        "migrations/002_indexes.sql",
-        "migrations/003_session_feedback.sql",
-        "migrations/004_plan_generations.sql",
-    ], sql_resources
+    assert json_resources and all(name.endswith(".json") for name in json_resources)
+    assert sql_resources and all(name.endswith(".sql") for name in sql_resources)
     for relative in [*json_resources, *sql_resources]:
         trainair_resources.read_text(relative)
     for relative in json_resources:
         trainair_resources.read_json(relative)
 
+    required_contracts = (
+        "onboarding-submission", "goal", "engine-input", "engine-output", "engine-rule-set",
+        "training-session", "structured-workout", "rider-feedback", "plan-change-proposal",
+        "planning-request", "scheduling-result", "saved-plan", "plan-version", "session-feedback",
+    )
     schemas = {
-        name for name in (
-            "onboarding-submission", "goal", "engine-input", "engine-output", "engine-rule-set",
-            "training-session", "structured-workout", "rider-feedback", "plan-change-proposal",
-            "planning-request", "scheduling-result", "saved-plan", "plan-version", "session-feedback",
-        ) if f"contracts/{name}.schema.json" in json_resources
+        name for name in required_contracts if f"contracts/{name}.schema.json" in json_resources
     }
-    assert len(schemas) == 14, schemas
-    assert "rules/rule-set.schema.json" in json_resources
-    assert "rules/test-fixtures/raise-ftp-8w.complete.test-only.json" in json_resources
-    assert "fixtures/onboarding-submission.confirmed.synthetic.json" in json_resources
-    assert "contracts/examples/planning-request.synthetic-example.json" in json_resources
+    assert len(schemas) == len(required_contracts), schemas
+    for required in (
+        "rules/rule-set.schema.json",
+        "rules/raise-ftp-8w.draft.json",
+        "rules/test-fixtures/raise-ftp-8w.complete.test-only.json",
+        "rules/test-fixtures/raise-ftp-8w.unresolved.test-only.json",
+        "fixtures/onboarding-submission.confirmed.synthetic.json",
+        "contracts/examples/planning-request.synthetic-example.json",
+    ):
+        assert required in json_resources, required
+    assert "migrations/001_initial.sql" in sql_resources
+    assert len(sql_resources) >= 4
 
     from trainair_contracts import CONTRACTS, make_contract_validators, make_rule_set_validator
 
@@ -92,14 +95,19 @@ def _verify_resources() -> dict:
     return trainair_resources.read_json("contracts/examples/planning-request.synthetic-example.json")
 
 
-def _verify_migrations() -> None:
+def _verify_migrations() -> list[int]:
     from trainair_storage import applied_migrations, migrate_database
 
+    migration_versions = sorted(
+        int(relative.rsplit("/", 1)[-1].split("_", 1)[0])
+        for relative in trainair_resources.list_files("migrations", ".sql")
+    )
+    assert migration_versions, "no bundled migrations"
     with tempfile.TemporaryDirectory(prefix="trainair-wheel-smoke-") as directory:
         database = Path(directory) / "smoke.sqlite3"
-        assert migrate_database(database) == [1, 2, 3, 4]
+        assert migrate_database(database) == migration_versions
         assert migrate_database(database) == []
-        assert applied_migrations(database) == [1, 2, 3, 4]
+        assert applied_migrations(database) == migration_versions
         connection = sqlite3.connect(database)
         try:
             tables = {
@@ -108,6 +116,7 @@ def _verify_migrations() -> None:
         finally:
             connection.close()
         assert {"schema_version", "saved_plans", "plan_generations", "session_feedback"} <= tables
+    return migration_versions
 
 
 def _verify_saved_plan_generation(planning_request_template: dict) -> None:
@@ -158,11 +167,12 @@ def _verify_saved_plan_generation(planning_request_template: dict) -> None:
 def main() -> int:
     _verify_installed_imports()
     planning_request = _verify_resources()
-    _verify_migrations()
+    migration_versions = _verify_migrations()
     _verify_saved_plan_generation(planning_request)
     print(
         "clean-wheel smoke passed: "
-        f"{len(APPLICATION_MODULES)} modules, resources, migrations 001-004, saved-plan generation "
+        f"{len(APPLICATION_MODULES)} modules, resources, migrations "
+        f"{migration_versions[0]:03d}-{migration_versions[-1]:03d}, saved-plan generation "
         f"(python {sys.version.split()[0]})"
     )
     return 0

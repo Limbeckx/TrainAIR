@@ -11,12 +11,28 @@ import json
 from pathlib import Path
 from typing import Any
 
+_DATA_SUFFIXES = frozenset({".json", ".sql"})
 _SOURCE_MAPPING = {
     "contracts": ("docs/contracts", ".json"),
     "rules": ("docs/engine/rules", ".json"),
     "fixtures": ("docs/engine/fixtures", ".json"),
     "migrations": ("migrations", ".sql"),
 }
+
+
+def _path_parts(relative: str, *, allow_empty: bool = False) -> list[str]:
+    if not isinstance(relative, str):
+        raise ValueError("TrainAIR resource path must be a string")
+    if relative == "":
+        if allow_empty:
+            return []
+        raise ValueError("TrainAIR resource path must not be empty")
+    if relative.startswith("/") or relative.endswith("/") or "\\" in relative or "\x00" in relative:
+        raise ValueError(f"invalid TrainAIR resource path: {relative!r}")
+    parts = relative.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        raise ValueError(f"invalid TrainAIR resource path: {relative!r}")
+    return parts
 
 
 def _source_root() -> Path | None:
@@ -27,14 +43,12 @@ def _source_root() -> Path | None:
 
 
 def _packaged_file(relative: str):
-    parts = [part for part in relative.strip("/").split("/") if part]
-    if not parts:
-        raise FileNotFoundError("TrainAIR resource path must not be empty")
+    parts = _path_parts(relative)
     return resources.files(__name__).joinpath(*parts)
 
 
 def _source_file(relative: str) -> Path | None:
-    parts = [part for part in relative.strip("/").split("/") if part]
+    parts = _path_parts(relative)
     if len(parts) < 2:
         return None
     mapping = _SOURCE_MAPPING.get(parts[0])
@@ -45,7 +59,7 @@ def _source_file(relative: str) -> Path | None:
 
 
 def _iter_packaged(prefix: str = "", suffix: str | None = None) -> list[str]:
-    parts = [part for part in prefix.strip("/").split("/") if part]
+    parts = _path_parts(prefix, allow_empty=True)
     try:
         base = resources.files(__name__).joinpath(*parts) if parts else resources.files(__name__)
         if not base.is_dir():
@@ -62,10 +76,10 @@ def _iter_packaged(prefix: str = "", suffix: str | None = None) -> list[str]:
                 walk(child, child_parts)
             elif child.is_file():
                 relative = "/".join(child_parts)
+                if Path(relative).suffix not in _DATA_SUFFIXES:
+                    continue
                 if suffix is None or relative.endswith(suffix):
-                    # The package marker is not a data resource.
-                    if relative != "__init__.py":
-                        found.append(relative)
+                    found.append(relative)
 
     walk(base, parts)
     return sorted(found)
@@ -75,7 +89,7 @@ def _iter_source(prefix: str = "", suffix: str | None = None) -> list[str]:
     root = _source_root()
     if root is None:
         return []
-    normalized_prefix = prefix.strip("/")
+    normalized_prefix = "/".join(_path_parts(prefix, allow_empty=True))
     found: list[str] = []
     for top, (relative_dir, _) in _SOURCE_MAPPING.items():
         if normalized_prefix and not (
@@ -86,7 +100,7 @@ def _iter_source(prefix: str = "", suffix: str | None = None) -> list[str]:
         if not base.is_dir():
             continue
         for path in base.rglob("*"):
-            if not path.is_file() or path.suffix not in {".json", ".sql"}:
+            if not path.is_file() or path.suffix not in _DATA_SUFFIXES:
                 continue
             relative = f"{top}/{path.relative_to(base).as_posix()}"
             if normalized_prefix and not (
@@ -99,11 +113,11 @@ def _iter_source(prefix: str = "", suffix: str | None = None) -> list[str]:
 
 
 def list_files(prefix: str = "", suffix: str | None = None) -> list[str]:
-    """Return packaged resource paths, falling back to the source checkout."""
+    """Return packaged data resource paths, falling back to the source checkout."""
     packaged = _iter_packaged(prefix, suffix)
     if packaged:
         return packaged
-    return _iter_source(prefix, suffix)
+    return sorted(set(_iter_source(prefix, suffix)))
 
 
 def read_text(relative: str) -> str:
