@@ -27,6 +27,7 @@ APPLICATION_MODULES = (
     "trainair_plans",
     "trainair_generation",
     "trainair_submission_values",
+    "trainair_karoo_export",
     "trainair_resources",
     "trainair_engine",
     "trainair_engine.adaptation",
@@ -85,7 +86,9 @@ def _verify_resources() -> dict:
     ):
         assert required in json_resources, required
     assert "migrations/001_initial.sql" in sql_resources
-    assert len(sql_resources) >= 4
+    assert "migrations/005_karoo_workout_exports.sql" in sql_resources
+    assert "migrations/006_karoo_export_retries.sql" in sql_resources
+    assert len(sql_resources) >= 6
 
     from trainair_contracts import CONTRACTS, make_contract_validators, make_rule_set_validator
 
@@ -113,9 +116,17 @@ def _verify_migrations() -> list[int]:
             tables = {
                 row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
             }
+            export_columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(karoo_workout_exports)")
+            }
         finally:
             connection.close()
-        assert {"schema_version", "saved_plans", "plan_generations", "session_feedback"} <= tables
+        assert {
+            "schema_version", "saved_plans", "plan_generations", "session_feedback",
+            "karoo_workout_exports",
+        } <= tables
+        assert {"attempt_number", "retry_of_export_id"} <= export_columns
     return migration_versions
 
 
@@ -160,6 +171,21 @@ def _verify_saved_plan_generation(planning_request_template: dict) -> None:
             assert generation["engine_input"]["resolved_slots"][0]["session_key"]
             restored = service.get_saved_plan(plan["plan_id"])
             assert restored["latest_generation"]["generation_id"] == generation["generation_id"]
+            # Exercise the offline Karoo mapping without any network or OAuth.
+            from trainair_karoo_export import build_karoo_export_review
+            from trainair_plans import _confirmed_placements
+            restored_full = service.get_plan_version(plan["plan_id"], plan["current_version_number"])
+            workout = engine_output["workouts"][0]
+            review = build_karoo_export_review(
+                plan=restored["plan"],
+                version=restored_full["version"],
+                generation=restored["latest_generation"],
+                workout_id=workout["workout_id"],
+                confirmed_placements=_confirmed_placements(restored_full["version"]["scheduling_result"]),
+            )
+            assert review["converted_steps"][0]["type"] == "steady"
+            assert review["provenance"] == {"draft": True, "synthetic": True, "test_only": True}
+            assert store.list_karoo_workout_exports(plan["plan_id"], restored["current_version"]["version_id"]) == []
         finally:
             store.close()
 

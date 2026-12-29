@@ -406,10 +406,10 @@ def test_migration_004_preserves_schema3_database(tmp_path):
         assert old.schema_versions() == [1, 2, 3]
     finally:
         old.close()
-    assert migrate_database(db_path) == [4]
+    assert migrate_database(db_path) == [4, 5, 6]
     store = SQLiteSingleRiderStore(db_path)
     try:
-        assert store.schema_versions() == [1, 2, 3, 4]
+        assert store.schema_versions() == [1, 2, 3, 4, 5, 6]
         tables = {
             row[0] for row in store._connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"

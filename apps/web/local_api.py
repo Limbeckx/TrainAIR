@@ -46,6 +46,15 @@ PLAN_VERSION_PATH_RE = re.compile(r"^/api/plans/([^/]+)/versions/([^/]+)$")
 PLAN_DECISIONS_PATH_RE = re.compile(r"^/api/plans/([^/]+)/decisions$")
 SESSION_FEEDBACK_PATH_RE = re.compile(r"^/api/plans/([^/]+)/session-feedback$")
 PLAN_GENERATE_PATH_RE = re.compile(r"^/api/plans/([^/]+)/generate$")
+KAROO_EXPORT_PREVIEW_PATH_RE = re.compile(
+    r"^/api/plans/([^/]+)/versions/([^/]+)/workouts/([^/]+)/karoo-export-preview$"
+)
+KAROO_EXPORT_PATH_RE = re.compile(
+    r"^/api/plans/([^/]+)/versions/([^/]+)/workouts/([^/]+)/karoo-export$"
+)
+KAROO_EXPORT_RETRY_PATH_RE = re.compile(
+    r"^/api/plans/([^/]+)/versions/([^/]+)/workouts/([^/]+)/karoo-export-retry$"
+)
 
 
 def _reject_non_finite_json(value: str) -> Any:
@@ -72,11 +81,12 @@ class LocalSchedulingServer(ThreadingHTTPServer):
         db_path: str | None = None,
         clock: Any | None = None,
         max_concurrent: int | None = None,
-    ):
+        karoo_adapter: Any | None = None,
+    ) -> None:
         super().__init__(address, handler)
         self.db_path = resolve_db_path(db_path)
         self.store = SQLiteSingleRiderStore(self.db_path, clock=clock)
-        self.service = SavedPlanService(self.store, clock=clock)
+        self.service = SavedPlanService(self.store, clock=clock, karoo_adapter=karoo_adapter)
         limit = max_concurrent
         if limit is None:
             limit = int(os.environ.get("TRAINAIR_LOCAL_API_CONCURRENCY", str(MAX_CONCURRENT_REQUESTS)))
@@ -209,8 +219,26 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
                 "schema_versions": self.local_server.store.schema_versions(),
             })
             return
+        if path == "/api/karoo/auth-status":
+            self._send_json(200, self.local_server.service.karoo_auth_status())
+            return
+        if path == "/api/karoo/authorization-url":
+            self._send_json(200, self.local_server.service.karoo_authorization_url())
+            return
         if path == "/api/plans":
             self._send_json(200, self.local_server.service.list_saved_plans())
+            return
+        match = KAROO_EXPORT_PREVIEW_PATH_RE.match(path)
+        if match:
+            plan_id = unquote(match.group(1))
+            version_number = parse_version_number(unquote(match.group(2)))
+            if version_number is None:
+                raise LocalRequestError(400, "invalid_version_number", "Version number must be a positive integer.")
+            workout_id = unquote(match.group(3))
+            self._send_json(
+                200,
+                self.local_server.service.preview_karoo_export(plan_id, version_number, workout_id),
+            )
             return
         match = PLAN_VERSION_PATH_RE.match(path)
         if match:
@@ -254,6 +282,36 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
             plan_id = unquote(match.group(1))
             payload = self._read_json_body()
             self._send_json(200, self.local_server.service.save_session_feedback(plan_id, payload))
+            return
+        match = KAROO_EXPORT_RETRY_PATH_RE.match(path)
+        if match:
+            plan_id = unquote(match.group(1))
+            version_number = parse_version_number(unquote(match.group(2)))
+            if version_number is None:
+                raise LocalRequestError(400, "invalid_version_number", "Version number must be a positive integer.")
+            workout_id = unquote(match.group(3))
+            payload = self._read_json_body()
+            self._send_json(
+                200,
+                self.local_server.service.retry_karoo_workout_export(
+                    plan_id, version_number, workout_id, payload
+                ),
+            )
+            return
+        match = KAROO_EXPORT_PATH_RE.match(path)
+        if match:
+            plan_id = unquote(match.group(1))
+            version_number = parse_version_number(unquote(match.group(2)))
+            if version_number is None:
+                raise LocalRequestError(400, "invalid_version_number", "Version number must be a positive integer.")
+            workout_id = unquote(match.group(3))
+            payload = self._read_json_body()
+            self._send_json(
+                200,
+                self.local_server.service.export_karoo_workout(
+                    plan_id, version_number, workout_id, payload
+                ),
+            )
             return
         self._send_error_payload(404, "not_found", "The requested endpoint was not found.", close=True)
 
@@ -321,6 +379,7 @@ def create_server(
     db_path: str | os.PathLike[str] | None = None,
     clock: Any | None = None,
     max_concurrent: int | None = None,
+    karoo_adapter: Any | None = None,
 ) -> LocalSchedulingServer:
     """Create a local HTTP server bound strictly to 127.0.0.1."""
     return LocalSchedulingServer(
@@ -329,6 +388,7 @@ def create_server(
         db_path=None if db_path is None else str(db_path),
         clock=clock,
         max_concurrent=max_concurrent,
+        karoo_adapter=karoo_adapter,
     )
 
 

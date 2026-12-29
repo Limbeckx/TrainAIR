@@ -127,6 +127,108 @@ export async function saveSessionFeedback(
   }, fetchImpl, STORAGE_NETWORK_ERROR);
 }
 
+export async function getKarooAuthStatus(fetchImpl = fetch) {
+  const payload = await requestJson('/api/karoo/auth-status', { method: 'GET' }, fetchImpl, STORAGE_NETWORK_ERROR);
+  if (typeof payload.authorized !== 'boolean') {
+    const error = new Error('The local API returned an invalid Karoo authorization status.');
+    error.code = 'invalid_response';
+    error.diagnostics = [];
+    throw error;
+  }
+  return payload;
+}
+
+export async function getKarooAuthorizationUrl(fetchImpl = fetch) {
+  const payload = await requestJson('/api/karoo/authorization-url', { method: 'GET' }, fetchImpl, STORAGE_NETWORK_ERROR);
+  if (typeof payload.authorization_url !== 'string') {
+    const error = new Error('The local API returned an invalid Karoo authorization URL.');
+    error.code = 'invalid_response';
+    error.diagnostics = [];
+    throw error;
+  }
+  return payload;
+}
+
+export async function previewKarooExport(planId, versionNumber, workoutId, fetchImpl = fetch) {
+  const payload = await requestJson(
+    `/api/plans/${encodeURIComponent(planId)}/versions/${encodeURIComponent(versionNumber)}`
+    + `/workouts/${encodeURIComponent(workoutId)}/karoo-export-preview`,
+    { method: 'GET' },
+    fetchImpl,
+    STORAGE_NETWORK_ERROR,
+  );
+  if (!payload.preview || !payload.preview.karoo_create_arguments || !payload.preview.source_hash) {
+    const error = new Error('The local API returned an invalid Karoo export preview.');
+    error.code = 'invalid_response';
+    error.diagnostics = [];
+    throw error;
+  }
+  return payload;
+}
+
+export async function exportKarooWorkout(
+  planId,
+  versionNumber,
+  workoutId,
+  { expectedRevision, sourceHash, confirm = true },
+  fetchImpl = fetch,
+) {
+  const payload = await requestJson(
+    `/api/plans/${encodeURIComponent(planId)}/versions/${encodeURIComponent(versionNumber)}`
+    + `/workouts/${encodeURIComponent(workoutId)}/karoo-export`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expected_revision: expectedRevision,
+        source_hash: sourceHash,
+        confirm,
+      }),
+    },
+    fetchImpl,
+    STORAGE_NETWORK_ERROR,
+  );
+  if (!payload.export || !payload.plan) {
+    const error = new Error('The local API returned an invalid Karoo export response.');
+    error.code = 'invalid_response';
+    error.diagnostics = [];
+    throw error;
+  }
+  return payload;
+}
+
+export async function retryKarooWorkout(
+  planId,
+  versionNumber,
+  workoutId,
+  { expectedRevision, sourceHash, confirm = true, failedExportId },
+  fetchImpl = fetch,
+) {
+  const payload = await requestJson(
+    `/api/plans/${encodeURIComponent(planId)}/versions/${encodeURIComponent(versionNumber)}`
+    + `/workouts/${encodeURIComponent(workoutId)}/karoo-export-retry`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expected_revision: expectedRevision,
+        source_hash: sourceHash,
+        confirm,
+        failed_export_id: failedExportId,
+      }),
+    },
+    fetchImpl,
+    STORAGE_NETWORK_ERROR,
+  );
+  if (!payload.export || !payload.plan) {
+    const error = new Error('The local API returned an invalid Karoo export retry response.');
+    error.code = 'invalid_response';
+    error.diagnostics = [];
+    throw error;
+  }
+  return payload;
+}
+
 export async function listSavedPlans(fetchImpl = fetch) {
   const payload = await requestJson('/api/plans', { method: 'GET' }, fetchImpl, STORAGE_NETWORK_ERROR);
   if (!Array.isArray(payload.plans)) {

@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Synthetic deterministic engine foundation for TrainAIR"
 requires-python = ">=3.11"
 dependencies = [
+  "httpx>=0.27,<1",
   "jsonschema[format]>=4.23,<5",
+  "mcp>=1.24,<2",
   "referencing>=0.35,<1",
 ]
 
@@ -16,7 +18,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["trainair_contracts", "trainair_rules", "trainair_onboarding", "trainair_actionability", "trainair_scheduling", "trainair_storage", "trainair_plans", "trainair_generation", "trainair_submission_values"]
+py-modules = ["trainair_contracts", "trainair_rules", "trainair_onboarding", "trainair_actionability", "trainair_scheduling", "trainair_storage", "trainair_plans", "trainair_generation", "trainair_submission_values", "trainair_karoo_export"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

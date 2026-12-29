@@ -1,0 +1,30 @@
+.karoo-review {
+  margin: 1.25rem 0;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  display: grid;
+  gap: 0.75rem;
+}
+.karoo-review-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.karoo-review-header h2 { margin: 0; }
+.karoo-review-body { display: grid; gap: 0.85rem; }
+.karoo-review-body section { display: grid; gap: 0.35rem; }
+.karoo-review pre {
+  margin: 0;
+  padding: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.karoo-status { margin: 0; font-weight: 700; }
+.karoo-status-staged { color: var(--primary); }
+.karoo-status-failed, .karoo-status-unknown { color: var(--danger); }
+.karoo-success { padding: 0.65rem 0.8rem; border-radius: var(--radius); background: var(--muted); }
+.karoo-confirmation { display: grid; gap: 0.5rem; }
+.karoo-last-known { padding: 0.65rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); }

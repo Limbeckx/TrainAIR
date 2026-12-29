@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { generateDraftPlan, getSavedPlan, nowTimestamp, saveRiderDecisions, saveSessionFeedback, schedulePilot } from './pilotApi';
+import { KarooExportReview } from './KarooExportReview';
 
 const WEEKDAY_LABELS = {
   mon: 'Monday',
@@ -103,7 +104,23 @@ function feedbackForIdentity(feedbackList, identity) {
   return (feedbackList || []).find((item) => identityKey(item.session_identity) === key) || null;
 }
 
-function GeneratedWorkoutPanel({ session, workout }) {
+const LAST_KNOWN_EXPORT_LABELS = {
+  sending: 'sending — outcome not yet recorded',
+  staged: 'staged on Karoo',
+  failed: 'failed — review for explicit retry',
+  unknown: 'outcome unknown — check Hammerhead/Karoo before manual reconciliation',
+};
+
+function latestExportForWorkout(exports, workoutId, generationId) {
+  if (!Array.isArray(exports) || !workoutId || !generationId) return null;
+  return exports.find(
+    (item) => item?.workout_id === workoutId
+      && item?.generation_id === generationId
+      && item?.matches_current_source !== false,
+  ) || null;
+}
+
+function GeneratedWorkoutPanel({ session, workout, onReviewKaroo, showKarooAction = false, lastKnownExport = null }) {
   if (!session) return null;
   const target = session.target_power_range;
   const targetText = target
@@ -121,6 +138,18 @@ function GeneratedWorkoutPanel({ session, workout }) {
       <p><strong>Zone:</strong> {session.zone_label || session.zone || 'Not recorded'}</p>
       {session.environment && <p><strong>Environment:</strong> {session.environment}</p>}
       <p className="helper">Draft/test-only generation — not an approved training plan.</p>
+      {lastKnownExport && (
+        <p className="helper" data-testid={`karoo-last-known-${workout?.workout_id || session.workout_id}`}>
+          Last known export state: {LAST_KNOWN_EXPORT_LABELS[lastKnownExport.status] || lastKnownExport.status}.
+        </p>
+      )}
+      {showKarooAction && onReviewKaroo && (
+        <div className="candidate-actions">
+          <button type="button" className="secondary" onClick={onReviewKaroo}>
+            Review and send to Karoo
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -313,6 +342,8 @@ export function PlanCalendar({
   const [generationStatus, setGenerationStatus] = useState(
     initialVersion && initialState?.generation ? 'saved' : 'idle',
   );
+  const [karooReviewTarget, setKarooReviewTarget] = useState(null);
+  const [karooExports, setKarooExports] = useState(initialState?.karooExports || []);
   const [generationError, setGenerationError] = useState('');
   const [plan, setPlan] = useState(initialPlan);
   const [currentVersion, setCurrentVersion] = useState(initialVersion);
@@ -346,6 +377,9 @@ export function PlanCalendar({
     } else if (payload.generation) {
       setGeneration(payload.generation);
     }
+    if (Array.isArray(payload.karoo_exports)) {
+      setKarooExports(payload.karoo_exports);
+    }
   }
 
   function applySavedPlanPayload(payload) {
@@ -364,6 +398,10 @@ export function PlanCalendar({
     } else if (payload.generation) {
       setGeneration(payload.generation);
     }
+    if (Array.isArray(payload.karoo_exports)) {
+      setKarooExports(payload.karoo_exports);
+      setKarooReviewTarget(null);
+    }
     onPlanSavedRef.current(
       payload.plan,
       version,
@@ -371,8 +409,34 @@ export function PlanCalendar({
       Object.prototype.hasOwnProperty.call(payload, 'latest_generation')
         ? payload.latest_generation
         : undefined,
+      Array.isArray(payload.karoo_exports) ? payload.karoo_exports : undefined,
     );
     return true;
+  }
+
+  function handleKarooExported(payload) {
+    if (!payload?.plan || !payload?.current_version) return;
+    const version = payload.current_version;
+    setPlan(payload.plan);
+    setCurrentVersion(version);
+    setResult(version.scheduling_result);
+    setPlaceholders(version.assessment_placeholders || []);
+    setDecisions(version.rider_decisions || { confirmations: [] });
+    if (Object.prototype.hasOwnProperty.call(payload, 'latest_generation')) {
+      setGeneration(payload.latest_generation);
+    }
+    if (Array.isArray(payload.karoo_exports)) {
+      setKarooExports(payload.karoo_exports);
+    }
+    onPlanSavedRef.current(
+      payload.plan,
+      version,
+      feedback,
+      Object.prototype.hasOwnProperty.call(payload, 'latest_generation')
+        ? payload.latest_generation
+        : undefined,
+      Array.isArray(payload.karoo_exports) ? payload.karoo_exports : undefined,
+    );
   }
 
   function notifyPlanSaved(payload) {
@@ -385,6 +449,7 @@ export function PlanCalendar({
         payload.current_version,
         payload.session_feedback || [],
         nextGeneration,
+        Array.isArray(payload.karoo_exports) ? payload.karoo_exports : undefined,
       );
     }
   }
@@ -434,6 +499,7 @@ export function PlanCalendar({
 
   async function persistDecisions(nextDecisions) {
     if (isReadOnly || !result || loading) return;
+    setKarooReviewTarget(null);
     setLoading(true);
     setSaveStatus('saving');
     setSaveError('');
@@ -553,6 +619,7 @@ export function PlanCalendar({
 
   async function persistGeneration(expectedRevision = plan.revision) {
     if (isReadOnly || loading || !plan?.plan_id) return;
+    setKarooReviewTarget(null);
     setGenerationStatus('saving');
     setGenerationError('');
     try {
@@ -787,6 +854,19 @@ export function PlanCalendar({
         </div>
       )}
 
+      {karooReviewTarget && !isReadOnly && plan?.plan_id && (
+        <KarooExportReview
+          key={`${karooReviewTarget.session.workout_id}-${currentVersion?.version_number}`}
+          planId={plan.plan_id}
+          versionNumber={currentVersion?.version_number || plan.current_version_number}
+          expectedRevision={plan.revision}
+          session={karooReviewTarget.session}
+          workout={karooReviewTarget.workout}
+          onClose={() => setKarooReviewTarget(null)}
+          onExported={handleKarooExported}
+        />
+      )}
+
       {!isReadOnly && generation && isGenerationStale && (
         <div role="status" className="error-box" data-testid="generation-stale">
           <p>Generation is stale because scheduling decisions changed. Regenerate draft to refresh workouts.</p>
@@ -980,6 +1060,22 @@ export function PlanCalendar({
                                   session={generatedSessionsByKey.get(alternative.session_key)}
                                   workout={generatedWorkoutsById.get(
                                     generatedSessionsByKey.get(alternative.session_key)?.workout_id,
+                                  )}
+                                  showKarooAction={!isReadOnly && Boolean(
+                                    generatedWorkoutsById.get(
+                                      generatedSessionsByKey.get(alternative.session_key)?.workout_id,
+                                    ),
+                                  )}
+                                  onReviewKaroo={() => setKarooReviewTarget({
+                                    session: generatedSessionsByKey.get(alternative.session_key),
+                                    workout: generatedWorkoutsById.get(
+                                      generatedSessionsByKey.get(alternative.session_key)?.workout_id,
+                                    ),
+                                  })}
+                                  lastKnownExport={latestExportForWorkout(
+                                    karooExports,
+                                    generatedSessionsByKey.get(alternative.session_key)?.workout_id,
+                                    generation?.generation_id,
                                   )}
                                 />
                               )}

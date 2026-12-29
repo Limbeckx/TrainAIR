@@ -338,6 +338,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           readOnly: false,
           sessionFeedback: payload.session_feedback || [],
           generation: payload.latest_generation ?? null,
+          karooExports: payload.karoo_exports || [],
         });
         setStep('calendar');
       })
@@ -356,7 +357,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restoreNonce]);
 
-  function handlePlanSaved(planSummary, version, feedback, generation) {
+  function handlePlanSaved(planSummary, version, feedback, generation, karooExports) {
     if (!planSummary) return;
     setSavedPlan(planSummary);
     const nextVersion = version || currentVersion;
@@ -373,6 +374,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           readOnly: false,
           sessionFeedback: nextFeedback,
           generation: generation !== undefined ? generation : (current?.generation ?? null),
+          karooExports: karooExports !== undefined ? karooExports : (current?.karooExports ?? []),
         };
       });
     }
@@ -396,6 +398,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       readOnly: false,
       sessionFeedback: payload.session_feedback || [],
       generation: payload.latest_generation ?? null,
+      karooExports: payload.karoo_exports || [],
     });
     setAdjustingPlan(null);
     setChangeReason('');
@@ -424,6 +427,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
       readOnly,
       sessionFeedback: payload.session_feedback || [],
       generation: payload.latest_generation ?? null,
+      karooExports: payload.karoo_exports || [],
     });
     setAdjustingPlan(null);
     setChangeReason('');
@@ -446,6 +450,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         readOnly: false,
         sessionFeedback: payload.session_feedback || [],
         generation: payload.latest_generation ?? null,
+        karooExports: payload.karoo_exports || [],
       });
       setStep('calendar');
     } catch (requestError) {
@@ -480,6 +485,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
         readOnly: false,
         sessionFeedback: payload.session_feedback || [],
         generation: payload.latest_generation ?? null,
+        karooExports: payload.karoo_exports || [],
       });
       setAdjustingPlan(null);
       setChangeReason('');
@@ -807,6 +813,7 @@ export function OnboardingFlow({ onConfirm = () => {} }) {
           readOnly: false,
           sessionFeedback: payload.session_feedback || [],
           generation: payload.latest_generation ?? null,
+          karooExports: payload.karoo_exports || [],
         });
         setAdjustingPlan(null);
         setChangeReason('');
