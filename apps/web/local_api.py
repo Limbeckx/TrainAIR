@@ -52,6 +52,9 @@ KAROO_EXPORT_PREVIEW_PATH_RE = re.compile(
 KAROO_EXPORT_PATH_RE = re.compile(
     r"^/api/plans/([^/]+)/versions/([^/]+)/workouts/([^/]+)/karoo-export$"
 )
+KAROO_EXPORT_RETRY_PATH_RE = re.compile(
+    r"^/api/plans/([^/]+)/versions/([^/]+)/workouts/([^/]+)/karoo-export-retry$"
+)
 
 
 def _reject_non_finite_json(value: str) -> Any:
@@ -279,6 +282,21 @@ class SchedulingRequestHandler(BaseHTTPRequestHandler):
             plan_id = unquote(match.group(1))
             payload = self._read_json_body()
             self._send_json(200, self.local_server.service.save_session_feedback(plan_id, payload))
+            return
+        match = KAROO_EXPORT_RETRY_PATH_RE.match(path)
+        if match:
+            plan_id = unquote(match.group(1))
+            version_number = parse_version_number(unquote(match.group(2)))
+            if version_number is None:
+                raise LocalRequestError(400, "invalid_version_number", "Version number must be a positive integer.")
+            workout_id = unquote(match.group(3))
+            payload = self._read_json_body()
+            self._send_json(
+                200,
+                self.local_server.service.retry_karoo_workout_export(
+                    plan_id, version_number, workout_id, payload
+                ),
+            )
             return
         match = KAROO_EXPORT_PATH_RE.match(path)
         if match:

@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import threading
 import tomllib
@@ -194,6 +195,54 @@ def _export(harness: ApiHarness, context: dict, payload: dict):
         f"/workouts/{context['workout_id']}/karoo-export",
         payload,
     )
+
+
+def _retry(harness: ApiHarness, context: dict, payload: dict):
+    return harness.post(
+        f"/api/plans/{context['plan_id']}/versions/{context['version']['version_number']}"
+        f"/workouts/{context['workout_id']}/karoo-export-retry",
+        payload,
+    )
+
+
+def _failed_context(harness: ApiHarness) -> dict:
+    harness.adapter.create_error = KarooProviderError(
+        "KarooMCP reported that the request could not be completed.",
+        code="KAROO_PROVIDER_ERROR",
+        status_code=502,
+    )
+    context = _schedule_and_generate(harness)
+    status, preview_payload = _preview(harness, context)
+    assert status == 200, preview_payload
+    payload = {
+        "expected_revision": context["plan"]["revision"],
+        "source_hash": preview_payload["preview"]["source_hash"],
+        "confirm": True,
+    }
+    status, failed = _export(harness, context, payload)
+    assert status == 200, failed
+    assert failed["export"]["status"] == "failed"
+    assert failed["export"]["attempt_number"] == 1
+    assert failed["export"]["retry_of_export_id"] is None
+    harness.adapter.create_error = None
+    return {
+        "context": context,
+        "preview": preview_payload["preview"],
+        "failed": failed,
+        "failed_export": failed["export"],
+        "revision_after_fail": failed["plan"]["revision"],
+    }
+
+
+def _retry_payload(failed: dict, **overrides) -> dict:
+    payload = {
+        "expected_revision": failed["revision_after_fail"],
+        "source_hash": failed["preview"]["source_hash"],
+        "confirm": True,
+        "failed_export_id": failed["failed_export"]["export_id"],
+    }
+    payload.update(overrides)
+    return payload
 
 
 def _source_only(context: dict):
@@ -485,6 +534,401 @@ def test_exact_replay_is_idempotent_and_does_not_call_mcp_again(harness):
     assert len(harness.adapter.calls) == 1
 
 
+def test_explicit_retry_after_definite_failure_records_new_attempt_and_receipt(harness):
+    failed = _failed_context(harness)
+    context = failed["context"]
+    failed_export = failed["failed_export"]
+    assert len(harness.adapter.calls) == 1
+    # Repeating the normal export endpoint after a failure still only replays the failed state.
+    status, replay_failed = _export(harness, context, {
+        "expected_revision": failed["revision_after_fail"],
+        "source_hash": failed["preview"]["source_hash"],
+        "confirm": True,
+    })
+    assert status == 200, replay_failed
+    assert replay_failed["idempotent_replay"] is True
+    assert replay_failed["export"]["export_id"] == failed_export["export_id"]
+    assert replay_failed["export"]["status"] == "failed"
+    assert len(harness.adapter.calls) == 1
+
+    harness.adapter.create_result = {
+        "hammerhead_workout_id": "hh-retry-456",
+        "receipt": {"id": "hh-retry-456", "attempt": 2},
+    }
+    status, retried = _retry(harness, context, _retry_payload(failed))
+    assert status == 200, retried
+    retry_record = retried["export"]
+    assert retry_record["status"] == "staged"
+    assert retry_record["attempt_number"] == 2
+    assert retry_record["retry_of_export_id"] == failed_export["export_id"]
+    assert retry_record["export_id"] != failed_export["export_id"]
+    assert retry_record["hammerhead_workout_id"] == "hh-retry-456"
+    assert retry_record["receipt"] == {"id": "hh-retry-456", "attempt": 2}
+    assert retried["idempotent_replay"] is False
+    assert retried["plan"]["revision"] == failed["revision_after_fail"] + 1
+    assert len(harness.adapter.calls) == 2
+    assert harness.adapter.calls[-1] == (
+        "hammerhead_create_workout",
+        failed["preview"]["karoo_create_arguments"],
+    )
+
+    # Both attempts and receipts remain stored; the failed attempt was not rewritten.
+    status, fetched = harness.get(f"/api/plans/{context['plan_id']}")
+    assert status == 200
+    assert len(fetched["karoo_exports"]) == 2
+    old_record = next(
+        item for item in fetched["karoo_exports"] if item["export_id"] == failed_export["export_id"]
+    )
+    assert old_record["status"] == "failed"
+    assert old_record["attempt_number"] == 1
+    assert old_record["retry_of_export_id"] is None
+    assert old_record["hammerhead_workout_id"] is None
+    assert old_record["receipt"] is None
+    assert old_record["error_code"] == "KAROO_PROVIDER_ERROR"
+    assert fetched["current_version"]["scheduling_result"] == context["version"]["scheduling_result"]
+    assert fetched["latest_generation"]["engine_output"] == context["generation"]["engine_output"]
+    assert fetched["current_version"]["version_id"] == context["version"]["version_id"]
+
+    status, preview_after = _preview(harness, context)
+    assert status == 200
+    assert preview_after["last_known_export"]["status"] == "staged"
+    assert preview_after["last_known_export"]["attempt_number"] == 2
+    assert preview_after["last_known_export"]["retry_of_export_id"] == failed_export["export_id"]
+    assert preview_after["last_known_export"]["matches_current_source"] is True
+
+
+def test_explicit_retry_without_failed_export_id_targets_latest_failed_attempt(harness):
+    failed = _failed_context(harness)
+    harness.adapter.create_result = {
+        "hammerhead_workout_id": "hh-retry-implicit",
+        "receipt": {"id": "hh-retry-implicit"},
+    }
+    status, retried = _retry(harness, failed["context"], {
+        "expected_revision": failed["revision_after_fail"],
+        "source_hash": failed["preview"]["source_hash"],
+        "confirm": True,
+    })
+    assert status == 200, retried
+    assert retried["export"]["status"] == "staged"
+    assert retried["export"]["attempt_number"] == 2
+    assert retried["export"]["retry_of_export_id"] == failed["failed_export"]["export_id"]
+    assert len(harness.adapter.calls) == 2
+
+
+def test_repeated_retry_requests_are_idempotent_without_duplicate_creation(harness):
+    failed = _failed_context(harness)
+    harness.adapter.create_result = {
+        "hammerhead_workout_id": "hh-retry-777",
+        "receipt": {"id": "hh-retry-777"},
+    }
+    payload = _retry_payload(failed)
+    status, first = _retry(harness, failed["context"], payload)
+    assert status == 200, first
+    assert first["export"]["status"] == "staged"
+    assert len(harness.adapter.calls) == 2
+    # Double click with the exact original expected_revision replays the new attempt.
+    status, replay_old = _retry(harness, failed["context"], payload)
+    assert status == 200, replay_old
+    assert replay_old["idempotent_replay"] is True
+    assert replay_old["export"]["export_id"] == first["export"]["export_id"]
+    assert replay_old["export"]["status"] == "staged"
+    assert len(harness.adapter.calls) == 2
+    # Repeated retry using the updated current revision also replays only.
+    status, replay_new = _retry(harness, failed["context"], {
+        **payload, "expected_revision": first["plan"]["revision"],
+    })
+    assert status == 200, replay_new
+    assert replay_new["idempotent_replay"] is True
+    assert replay_new["export"]["export_id"] == first["export"]["export_id"]
+    assert len(harness.adapter.calls) == 2
+    history = harness.server.store.list_karoo_workout_exports(
+        failed["context"]["plan_id"], failed["context"]["version"]["version_id"]
+    )
+    assert len(history) == 2
+    assert history[0]["attempt_number"] == 2
+    assert history[1]["attempt_number"] == 1
+
+
+def test_concurrent_retry_requests_create_only_one_new_attempt(tmp_path):
+    harness = ApiHarness(tmp_path / "retry-concurrent.sqlite3", FakeKarooAdapter())
+    try:
+        failed = _failed_context(harness)
+        context = failed["context"]
+        entered = threading.Event()
+        release = threading.Event()
+        create_calls = []
+
+        def blocking_create(*, workout, planned_date):
+            create_calls.append((deepcopy(workout), planned_date))
+            entered.set()
+            assert release.wait(timeout=10)
+            return {"hammerhead_workout_id": "hh-concurrent", "receipt": {"id": "hh-concurrent"}}
+
+        harness.adapter.create_callable = blocking_create
+        payload = _retry_payload(failed)
+        results = {}
+
+        def invoke(key):
+            results[key] = _retry(harness, context, payload)
+
+        first_thread = threading.Thread(target=invoke, args=("first",))
+        first_thread.start()
+        try:
+            assert entered.wait(timeout=10)
+            # While the retry is in flight, the retry endpoint replays it without another MCP call.
+            status, inflight = _retry(harness, context, payload)
+            assert status == 200, inflight
+            assert inflight["idempotent_replay"] is True
+            assert inflight["export"]["status"] == "sending"
+            assert inflight["export"]["attempt_number"] == 2
+            assert inflight["export"]["retry_of_export_id"] == failed["failed_export"]["export_id"]
+            assert len(create_calls) == 1
+            assert len(harness.adapter.calls) == 2
+
+            # A concurrent double-click also returns the existing in-flight attempt.
+            second_thread = threading.Thread(target=invoke, args=("second",))
+            second_thread.start()
+            second_thread.join(timeout=10)
+            assert not second_thread.is_alive()
+            status_second, second = results["second"]
+            assert status_second == 200, second
+            assert second["idempotent_replay"] is True
+            assert second["export"]["export_id"] == inflight["export"]["export_id"]
+            assert second["export"]["status"] in {"sending", "staged"}
+            assert len(create_calls) == 1
+            assert len(harness.adapter.calls) == 2
+        finally:
+            release.set()
+            first_thread.join(timeout=10)
+        assert not first_thread.is_alive()
+        status_first, first = results["first"]
+        assert status_first == 200, first
+        assert first["export"]["status"] == "staged"
+        assert first["export"]["attempt_number"] == 2
+        assert len(create_calls) == 1
+        assert len(harness.adapter.calls) == 2
+        history = harness.server.store.list_karoo_workout_exports(
+            context["plan_id"], context["version"]["version_id"]
+        )
+        assert len(history) == 2
+        assert history[0]["export_id"] == first["export"]["export_id"]
+        assert history[0]["hammerhead_workout_id"] == "hh-concurrent"
+        assert history[1]["status"] == "failed"
+    finally:
+        harness.close()
+
+
+def test_provider_timeout_during_retry_becomes_unknown_with_no_automatic_retry(harness):
+    failed = _failed_context(harness)
+    context = failed["context"]
+    harness.adapter.create_error = KarooOutcomeUnknown(
+        "Outcome unknown. KarooMCP timed out; check Hammerhead/Karoo before manual reconciliation. "
+        "No automatic retry was attempted.",
+        code="KAROO_TIMEOUT",
+        status_code=504,
+        outcome_unknown=True,
+    )
+    payload = _retry_payload(failed)
+    status, retried = _retry(harness, context, payload)
+    assert status == 200, retried
+    record = retried["export"]
+    assert record["status"] == "unknown"
+    assert record["attempt_number"] == 2
+    assert record["retry_of_export_id"] == failed["failed_export"]["export_id"]
+    assert record["hammerhead_workout_id"] is None
+    assert record["receipt"] is None
+    assert record["error_code"] == "KAROO_TIMEOUT"
+    assert "manual reconciliation" in record["error_message"].lower()
+    assert len(harness.adapter.calls) == 2
+    failed_row = harness.server.store.get_karoo_workout_export(
+        failed["failed_export"]["export_id"]
+    )
+    assert failed_row["status"] == "failed" and failed_row["attempt_number"] == 1
+
+    # Exact repeat of the same retry request replays unknown, with no another MCP call.
+    status, replay = _retry(harness, context, payload)
+    assert status == 200, replay
+    assert replay["idempotent_replay"] is True
+    assert replay["export"]["export_id"] == record["export_id"]
+    assert replay["export"]["status"] == "unknown"
+    assert len(harness.adapter.calls) == 2
+    # Normal export replay of unknown also never invokes MCP again.
+    status, normal_replay = _export(harness, context, {
+        "expected_revision": retried["plan"]["revision"],
+        "source_hash": failed["preview"]["source_hash"],
+        "confirm": True,
+    })
+    assert status == 200, normal_replay
+    assert normal_replay["idempotent_replay"] is True
+    assert normal_replay["export"]["status"] == "unknown"
+    assert len(harness.adapter.calls) == 2
+
+    # A new retry targeting the latest unknown attempt is blocked with zero MCP calls.
+    status, blocked = _retry(harness, context, {
+        "expected_revision": retried["plan"]["revision"],
+        "source_hash": failed["preview"]["source_hash"],
+        "confirm": True,
+    })
+    assert status == 409, blocked
+    assert blocked["error"] == "KAROO_RETRY_NOT_FAILED"
+    assert "manual reconciliation" in json.dumps(blocked).lower()
+    assert len(harness.adapter.calls) == 2
+    assert len(harness.server.store.list_karoo_workout_exports(
+        context["plan_id"], context["version"]["version_id"]
+    )) == 2
+
+
+def test_unknown_staged_and_inflight_exports_cannot_use_retry_path_and_repeats_replay(harness):
+    # Succeeded/staged initial export: retry blocked, exact export repeat replays.
+    context = _schedule_and_generate(harness)
+    status, preview_payload = _preview(harness, context)
+    assert status == 200
+    export_payload = {
+        "expected_revision": context["plan"]["revision"],
+        "source_hash": preview_payload["preview"]["source_hash"],
+        "confirm": True,
+    }
+    status, staged = _export(harness, context, export_payload)
+    assert status == 200 and staged["export"]["status"] == "staged"
+    assert len(harness.adapter.calls) == 1
+    status, replay_staged = _export(harness, context, {
+        **export_payload, "expected_revision": staged["plan"]["revision"],
+    })
+    assert status == 200 and replay_staged["idempotent_replay"] is True
+    assert replay_staged["export"]["status"] == "staged"
+    assert len(harness.adapter.calls) == 1
+    status, blocked_staged = _retry(harness, context, {
+        "expected_revision": staged["plan"]["revision"],
+        "source_hash": preview_payload["preview"]["source_hash"],
+        "confirm": True,
+        "failed_export_id": staged["export"]["export_id"],
+    })
+    assert status == 409 and blocked_staged["error"] == "KAROO_RETRY_NOT_FAILED"
+    assert len(harness.adapter.calls) == 1
+    assert len(harness.server.store.list_karoo_workout_exports(
+        context["plan_id"], context["version"]["version_id"]
+    )) == 1
+
+    # Unknown initial export: retry blocked with zero MCP calls and explicit guidance.
+    harness.adapter.create_error = KarooOutcomeUnknown(
+        "Outcome unknown. KarooMCP timed out; check Hammerhead/Karoo before manual reconciliation. "
+        "No automatic retry was attempted.",
+        code="KAROO_TIMEOUT",
+        status_code=504,
+        outcome_unknown=True,
+    )
+    unknown_context = _schedule_and_generate(harness)
+    status, unknown_preview = _preview(harness, unknown_context)
+    assert status == 200
+    calls_before_unknown = len(harness.adapter.calls)
+    status, unknown_result = _export(harness, unknown_context, {
+        "expected_revision": unknown_context["plan"]["revision"],
+        "source_hash": unknown_preview["preview"]["source_hash"],
+        "confirm": True,
+    })
+    assert status == 200 and unknown_result["export"]["status"] == "unknown"
+    calls_after_unknown = len(harness.adapter.calls)
+    assert calls_after_unknown == calls_before_unknown + 1
+    status, blocked_unknown = _retry(harness, unknown_context, {
+        "expected_revision": unknown_result["plan"]["revision"],
+        "source_hash": unknown_preview["preview"]["source_hash"],
+        "confirm": True,
+        "failed_export_id": unknown_result["export"]["export_id"],
+    })
+    assert status == 409 and blocked_unknown["error"] == "KAROO_RETRY_NOT_FAILED"
+    assert "manual reconciliation" in json.dumps(blocked_unknown).lower()
+    assert len(harness.adapter.calls) == calls_after_unknown
+    assert len(harness.server.store.list_karoo_workout_exports(
+        unknown_context["plan_id"], unknown_context["version"]["version_id"]
+    )) == 1
+
+    # In-flight initial export: retry blocked and exact repeat replays sending, one MCP call.
+    harness.adapter.create_error = None
+    entered = threading.Event()
+    release = threading.Event()
+    create_calls = []
+
+    def blocking_create(*, workout, planned_date):
+        create_calls.append((deepcopy(workout), planned_date))
+        entered.set()
+        assert release.wait(timeout=10)
+        return {"hammerhead_workout_id": "hh-inflight", "receipt": {"id": "hh-inflight"}}
+
+    harness.adapter.create_callable = blocking_create
+    inflight_context = _schedule_and_generate(harness)
+    status, inflight_preview = _preview(harness, inflight_context)
+    assert status == 200
+    inflight_payload = {
+        "expected_revision": inflight_context["plan"]["revision"],
+        "source_hash": inflight_preview["preview"]["source_hash"],
+        "confirm": True,
+    }
+    results = {}
+    thread = threading.Thread(
+        target=lambda: results.setdefault("first", _export(harness, inflight_context, inflight_payload))
+    )
+    thread.start()
+    try:
+        assert entered.wait(timeout=10)
+        sending_rows = [
+            item for item in harness.server.store.list_karoo_workout_exports(
+                inflight_context["plan_id"], inflight_context["version"]["version_id"]
+            ) if item["status"] == "sending"
+        ]
+        assert len(sending_rows) == 1 and sending_rows[0]["attempt_number"] == 1
+        status, replay_inflight = _export(harness, inflight_context, inflight_payload)
+        assert status == 200 and replay_inflight["idempotent_replay"] is True
+        assert replay_inflight["export"]["status"] == "sending"
+        assert replay_inflight["export"]["export_id"] == sending_rows[0]["export_id"]
+        status, blocked_inflight = _retry(harness, inflight_context, {
+            "expected_revision": inflight_context["plan"]["revision"] + 1,
+            "source_hash": inflight_preview["preview"]["source_hash"],
+            "confirm": True,
+            "failed_export_id": sending_rows[0]["export_id"],
+        })
+        assert status == 409 and blocked_inflight["error"] == "KAROO_RETRY_NOT_FAILED"
+        assert len(create_calls) == 1
+    finally:
+        release.set()
+        thread.join(timeout=10)
+    assert not thread.is_alive()
+    status, first = results["first"]
+    assert status == 200 and first["export"]["status"] == "staged"
+    assert first["export"]["attempt_number"] == 1
+    assert len(create_calls) == 1
+    assert len(harness.server.store.list_karoo_workout_exports(
+        inflight_context["plan_id"], inflight_context["version"]["version_id"]
+    )) == 1
+
+
+def test_retry_requires_confirmation_valid_revision_reviewed_hash_and_no_client_payload(harness):
+    failed = _failed_context(harness)
+    context = failed["context"]
+    base = _retry_payload(failed)
+    cases = [
+        ({key: value for key, value in base.items() if key != "confirm"}, 422, "CONFIRMATION_REQUIRED"),
+        ({**base, "confirm": False}, 422, "CONFIRMATION_REQUIRED"),
+        ({**base, "confirm": "true"}, 422, "CONFIRMATION_REQUIRED"),
+        ({**base, "source_hash": "0" * 64}, 409, "SOURCE_HASH_MISMATCH"),
+        ({**base, "expected_revision": failed["revision_after_fail"] - 1}, 409, "conflict"),
+        ({**base, "workout": failed["preview"]["karoo_workout"]}, 400, "invalid_request_shape"),
+        ({**base, "planned_date": "2027-01-01"}, 400, "invalid_request_shape"),
+        ({**base, "failed_export_id": ""}, 400, "INVALID_FAILED_EXPORT_ID"),
+        ({**base, "failed_export_id": "not-this-attempt"}, 409, "KAROO_RETRY_NOT_AVAILABLE"),
+    ]
+    for payload, expected_status, expected_code in cases:
+        status, error = _retry(harness, context, payload)
+        assert status == expected_status, (payload, error)
+        assert error["error"] == expected_code, (payload, error)
+    assert len(harness.adapter.calls) == 1
+    assert len(harness.server.store.list_karoo_workout_exports(
+        context["plan_id"], context["version"]["version_id"]
+    )) == 1
+    status, fetched = harness.get(f"/api/plans/{context['plan_id']}")
+    assert status == 200
+    assert fetched["plan"]["revision"] == failed["revision_after_fail"]
+
+
 def test_provider_failure_is_failed_safe_and_never_retried(harness):
     harness.adapter.create_error = KarooProviderError(
         "KarooMCP reported that the request could not be completed.",
@@ -615,35 +1059,104 @@ def test_restart_persists_last_known_export_and_marks_interrupted_sending_unknow
         reopened.close()
 
 
-def test_migration_004_to_005_preserves_data_and_packaged_migration_is_applied(tmp_path):
-    harness = ApiHarness(tmp_path / "migrate.sqlite3", FakeKarooAdapter())
+def test_migration_005_to_006_preserves_legacy_export_and_packaged_migrations_are_applied(tmp_path):
+    migration_005_dir = tmp_path / "migrations_005"
+    migration_005_dir.mkdir()
+    for name in (
+        "001_initial.sql",
+        "002_indexes.sql",
+        "003_session_feedback.sql",
+        "004_plan_generations.sql",
+        "005_karoo_workout_exports.sql",
+    ):
+        shutil.copyfile(ROOT / "migrations" / name, migration_005_dir / name)
+    database = tmp_path / "migrate.sqlite3"
+    assert migrate_database(database, migrations_dir=migration_005_dir) == [1, 2, 3, 4, 5]
+    connection = sqlite3.connect(database)
     try:
-        context = _schedule_and_generate(harness)
-    finally:
-        harness.close()
-    connection = sqlite3.connect(harness.db_path)
-    try:
-        connection.execute("DROP TABLE karoo_workout_exports")
-        connection.execute("DELETE FROM schema_version WHERE version = 5")
+        connection.execute(
+            "INSERT INTO karoo_workout_exports ("
+            "export_id, plan_id, version_id, version_number, generation_id, rider_id, "
+            "session_key, session_id, workout_id, source_hash, reviewed_payload, planned_date, "
+            "provenance, status, confirmed_at, confirmed_revision, hammerhead_workout_id, receipt, "
+            "error_code, error_message, created_at, updated_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "legacy-export",
+                "plan-1",
+                "version-1",
+                1,
+                "gen-1",
+                "rider-1",
+                "session-a",
+                "session-1",
+                "workout-1",
+                "hash-1",
+                json.dumps({"name": "legacy"}),
+                "2027-01-04",
+                json.dumps({"draft": True, "synthetic": True, "test_only": True}),
+                "failed",
+                "2026-12-29T10:00:00Z",
+                3,
+                None,
+                None,
+                "KAROO_PROVIDER_ERROR",
+                "safe failure",
+                "2026-12-29T10:00:00Z",
+                "2026-12-29T10:00:00Z",
+            ),
+        )
         connection.commit()
-        assert [row[0] for row in connection.execute("SELECT version FROM schema_version ORDER BY version")] == [1, 2, 3, 4]
+        assert "idx_karoo_workout_exports_source" in {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            )
+        }
+        assert [row[0] for row in connection.execute("SELECT version FROM schema_version ORDER BY version")] == [
+            1, 2, 3, 4, 5,
+        ]
     finally:
         connection.close()
-    assert migrate_database(harness.db_path) == [5]
-    store = SQLiteSingleRiderStore(harness.db_path)
+
+    assert migrate_database(database) == [6]
+    assert migrate_database(database) == []
+    connection = sqlite3.connect(database)
     try:
-        assert store.schema_versions() == [1, 2, 3, 4, 5]
-        assert store.get_saved_plan(context["plan_id"])["plan_id"] == context["plan_id"]
-        assert store.get_latest_plan_generation(
-            context["plan_id"], context["version"]["version_id"]
-        )["generation_id"] == context["generation"]["generation_id"]
-        tables = {
-            row[0]
-            for row in store._connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        assert [row[0] for row in connection.execute("SELECT version FROM schema_version ORDER BY version")] == [
+            1, 2, 3, 4, 5, 6,
+        ]
+        indexes = {
+            row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
         }
-        assert "karoo_workout_exports" in tables
+        assert "idx_karoo_workout_exports_source" not in indexes
+        assert {
+            "idx_karoo_workout_exports_initial_source",
+            "idx_karoo_workout_exports_retry_of",
+            "idx_karoo_workout_exports_attempt",
+        } <= indexes
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(karoo_workout_exports)")
+        }
+        assert {"attempt_number", "retry_of_export_id"} <= columns
+    finally:
+        connection.close()
+
+    store = SQLiteSingleRiderStore(database)
+    try:
+        assert store.schema_versions() == [1, 2, 3, 4, 5, 6]
+        legacy = store.get_karoo_workout_export("legacy-export")
+        assert legacy["status"] == "failed"
+        assert legacy["attempt_number"] == 1
+        assert legacy["retry_of_export_id"] is None
+        assert legacy["hammerhead_workout_id"] is None
+        assert legacy["receipt"] is None
+        assert legacy["error_code"] == "KAROO_PROVIDER_ERROR"
     finally:
         store.close()
+    # Fresh packaged migrations also apply exactly once through 006.
+    fresh_database = tmp_path / "fresh.sqlite3"
+    assert migrate_database(fresh_database) == [1, 2, 3, 4, 5, 6]
+    assert migrate_database(fresh_database) == []
 
 
 def test_auth_endpoints_never_expose_bearer_key(harness):

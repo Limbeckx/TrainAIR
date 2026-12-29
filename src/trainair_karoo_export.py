@@ -665,7 +665,7 @@ class KarooMCPAdapter:
         if tool_name == "hammerhead_create_workout":
             return KarooOutcomeUnknown(
                 "Outcome unknown. KarooMCP returned a malformed create response; the workout may have been staged. "
-                "Check Hammerhead on your Karoo before retrying. No automatic retry was attempted.",
+                "Check Hammerhead/Karoo before manual reconciliation. No automatic retry was attempted.",
                 code=code,
                 status_code=502,
                 outcome_unknown=True,
@@ -716,7 +716,7 @@ class KarooMCPAdapter:
             or "timed out" in lowered
         ):
             return KarooOutcomeUnknown(
-                "Outcome unknown. The workout may have been staged; check Hammerhead on your Karoo before retrying. No automatic retry was attempted.",
+                "Outcome unknown. The workout may have been staged; check Hammerhead/Karoo before manual reconciliation. No automatic retry was attempted.",
                 code="KAROO_OUTCOME_UNKNOWN",
                 status_code=502,
                 outcome_unknown=True,
@@ -766,7 +766,7 @@ class KarooMCPAdapter:
             if tool_name == "hammerhead_create_workout":
                 raise KarooOutcomeUnknown(
                     "Outcome unknown. The KarooMCP create request timed out; the workout may have been staged. "
-                    "Check Hammerhead on your Karoo before retrying. No automatic retry was attempted.",
+                    "Check Hammerhead/Karoo before manual reconciliation. No automatic retry was attempted.",
                     code="KAROO_TIMEOUT",
                     status_code=504,
                     outcome_unknown=True,
@@ -780,7 +780,7 @@ class KarooMCPAdapter:
             if tool_name == "hammerhead_create_workout":
                 raise KarooOutcomeUnknown(
                     "Outcome unknown. KarooMCP could not complete the workout export request; the workout may "
-                    "have been staged. Check Hammerhead on your Karoo before retrying. No automatic retry was attempted.",
+                    "have been staged. Check Hammerhead/Karoo before manual reconciliation. No automatic retry was attempted.",
                     code="KAROO_MCP_ERROR",
                     status_code=502,
                     outcome_unknown=True,
@@ -864,7 +864,7 @@ class KarooMCPAdapter:
         if not isinstance(workout_id, str) or not workout_id.strip() or len(workout_id) > 300:
             raise KarooOutcomeUnknown(
                 "KarooMCP returned an ambiguous create result without a workout ID. The workout may have been staged; "
-                "check Hammerhead on your Karoo before retrying. No automatic retry was attempted.",
+                "check Hammerhead/Karoo before manual reconciliation. No automatic retry was attempted.",
                 code="KAROO_AMBIGUOUS_RECEIPT",
                 status_code=502,
                 outcome_unknown=True,

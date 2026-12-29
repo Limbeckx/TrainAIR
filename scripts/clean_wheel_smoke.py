@@ -87,7 +87,8 @@ def _verify_resources() -> dict:
         assert required in json_resources, required
     assert "migrations/001_initial.sql" in sql_resources
     assert "migrations/005_karoo_workout_exports.sql" in sql_resources
-    assert len(sql_resources) >= 5
+    assert "migrations/006_karoo_export_retries.sql" in sql_resources
+    assert len(sql_resources) >= 6
 
     from trainair_contracts import CONTRACTS, make_contract_validators, make_rule_set_validator
 
@@ -115,12 +116,17 @@ def _verify_migrations() -> list[int]:
             tables = {
                 row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
             }
+            export_columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(karoo_workout_exports)")
+            }
         finally:
             connection.close()
         assert {
             "schema_version", "saved_plans", "plan_generations", "session_feedback",
             "karoo_workout_exports",
         } <= tables
+        assert {"attempt_number", "retry_of_export_id"} <= export_columns
     return migration_versions
 
 

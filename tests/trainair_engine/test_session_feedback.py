@@ -267,10 +267,10 @@ def test_pre_existing_base_plan_decisions_feedback_and_adjustment_carry_forward(
     finally:
         old_store.close()
 
-    assert migrate_database(db_path) == [3, 4, 5]
+    assert migrate_database(db_path) == [3, 4, 5, 6]
     store = SQLiteSingleRiderStore(db_path)
     try:
-        assert store.schema_versions() == [1, 2, 3, 4, 5]
+        assert store.schema_versions() == [1, 2, 3, 4, 5, 6]
         service = SavedPlanService(store)
         restored = service.get_saved_plan(plan_id)
         assert restored["plan"]["status"] == "confirmation_required"
