@@ -2,17 +2,22 @@
 
 Draft V1 data contracts for the cycling training app. These remain **schema and documentation drafts**. The deterministic-engine foundation PR adds a pure Python implementation and proposed contract revisions; it is not a production application.
 
-- Contract versions: `0.1.0-draft` for remaining contracts; `engine-input` `0.3.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`; saved local persistence contracts `saved-plan` `0.1.0` and `plan-version` `0.1.0`; manual session feedback `session-feedback` `0.1.0`
+- Contract versions: `0.1.0-draft` for remaining draft contracts; `engine-input` `0.3.0-draft`; `planning-request` `0.4.0`; `scheduling-result` `0.2.0`; saved local persistence contracts `saved-plan` `0.1.0` and `plan-version` `0.1.0`; manual session feedback `session-feedback` `0.1.0`
 - Schema dialect: JSON Schema 2020-12
-- Scope: 18 contracts, synthetic examples, documentation, and contract tests
+- Scope: 18 schema files (the four draft-only schemas `activity`, `activity-match`, `completion-assessment`, and `rider` are contract fixtures/tests not loaded in the 14-schema runtime validator registry `trainair_contracts.CONTRACTS`), synthetic examples, documentation, and contract tests
 - Source scope: the 45 user stories in the supplied file and TrainAIR issues #1–#45
 - Requirement traceability: IDs supplied by the user stories and their issue bodies
 
 ## Source documents
 
 - `docs/requirements/Cycling_Training_App_Requirements_v2.docx`: supplied requirements,
-  version 2.1 working draft dated 27 December 2026 (with the daily availability and
-  structured training experience follow-up acceptance criteria).
+  version 2.5 working draft dated 27 December 2026 (document header; includes the daily availability
+  and structured training experience follow-up, section 8.4 saved plans/version history, section 8.5
+  manual session status and RPE, and section 8.6 draft generation from confirmed placements).
+  The document-control table in the DOCX currently lists entries through version 2.4 as “Current
+  working draft” while the header and section 8.6 identify version 2.5; this source-format
+  inconsistency is recorded in the current documentation-cleanup PR and does not change any
+  requirement interpretation.
 - `docs/user-stories/Cycling_Training_App_User_Stories_v1.md`: supplied user stories,
   version 1.0 dated 26 December 2026.
 - TrainAIR issues #1–#45: matching issue copies of the user stories.
@@ -176,6 +181,19 @@ versions remain mutable under optimistic revision checks. No training-load, dura
 progression, adaptation or activity-matched completion logic is added. See
 `docs/engine/MANUAL_SESSION_FEEDBACK.md`.
 
+### Packaged resources and clean-wheel evidence (PR #68)
+
+PR #68 (`fix/clean-wheel-packaging`) merged as
+`ccc88531df4c904d6739bd9ea6971d5bab8c1c9e004413e92ac89850fa9019d5` (final reviewed head
+`0df7951f42414c908b9b5342d728bf5edd97b2e148498fa91f587a24010fd2e7`) packages all 18 contract schema
+files and examples, rule schemas/fixtures, engine fixtures, and migrations 001-004 into the installed
+`trainair_resources` package via build-time staging (`setup.py` + `MANIFEST.in`). Runtime loaders use
+`importlib.resources` with a source-checkout fallback; `pytest.ini` no longer injects `pythonpath=src`
+and `apps/web/local_api.py` no longer inserts `src` into `sys.path`. CI runs clean-wheel smoke checks
+on Python 3.11 and 3.12 at exact head (run 52483605748, success) and on main at the merge commit (run
+52484889380, success). No schema, training-rule, UI, loopback/Host/Origin, revision or actionability
+behavior changed; generated drafts remain test-only and non-actionable.
+
 ## Out of scope for this PR
 
 No production training rules, clinical rules, authentication provider, real Strava/Karoo integration,
@@ -262,4 +280,4 @@ blocked.
 
 ## Engine-foundation revisions
 
-This PR proposes `x-revision: blocked-result-support` for `engine-output.schema.json`, FTP provenance fields and required `structured_experience` in `engine-input.schema.json` (version `0.2.0-draft`, removing legacy `weekly_hours`/`recent_break`/`other_training`), explicit engine metadata in session/workout contracts, and `open_points`/synthetic metadata in `engine-rule-set.schema.json`. Canonical engine zones are the seven-zone Coggan model; the proposed five-zone presentation projection is documented in `docs/engine/ZONE_PRESENTATION.md`. See `docs/engine/STRUCTURED_EXPERIENCE.md` for exact experience-level engine behavior and `docs/engine/TRACEABILITY.md` for the discrepancies and open points.
+The engine-foundation revisions proposed `x-revision: blocked-result-support` for `engine-output.schema.json`, FTP provenance fields and required `structured_experience` in `engine-input.schema.json` (that revision was `0.2.0-draft`, removing legacy `weekly_hours`/`recent_break`/`other_training`; the current schema is `0.3.0-draft`, adding optional `resolved_slots`/`planning_reference`), explicit engine metadata in session/workout contracts, and `open_points`/synthetic metadata in `engine-rule-set.schema.json`. Canonical engine zones are the seven-zone Coggan model; the proposed five-zone presentation projection is documented in `docs/engine/ZONE_PRESENTATION.md`. See `docs/engine/STRUCTURED_EXPERIENCE.md` for exact experience-level engine behavior and `docs/engine/TRACEABILITY.md` for the discrepancies and open points.

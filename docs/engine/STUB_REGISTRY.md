@@ -1,6 +1,6 @@
 # Stub registry
 
-Every executable stub in this PR is registered below. None is production storage, clinical logic, completed adaptation, or a real provider integration.
+Every executable stub in this repository is registered below. None is production storage, clinical logic, completed adaptation, or a real provider integration.
 
 ## 1. InMemorySyntheticStore
 
@@ -46,15 +46,24 @@ Every executable stub in this PR is registered below. None is production storage
 
 - **Purpose:** local single-rider persistence for actual onboarding submissions, planning requests,
   scheduling results, rider decisions, saved plans and retained plan versions (current mutable for
-  decisions until superseded; earlier versions immutable/read-only), plus manual session status/RPE
-  feedback per confirmed placement (migration 003); replaces the
+  decisions until superseded; earlier versions immutable/read-only), manual session status/RPE
+  feedback per confirmed placement (migration 003), and append-only plan generations for
+  confirmed-placement resolved-slot draft workouts (migration 004); replaces the
   stateless runtime-fixture behaviour of the prototype.
 - **Location:** `src/trainair_storage.py`; interfaces in `src/trainair_engine/ports.py`
-  (`SavedPlanStore`); migrations in `migrations/`.
+  (`SavedPlanStore`); numbered migrations in `migrations/` include `001_initial.sql`,
+  `002_indexes.sql`, `003_session_feedback.sql`, and `004_plan_generations.sql`; the generation
+  builder is `src/trainair_generation.py` and the application service is `src/trainair_plans.py`.
 - **Limitations:** single-rider local mode only; no authentication/authorization, encryption,
-  multi-rider isolation, backup automation, retention policy, audit log or cross-process write
-  coordination beyond SQLite locking/optimistic revision checks. Rider-only notes are deliberately
-  excluded. Local OS file access is the only access control.
+  multi-rider isolation, backup automation, retention/deletion policy, audit log or cross-process
+  write coordination beyond SQLite locking/optimistic revision checks. Rider-only notes are
+  deliberately excluded. Local OS file access is the only access control. Generated drafts are
+  stored as append-only prototype records whose engine output is synthetic/test-only and
+  non-actionable, not an approved training plan; runtime `ready_for_engine` and production numeric
+  rules remain gated, and there is no activity import/matching, automatic completion, training-load,
+  progression or adaptation behavior. Draft generations become stale after scheduling-decision
+  changes, not after status/RPE feedback alone; earlier versions and their generations are
+  read-only.
 - **Intended replacement:** reviewed rider-scoped production persistence with authentication,
   authorization, encryption, retention/deletion, backup/monitoring and audit controls before real
   rider data or hosted use.

@@ -74,11 +74,19 @@ TrainAIR application.
 
 ## Run locally
 
-SQLite location defaults to `var/trainair.sqlite3` relative to the working directory and is configurable with
-`TRAINAIR_DB_PATH` (a file path; `:memory:` is supported for tests). Database files and `var/`
-are gitignored. Numbered migrations live in `migrations/001_initial.sql`,
-`migrations/002_indexes.sql` and `migrations/003_session_feedback.sql`, record applied versions in
-`schema_version`, and are repeatable. Migration 003 preserves existing populated databases.
+SQLite location defaults to `var/trainair.sqlite3` relative to the process working directory and is
+configurable with `TRAINAIR_DB_PATH` (a file path; `:memory:` is supported for tests). Database files
+and `var/` are gitignored. Numbered migrations live in `migrations/001_initial.sql`,
+`migrations/002_indexes.sql`, `migrations/003_session_feedback.sql`, and
+`migrations/004_plan_generations.sql`; they record applied versions in `schema_version` and are
+repeatable. Migration 003 preserves existing populated databases; migration 004 adds append-only
+`plan_generations` records for draft generations.
+
+The built wheel/sdist packages contract schemas/examples, rule schemas/fixtures, engine fixtures, and
+migrations under `trainair_resources`. Runtime loaders read them with `importlib.resources`; source
+checkouts fall back to the repository `docs/` and `migrations/` paths. `pyproject.toml` includes every
+application module, and `setup.py`/`MANIFEST.in` stage the canonical resources during builds without
+duplicating them in Git.
 
 From the repository root, create the Python environment and run migrations explicitly:
 
@@ -184,12 +192,33 @@ The Python suite now includes migration repeatability/migration-003 preservation
 restart persistence, actual submission-driven scheduling, all rider-decision states, validation/security
 errors, concurrent optimistic writes, note exclusion and version retention (`test_saved_plans.py`),
 plus manual session status/RPE contract and API behavior (`test_session_feedback.py`), draft
-generation contract/engine/storage/API coverage (`test_generation.py`), and the existing
-engine/contract suites. The web suite covers the standalone goal picker, onboarding flow, daily
-availability and structured-experience picklist, calendar lifecycle, manual session feedback
-save/edit/clear/retry/read-only/weekly counts, draft generation retry/reload/stale/regenerate and
-read-only historical generations, and the saved-plan/resume/version journey with loading, empty,
-save-failure and load-failure states.
+generation contract/engine/storage/API coverage (`test_generation.py`), packaging declaration/resource
+coverage (`test_packaging.py`), and the existing engine/contract suites. The web suite covers the
+standalone goal picker, onboarding flow, daily availability and structured-experience picklist,
+calendar lifecycle, manual session feedback save/edit/clear/retry/read-only/weekly counts, draft
+generation retry/reload/stale/regenerate and read-only historical generations, and the
+saved-plan/resume/version journey with loading, empty, save-failure and load-failure states.
+
+### Clean-wheel verification
+
+Build the wheel, install it into a clean temporary virtual environment outside the checkout, and run
+the smoke test from outside the repository with `PYTHONPATH` unset:
+
+```sh
+python -m pip install build
+python -m build --wheel --outdir /tmp/trainair-wheel-dist
+python -m venv /tmp/trainair-wheel-venv
+env -u PYTHONPATH /tmp/trainair-wheel-venv/bin/python -m pip install /tmp/trainair-wheel-dist/*.whl
+mkdir -p /tmp/trainair-wheel-smoke
+cp scripts/clean_wheel_smoke.py /tmp/trainair-wheel-smoke/
+cd /tmp/trainair-wheel-smoke
+env -u PYTHONPATH /tmp/trainair-wheel-venv/bin/python clean_wheel_smoke.py
+```
+
+The smoke test imports every application and engine module from the venv, loads all packaged
+JSON/SQL resources, applies migrations 001-004 to a temporary SQLite database, and exercises
+saved-plan resolved-slot draft generation (asserting synthetic/test-only and non-actionable output).
+CI runs this clean-wheel check on Python 3.11 and 3.12.
 
 ### Clean-checkout browser verification
 
