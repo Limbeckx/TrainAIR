@@ -6,7 +6,7 @@
   "x-contract-version": "0.1.0-draft",
   "x-status": "confirmed-with-open-detail",
   "x-open-points": [
-    "Profile fields, registration, authentication, account recovery, and sharing are open.",
+    "Single-owner registration or bootstrap, authentication, account recovery, and protected sessions are required for the LAN milestone; profile fields and registration policy remain open. Cross-rider sharing is Later.",
     "Age is represented as an eligibility result; birth year/date collection and recheck timing are open."
   ],
   "properties": {
@@ -88,10 +88,10 @@
     "rider_id": {
       "type": "string",
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-      "x-status": "working-assumption",
+      "x-status": "confirmed-with-open-detail",
       "x-open-points": [
-        "Identifier format is proposed.",
-        "Private isolation is a working assumption; sharing and authorization are not decided."
+        "Identifier format and generation remain proposed/open; the pattern does not select an implementation.",
+        "The owner boundary is confirmed: this field references the authenticated owner, owner privacy and no anonymous access are required for the LAN milestone, and cross-rider authorization is Later. JSON Schema does not implement authentication or authorization."
       ]
     },
     "timestamp": {

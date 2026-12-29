@@ -72,9 +72,10 @@ Every executable stub in this repository is registered below. None is production
   list/read API, `sending` rows recovered after an API/store restart become `unknown` without
   automatic retry, and only definitively `failed` attempts can be retried with fresh confirmation
   while retaining prior attempts/receipts.
-- **Intended replacement:** reviewed rider-scoped production persistence with authentication,
-  authorization, encryption, retention/deletion, backup/monitoring and audit controls before real
-  rider data or hosted use.
+- **Intended replacement:** for the current milestone, reviewed owner-scoped persistence for the
+  authenticated single-owner LAN deployment with account recovery, encryption, retention/deletion,
+  tested backup/restore, monitoring and audit controls before real data. Cross-rider tenancy is a
+  Later replacement decision, not current scope.
 - **Owner:** TrainAIR engineering maintainer (Eyup to assign a named owner before release).
 - **Review cadence:** at every storage/API/security design review and before any real-rider or
   multi-rider deployment.
@@ -93,8 +94,9 @@ Every executable stub in this repository is registered below. None is production
   `migrations/006_karoo_export_retries.sql`; endpoints in
   `apps/web/local_api.py`; review UI in `apps/web/src/KarooExportReview.jsx` and
   `PlanCalendar.jsx`; design/security/mapping/acceptance details in `docs/engine/KAROO_EXPORT.md`.
-- **Limitations:** prototype external integration, not production. No live OAuth or live
-  Hammerhead staging/playback has been executed; tests use a fake adapter/session and offline
+- **Limitations:** prototype external integration, not production. No live TrainAIR-initiated OAuth or live
+  Hammerhead staging/playback was executed for PR #70; earlier KarooMCP OAuth evidence does not prove
+  TrainAIR staging or playback. Tests use a fake adapter/session and offline
   validation against KarooMCP main `01444a1c62c6318c9d19a8f9abcafe165a38ee4321235a53123da57cea9e8f55`
   (CI run 51803722738 success). Only `hammerhead_auth_status`,
   `hammerhead_authorization_url`, and `hammerhead_create_workout` are supported. Only exact
@@ -117,5 +119,12 @@ Every executable stub in this repository is registered below. None is production
 - **Removal criteria:** replace with the approved device-independent export contract and
   reviewed production integration; retain adapter boundary tests without presenting this
   prototype adapter as a production integration.
+
+## Planned registrations for the LAN milestone, not implemented
+
+- **Authentication/session boundary:** register the selected owner bootstrap, sign-in/sign-out, recovery, secure-cookie, CSRF, expiry and revocation implementation before coding. Record its limitations, intended production replacement, named owner, security review, and removal criteria.
+- **Reverse-proxy/deployment adapter:** register the approved HTTPS same-origin LAN configuration, Host/Origin validation, firewall, secret injection, health checks, rollback, and KarooMCP callback coordination before deployment. Direct ports `4173`/`8787` must not be exposed and local loopback defaults must remain separate.
+
+These are planned registration entries, not claims that executable authentication or deployment stubs already exist.
 
 The register owner, final review cadence and removal approval remain open under O11/NFR-STUB-01. Assign a named owner before release.

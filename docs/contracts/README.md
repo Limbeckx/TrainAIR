@@ -10,24 +10,29 @@ Draft V1 data contracts for the cycling training app. These remain **schema and 
 
 ## Source documents
 
-- `docs/requirements/Cycling_Training_App_Requirements_v2.docx`: supplied requirements,
-  version 2.5 working draft dated 27 December 2026 (document header; includes the daily availability
+- `docs/requirements/Cycling_Training_App_Requirements_v2.docx`: supplied requirements. Earlier repository
+  documentation reports a version 2.5 header dated 27 December 2026, including the daily availability
   and structured training experience follow-up, section 8.4 saved plans/version history, section 8.5
-  manual session status and RPE, and section 8.6 draft generation from confirmed placements).
-  The document-control table in the DOCX currently lists entries through version 2.4 as “Current
-  working draft”; its document header identifies version 2.5 and section 8.6 is present. This
-  source-format inconsistency is recorded in the current documentation-cleanup PR and does not
-  change any requirement interpretation.
+  manual session status and RPE, and section 8.6 draft generation from confirmed placements, while its
+  document-control table stops at version 2.4 as “Current working draft”. The binary was **not
+  independently extracted during this documentation pass**, so those reported details and the
+  header/control-table discrepancy remain unverified. No corrected version is asserted and the DOCX is
+  unchanged; local binary verification and any correction require separate approval.
 - `docs/user-stories/Cycling_Training_App_User_Stories_v1.md`: supplied user stories,
   version 1.0 dated 26 December 2026.
 - TrainAIR issues #1–#45: matching issue copies of the user stories.
 
-The requirements DOCX and user-story file are now both available. All 82 requirement
-references in the 45 stories were checked against the DOCX: D01–D15, the four NFR IDs,
-O01–O13, and every cited section are present. The document remains a working draft;
+Earlier repository documentation reports that the requirements DOCX and user-story file are available and
+that all 82 requirement references in the 45 stories were checked against the DOCX: D01–D15, the four
+NFR IDs, O01–O13, and every cited section are present. Those checks are historical reported evidence,
+not independently repeated binary verification in this pass. The document remains a working draft;
 proposed, open, and externally validated items are not confirmed requirements.
 
 No contradiction has been silently resolved. Open source details remain listed below and in schema `x-open-points`.
+
+The current deployment scope and open product decisions are recorded in
+`../requirements/Single_Rider_LAN_Supplement.md`. JSON Schema contracts describe data shape; they do
+not implement owner authentication, account recovery, sessions, or authorization.
 
 ## Status vocabulary
 
@@ -48,8 +53,8 @@ No contradiction has been silently resolved. Open source details remain listed b
 - Timestamps are ISO 8601 UTC values ending in `Z`; dates use ISO 8601 `YYYY-MM-DD`.
 - Units are explicit in field names, including `duration_seconds`, `duration_minutes`, `distance_meters`, and `elevation_meters`.
 - Identifiers use synthetic lowercase UUID-like values in examples. The identifier pattern is `proposed`; generation and format are not decided.
-- `rider_id` is an ownership reference on rider-owned records. Private isolation is a **working assumption**, not a confirmed sharing model. These schemas do not implement authentication or authorization.
-- Cross-record equality of `rider_id`, `confirmer_rider_id`, session, and activity ownership must be enforced by future application boundaries. JSON Schema alone cannot enforce all of those relationships.
+- `rider_id` uses `confirmed-with-open-detail`: the authenticated-owner boundary is confirmed, while identifier format/generation and authorization implementation remain open.
+- Cross-record equality of `rider_id`, `confirmer_rider_id`, session, and activity ownership must be enforced by application boundaries. JSON Schema alone cannot enforce those relationships or account recovery.
 - Canonical workouts, planned sessions, imported activities, matches, completion assessments, feedback, and plan-change proposals are separate contracts.
 
 ## Contract traceability
@@ -121,7 +126,7 @@ Ownership and authorization metadata do not constitute a completed security desi
 
 | Area | Open or external-validation item |
 |---|---|
-| Rider access | Authentication, profile fields, sharing/roles, age-data collection and recheck |
+| Rider access | Owner bootstrap/registration, authentication, profile fields, account recovery, sessions, age-data collection and recheck; sharing/roles and cross-rider authorization are Later |
 | Onboarding | Minimum dataset, import sources, manual fallback, completion flow |
 | Goals | Event fields/discipline/GPX/ambition, multiple goals, goal-change effect |
 | Engine | Inputs, progression/intensity/recovery rules, feasibility thresholds, output statuses |
@@ -210,7 +215,7 @@ ambiguous outcomes remain `unknown` without automatic retry; only definitively `
 can use the dedicated explicit retry endpoint with fresh confirmation and new attempt/receipt.
 The packaged migration set now includes `006_karoo_export_retries.sql`; no new contract schema is
 added and the pure engine has no Karoo dependency. Live OAuth and live Hammerhead staging/playback
-acceptance remain pending; issue #21 remains open until PR #70 merge and Eyup acceptance; see
+acceptance remain pending; PR #70 is merged at `699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`, and issue #21 remains open until Eyup acceptance; see
 `docs/engine/KAROO_EXPORT.md` for mapping, security, configuration, tests and the separate manual
 acceptance checklist.
 

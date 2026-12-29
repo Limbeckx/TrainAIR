@@ -7,12 +7,12 @@ source: Cycling Training App - Requirements v2.0 and User Stories v1.0
 
 # Cycling Training App Data Contracts Agent Handoff
 
-This is the supplied working brief for drafting TrainAIR's first V1 data contracts. The requested result is a reviewable pull request containing schemas and documentation, not a finished application.
+This is the supplied historical working brief for drafting TrainAIR's first V1 data contracts. It is retained as source history with a current-scope caveat; the original wording is not independently verified against the DOCX binary or a statement of the current single-owner LAN milestone. The requested result was a reviewable pull request containing schemas and documentation, not a finished application. Current scope and open decisions are governed by `../requirements/Single_Rider_LAN_Supplement.md` and the current story records; original multi-rider and web-and-desktop criteria remain visible as deferred/open scope rather than being silently withdrawn.
 
 ## Source documents
 
-- `../requirements/Cycling_Training_App_Requirements_v2.docx` (supplied requirements,
-  version 2.0 working draft dated 26 December 2026)
+- `../requirements/Cycling_Training_App_Requirements_v2.docx` (historical supplied-reference statement:
+  version 2.0 working draft dated 26 December 2026; not independently verified against the binary)
 - `../user-stories/Cycling_Training_App_User_Stories_v1.md` (supplied user stories;
   its 45 stories are tracked as TrainAIR issues #1–#45)
 - This brief, maintained at `docs/contracts/AGENT_BRIEF.md`
@@ -25,7 +25,9 @@ Do not invent training thresholds, progression rules, clinical wording, Strava c
 
 Keep onboarding, the deterministic engine, and all other modules behind explicit contract boundaries. Open a pull request for review; do not push directly to `main`.
 
-## Confirmed contract boundaries
+## Historical contract boundaries
+
+The table below preserves the original brief. It is not the current-milestone decision record. In particular, the original at-least-two-riders and web-and-desktop-first positions remain deferred/open criteria; the current overlay is one authenticated owner on web/LAN, with desktop and multi-rider sequencing undecided.
 
 | Boundary | Position | Contract implication |
 |---|---|---|

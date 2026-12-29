@@ -76,6 +76,16 @@ def test_schema_is_draft_2020_12_with_contract_metadata(contract):
 
 
 @pytest.mark.parametrize("contract", CONTRACTS)
+def test_rider_id_distinguishes_confirmed_owner_boundary_from_open_details(contract):
+    rider_id = load_schema(contract)["$defs"]["rider_id"]
+    assert rider_id["x-status"] == "confirmed-with-open-detail"
+    assert rider_id["x-open-points"] == [
+        "Identifier format and generation remain proposed/open; the pattern does not select an implementation.",
+        "The owner boundary is confirmed: this field references the authenticated owner, owner privacy and no anonymous access are required for the LAN milestone, and cross-rider authorization is Later. JSON Schema does not implement authentication or authorization.",
+    ]
+
+
+@pytest.mark.parametrize("contract", CONTRACTS)
 def test_synthetic_valid_examples(contract, validators):
     examples = load_examples("valid")[contract]
     assert examples

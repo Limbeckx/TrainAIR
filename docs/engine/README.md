@@ -69,11 +69,20 @@ The core is `src/trainair_engine/`:
 - `src/trainair_resources/`: read-only resource loader for JSON contracts, rule schemas/fixtures,
   engine fixtures and SQL migrations; installed wheels package these resources under this package,
   while source checkouts use the repository paths as a development fallback.
-- `NEXT_MILESTONES.md`: prioritized follow-up planning (FIT import, explicit manual activity
-  matching, completion-rule decisions, local data/release hardening, hosted production gates); no
-  new numeric rules are approved by it.
+- `NEXT_MILESTONES.md`: prioritized follow-up planning (single-owner home-LAN foundation, FIT import,
+  explicit manual activity matching, completion-rule decisions, local data/release hardening, and Later
+  multi-rider/internet gates); no new numeric rules are approved by it.
 
 **No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the KarooMCP adapter lives outside the engine in `src/trainair_karoo_export.py` and is called only by the saved-plan application service; the pure core remains I/O-free and Karoo-independent. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, `STRUCTURED_EXPERIENCE.md` and `DRAFT_GENERATION.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts `planning-request` 0.4.0 / `engine-input` 0.3.0-draft / `scheduling-result` 0.2.0, exact structured-experience session-template behavior, synthetic-only scheduling mechanics, draft generation flow, open future-engine/travel/privacy details, and the real-user pilot readiness/approval gates.
+
+## Planned application and deployment boundaries
+
+The single-owner LAN milestone adds authentication, account recovery, sessions, reverse-proxy,
+storage, and deployment adapters outside the pure engine. Local development remains loopback-only;
+LAN deployment requires separate HTTPS, Host/Origin, CSRF, secret, backup, monitoring, and rollback
+review. Multi-rider tenancy and internet exposure are Later. See
+`../requirements/Single_Rider_LAN_Supplement.md` and `SAVED_PLANS.md`. No such production controls
+are implemented by this documentation update.
 
 ## Deterministic identifiers and hashes
 

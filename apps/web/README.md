@@ -214,9 +214,21 @@ no embedded credentials/query/fragment; use trusted LAN or HTTPS) and
 fixtures, responses or the repository. TrainAIR's local API remains bound to `127.0.0.1` with its
 Host/Origin protections. Only `hammerhead_auth_status`, `hammerhead_authorization_url` and
 `hammerhead_create_workout` are called through the official Python MCP Streamable HTTP client; the
-adapter does not generate FIT/ZWO or call Hammerhead REST directly. Live OAuth and live Hammerhead
-staging were not executed in this branch; use the manual acceptance checklist in
-`docs/engine/KAROO_EXPORT.md` only after approval.
+adapter does not generate FIT/ZWO or call Hammerhead REST directly. PR #70 is merged at
+`699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`; live TrainAIR-initiated Karoo/Hammerhead OAuth and workout staging/playback were not
+executed for that PR. Earlier KarooMCP OAuth evidence does not prove TrainAIR staging. Use the
+manual acceptance checklist in `docs/engine/KAROO_EXPORT.md` only after separate approval.
+
+### Single-owner LAN deployment design
+
+Local development remains loopback-only. The confirmed target is one authenticated owner on the home
+LAN from an LXC/VM, but that deployment is not implemented here. The architecture PR must specify an
+HTTPS reverse proxy, same-origin frontend/API, validated Host/Origin, secure cookies and CSRF,
+owner recovery and protected sessions, and no direct exposure of ports `4173` or `8787`. Do not
+disable Host/Origin checks. Coordinate KarooMCP `HAMMERHEAD_PUBLIC_BASE_URL` and the exact HTTPS
+Hammerhead callback, and keep TrainAIR authentication distinct from Hammerhead OAuth. Production
+manual onboarding must remove synthetic runtime identities; synthetic fixtures remain test-only.
+See `docs/requirements/Single_Rider_LAN_Supplement.md`.
 
 ### Backup and restore
 
@@ -333,7 +345,9 @@ or OAuth. CI runs this clean-wheel check on Python 3.11 and 3.12.
   components, not standalone files; this prototype provides an actual repository implementation.
 - The Flowstep MCP file instructions are empty (`null`).
 - No deployed backend, authentication, multi-rider authorization, production encryption/retention,
-  or production plan generation is included. The only server is the local JSON API on `127.0.0.1`;
+  or production plan generation is included in the current implementation. The confirmed single-owner
+  LAN target is documented in `docs/requirements/Single_Rider_LAN_Supplement.md` and remains gated.
+  The only current server is the local JSON API on `127.0.0.1`;
   it persists a single-rider local SQLite database configured by `TRAINAIR_DB_PATH`, outside the
   pure engine, and excludes rider-only notes from saved data.
 - “Confirm onboarding” posts the actual contract-shaped submission to `POST /api/onboarding`, keeps

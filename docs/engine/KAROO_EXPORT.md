@@ -1,9 +1,12 @@
 # KarooMCP workout staging/export (explicit, test-only drafts)
 
-Status: focused prototype implementation, **not merged, not live-verified against Hammerhead**.
+Status: prototype implementation **merged in PR #70, not live-verified against Hammerhead**.
+Merge commit: `699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`.
+Final feature head: `a7353a98c88b4dbdd54add887a4aa83a6aa502816423c10b4b54648b9611704f`.
 This document defines the one-workout staging flow and its manual live-acceptance checklist.
-No live OAuth, live Hammerhead mutation, deployment, service restart, or LXC change was
-performed while implementing or testing this PR.
+No live TrainAIR-initiated Karoo/Hammerhead OAuth, live Hammerhead mutation, deployment, service
+restart, or LXC change was performed for PR #70. Earlier KarooMCP OAuth evidence does not establish
+TrainAIR workout staging or playback.
 
 ## Product boundary
 
@@ -91,8 +94,8 @@ and any direct Hammerhead REST call.
   confirmation checks, idempotency and persisted outcome state.
 - `src/trainair_storage.py` + `migrations/005_karoo_workout_exports.sql` +
   `migrations/006_karoo_export_retries.sql` — persisted export attempts and receipts,
-  including retry parent/attempt identity; migrations 005-006 are packaged through
-  `trainair_resources` like migrations 001-004.
+  including retry parent/attempt identity. The current packaged migration set is 001-006 through
+  `trainair_resources`.
 - `apps/web/local_api.py` — five loopback-only endpoints (auth status, auth URL, preview,
   export, explicit retry); no client-supplied workout payloads.
 - `apps/web/src/KarooExportReview.jsx`, `PlanCalendar.jsx`, `pilotApi.js` — per-workout
@@ -109,13 +112,21 @@ Server-side environment variables only:
   never hardcoded in TrainAIR.
 - `TRAINAIR_KAROO_MCP_API_KEY` — the MCP bearer key.
 
-The KarooMCP endpoint should be reachable only on a trusted LAN or over HTTPS. TrainAIR remains
-bound to loopback (`127.0.0.1`) and keeps its existing `Host`/`Origin`, `Content-Type`, body-size
-and concurrency protections; the web client never receives the KarooMCP URL or bearer key.
-The key is redacted from configuration `repr`/`str`, never included in error messages,
-responses, logs, fixtures, or repository files, and transport/provider errors are converted to
-fixed safe messages. Configuration is validated before any network call; missing/partial
-configuration returns a safe `KAROO_NOT_CONFIGURED`/`KAROO_CONFIG_INVALID` response.
+Local development remains bound to loopback (`127.0.0.1`) with its existing `Host`/`Origin`,
+`Content-Type`, body-size and concurrency protections. The single-owner LAN mode requires a
+separately approved HTTPS reverse-proxy design with same-origin frontend/API traffic, validated
+Host/Origin, secure session/CSRF controls, and no direct exposure of ports `4173` or `8787`. Do not
+disable the existing protections as a deployment workaround.
+
+KarooMCP must use a coordinated HTTPS callback: `HAMMERHEAD_PUBLIC_BASE_URL` and the callback
+registered with Hammerhead must match exactly. Plain HTTP can expose MCP bearer keys and OAuth
+codes. TrainAIR owner authentication is distinct from Hammerhead OAuth. The web client never
+receives the KarooMCP URL or bearer key. The key is redacted from configuration `repr`/`str`, never
+included in error messages, responses, logs, fixtures, or repository files, and transport/provider
+errors are converted to fixed safe messages. Configuration is validated before any network call;
+missing/partial configuration returns a safe `KAROO_NOT_CONFIGURED`/`KAROO_CONFIG_INVALID` response.
+See `../requirements/Single_Rider_LAN_Supplement.md`; these LAN controls are design requirements,
+not claims of current implementation.
 
 ## Server-side workout mapping
 
@@ -332,7 +343,7 @@ updates for 005-006 and packaging smoke checks. Coverage includes:
   retry network/unknown guidance, PlanCalendar review/export wiring, multi-step exact steady
   mapping and XML/FIT length/ambiguous-link/provenance rejection tests.
 
-Local verification evidence on the follow-up retry head:
+Local verification evidence reported in the PR #70 body for the follow-up retry head (not rerun for this documentation-only PR):
 
 - `env -u PYTHONPATH .../python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q`
   -> **382 passed** (existing 335 Python/contract tests preserved, plus 47 Karoo export tests)
@@ -347,13 +358,17 @@ Local verification evidence on the follow-up retry head:
 - Offline validation of the adapter's MCP tool discovery/schema check against the actual KarooMCP
   01444a1 tool schema snapshot fixture
   (`tests/trainair_engine/fixtures/karoo_mcp_tools_01444a1.json`) -> accepted
-- PR head CI run and independent exact-head review evidence are recorded in the pull request after
-  the final reviewed head; no live Karoo authorization or Hammerhead mutation was used for
-  verification.
+- Final merged head `a7353a98c88b4dbdd54add887a4aa83a6aa502816423c10b4b54648b9611704f`: GitHub
+  verifies PR CI run `52532183997` successful and merge commit
+  `699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`. PR #70 body reports final
+  independent exact-head review with no remaining findings, but that review is not independently
+  verified: it is absent from GitHub's submitted reviews and review threads, and the only visible PR
+  comment covers earlier head `3553f45…`. These reported results were not rerun for this
+  documentation-only update; no live Karoo authorization or Hammerhead mutation was used for verification.
 
 ## Limitations
 
-- No live Hammerhead/Karoo OAuth or staging call was executed in this PR; adapter tests use
+- No live TrainAIR-initiated Karoo/Hammerhead OAuth or staging call was executed for PR #70; adapter tests use
   fake MCP sessions and offline validation against the inspected KarooMCP 01444a1 schema.
 - KarooMCP has no workout list/read API; TrainAIR only shows last known local export state.
 - Only exact generated `synthetic_steady` power-fraction steps are supported. HR targets,
@@ -361,8 +376,10 @@ Local verification evidence on the follow-up retry head:
   fallback conversions are rejected fail-closed; no approved alternative conversion is defined.
 - No Karoo update/delete, reconciliation, activity import, Strava, completion assessment,
   automatic plan adaptation, FIT/ZWO generation or fit-tool use.
-- No production rules, authentication, multi-rider isolation or hosted operation; existing
-  fail-closed actionability and loopback/Host/Origin protections are unchanged.
+- No production rules, authentication, multi-rider isolation or hosted operation is implemented;
+  existing fail-closed actionability and loopback/Host/Origin protections are unchanged. The
+  single-owner LAN controls are specified in `../requirements/Single_Rider_LAN_Supplement.md` and
+  remain release blockers. Multi-rider isolation is Later.
 - Only a definitively `failed` last-known outcome can be retried, through the dedicated
   endpoint and a fresh explicit confirmation; `unknown`, `sending` and `staged` outcomes are
   never retried and `unknown` requires manual Hammerhead/Karoo reconciliation. No automatic
@@ -372,8 +389,9 @@ Local verification evidence on the follow-up retry head:
 
 Only run this after approving a live test; do not paste credentials into chat or commit them.
 
-1. Confirm TrainAIR main and this PR are approved/merged; confirm KarooMCP main is still
-   `01444a1…` (or re-verify its current SHA and tool schemas if it moved).
+1. PR #70 is merged at `699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`.
+   Confirm the current TrainAIR main, Eyup’s separate live-test approval, and KarooMCP main
+   `01444a1c62c6318c9d19a8f9abcafe165a38ee4321235a53123da57cea9e8f55` (or re-verify its current SHA and tool schemas if it moved).
 2. On the trusted LAN/HTTPS test host, configure KarooMCP's Hammerhead OAuth client and a
    long random MCP bearer key outside the repository; ensure TrainAIR's local API is still
    loopback-only and set `TRAINAIR_KAROO_MCP_URL` and `TRAINAIR_KAROO_MCP_API_KEY` only in
@@ -406,5 +424,5 @@ Only run this after approving a live test; do not paste credentials into chat or
    Hammerhead/Karoo reconciliation guidance, no automatic retry, and no retry control.
 10. Inspect local API/KarooMCP logs for absence of the bearer key and confirm no unexpected
     LXC or unrelated service changes occurred. Record the observed date, workflow result,
-    Karoo UI confirmation and any follow-up findings. Issue #21 remains open until PR #70 is
-    merged and Eyup accepts the behavior; do not close it during implementation.
+    Karoo UI confirmation and any follow-up findings. PR #70 is merged; issue #21 remains open
+    until Eyup explicitly accepts the behavior.

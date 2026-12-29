@@ -10,9 +10,15 @@ runtime scheduling flow; the checked-in onboarding fixture is no longer substitu
 
 Related stories: US-036 (retain plan history), US-041 (core workflows on web and desktop), issue
 #61, and the manual session status/RPE follow-up issue #63 linked to US-029/US-030 (see
-`MANUAL_SESSION_FEEDBACK.md`). US-036, US-041, US-029 and US-030 remain open pending independent
-exact-head review and product-owner acceptance; activity-matched completion and other criteria
-remain outside manual feedback.
+`MANUAL_SESSION_FEEDBACK.md`). The local saved-plan, manual-status, and RPE implementations are merged,
+but the stories remain open for their distinct remaining criteria: US-036 retention/audit/privacy/LAN
+controls and Eyup acceptance; US-041 production authentication/LAN deployment and deferred desktop/platform
+criteria; US-029 activity-matched completion, thresholds, and adaptation; and US-030 load calculation,
+progression/adaptation, and activity-linked RPE. Manual feedback is not activity-matched completion.
+
+## Target single-owner LAN persistence
+
+The current SQLite mode is a local prototype, not approval for real data on the LAN. The target owner-scoped deployment must add authenticated ownership, encryption, tested backup/restore, retention/deletion, audit, monitoring, and recovery controls before Gate A. Cross-rider tenancy is Later, but record ownership boundaries must remain explicit. See `../requirements/Single_Rider_LAN_Supplement.md`.
 
 ## 1. Architecture and dependency direction
 
@@ -169,7 +175,8 @@ TRAINAIR_DB_PATH=var/trainair.sqlite3 python -m trainair_storage --status --db v
 The API applies pending migrations on startup. Back up by stopping the API and copying the SQLite
 file or using `sqlite3.Connection.backup`; restore by placing the file at the configured
 `TRAINAIR_DB_PATH` and restarting. See `apps/web/README.md` for commands and clean-checkout browser
-verification.
+verification. These local procedures are not sufficient for real-data LAN operation: encryption,
+tested restore, retention/deletion, monitoring, and owner-access controls remain release gates.
 
 ## 5. Verification scope
 
