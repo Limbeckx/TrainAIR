@@ -30,7 +30,7 @@ def _path_parts(relative: str, *, allow_empty: bool = False) -> list[str]:
     if relative.startswith("/") or relative.endswith("/") or "\\" in relative or "\x00" in relative:
         raise ValueError(f"invalid TrainAIR resource path: {relative!r}")
     parts = relative.split("/")
-    if any(part in {"", ".", ".."} for part in parts):
+    if any(part in {"", ".", ".."} or ":" in part for part in parts):
         raise ValueError(f"invalid TrainAIR resource path: {relative!r}")
     return parts
 

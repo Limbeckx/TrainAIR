@@ -59,7 +59,15 @@ def test_all_contracts_and_default_rule_fixture_load_through_resource_loader():
 def test_resource_loader_rejects_traversal_and_lists_only_data_resources():
     assert trainair_resources.list_files()
     assert all(name.endswith((".json", ".sql")) for name in trainair_resources.list_files())
-    for invalid in ("../outside", "contracts/../../outside", "/etc/passwd", "contracts\\..\\outside", ""):
+    for invalid in (
+        "../outside",
+        "contracts/../../outside",
+        "/etc/passwd",
+        "contracts\\..\\outside",
+        "C:/outside",
+        "contracts/C:outside",
+        "",
+    ):
         with pytest.raises(ValueError):
             trainair_resources.read_text(invalid)
     for invalid in ("..", "../migrations", "contracts/../migrations", "migrations/"):
