@@ -22,7 +22,7 @@ from trainair_contracts import make_contract_validators
 from trainair_engine.ports import PlanNotFound, SaveConflict, SubmissionNotFound
 from trainair_engine.rules import RuleSetError
 from trainair_generation import GenerationError, generate_draft_from_saved_plan
-from trainair_rules import load_rule_set
+from trainair_rules import load_bundled_rule_set, load_rule_set
 from trainair_scheduling import (
     SchedulingValidationError,
     SyntheticSchedulingError,
@@ -30,8 +30,7 @@ from trainair_scheduling import (
 )
 from trainair_storage import SQLiteSingleRiderStore, utc_now
 
-ROOT = Path(__file__).resolve().parents[1]
-RULE_SET_FIXTURE = ROOT / "docs" / "engine" / "rules" / "test-fixtures" / "raise-ftp-8w.complete.test-only.json"
+RULE_SET_FIXTURE_RESOURCE = "rules/test-fixtures/raise-ftp-8w.complete.test-only.json"
 SCHEDULE_BODY_KEYS = frozenset({
     "planning_request", "rider_decisions", "plan_id",
     "expected_revision", "expected_version", "change_reason",
@@ -243,13 +242,13 @@ class SavedPlanService:
         self,
         store: SQLiteSingleRiderStore,
         *,
-        rule_set_path: str | Path = RULE_SET_FIXTURE,
+        rule_set_path: str | Path | None = None,
         validators: dict[str, Any] | None = None,
         clock: Callable[[], str] | None = None,
         id_factory: Callable[[], str] | None = None,
     ) -> None:
         self.store = store
-        self.rule_set_path = Path(rule_set_path)
+        self.rule_set_path = None if rule_set_path is None else Path(rule_set_path)
         self.validators = validators if validators is not None else make_contract_validators()
         self._clock = clock or utc_now
         self._new_id = id_factory or (lambda: str(uuid.uuid4()))
@@ -261,6 +260,8 @@ class SavedPlanService:
         return self._new_id()
 
     def _load_rule_set(self) -> dict[str, Any]:
+        if self.rule_set_path is None:
+            return load_bundled_rule_set(RULE_SET_FIXTURE_RESOURCE)
         return load_rule_set(self.rule_set_path)
 
     def _validate_contract(self, contract: str, value: Any, *, code: str, label: str) -> None:

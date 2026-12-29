@@ -17,8 +17,8 @@ from referencing import Registry, Resource
 from trainair_engine.engine import generate_plan as _generate_core_plan
 from trainair_engine.models import InputContractError
 from trainair_engine.rules import RuleSetError, validate_rule_set
+from trainair_resources import read_json
 
-ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = (
     "onboarding-submission", "goal", "engine-input", "engine-output", "engine-rule-set",
     "training-session", "structured-workout", "rider-feedback", "plan-change-proposal",
@@ -26,16 +26,18 @@ CONTRACTS = (
 )
 
 
-def _read(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
+def _read_contract_schema(name: str, root: Path | None) -> dict[str, Any]:
+    if root is not None:
+        return json.loads((Path(root) / "docs" / "contracts" / f"{name}.schema.json").read_text(encoding="utf-8"))
+    return read_json(f"contracts/{name}.schema.json")
 
 
-def make_contract_validators(root: Path = ROOT) -> dict[str, Draft202012Validator]:
+def make_contract_validators(root: Path | None = None) -> dict[str, Draft202012Validator]:
     """Build validators with an in-memory registry for local schema references."""
     resources = []
     schemas = {}
     for name in CONTRACTS:
-        schema = _read(root / "docs" / "contracts" / f"{name}.schema.json")
+        schema = _read_contract_schema(name, root)
         schemas[name] = schema
         resources.append((schema["$id"], Resource.from_contents(schema)))
     registry = Registry().with_resources(resources)
@@ -45,9 +47,12 @@ def make_contract_validators(root: Path = ROOT) -> dict[str, Draft202012Validato
     }
 
 
-def make_rule_set_validator(root: Path = ROOT) -> Draft202012Validator:
+def make_rule_set_validator(root: Path | None = None) -> Draft202012Validator:
     """Build the validator for the checked-in rule-file schema."""
-    schema = _read(root / "docs" / "engine" / "rules" / "rule-set.schema.json")
+    if root is not None:
+        schema = json.loads((Path(root) / "docs" / "engine" / "rules" / "rule-set.schema.json").read_text(encoding="utf-8"))
+    else:
+        schema = read_json("rules/rule-set.schema.json")
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema, format_checker=FormatChecker())
 
@@ -99,7 +104,7 @@ class ValidatedEngine:
         validators: dict[str, Any] | None = None,
         rule_set_validator: Any | None = None,
     ):
-        base = ROOT if root is None else Path(root)
+        base = None if root is None else Path(root)
         self._validators = validators if validators is not None else make_contract_validators(base)
         self._rule_set_validator = rule_set_validator if rule_set_validator is not None else make_rule_set_validator(base)
         missing = {"engine-input", "engine-output", "engine-rule-set"} - set(self._validators)

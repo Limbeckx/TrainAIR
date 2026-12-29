@@ -47,6 +47,45 @@ jobs:
       - name: Run existing data-contract tests
         run: python -m pytest docs/contracts/tests/test_contracts.py -q
 
+  clean-wheel:
+    name: Clean wheel install smoke (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install build tooling
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build
+
+      - name: Build wheel
+        run: python -m build --wheel --outdir "$RUNNER_TEMP/trainair-wheel-dist"
+
+      - name: Install wheel into clean temporary virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/trainair-wheel-venv"
+          "$RUNNER_TEMP/trainair-wheel-venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/trainair-wheel-venv/bin/python" -m pip install "$RUNNER_TEMP"/trainair-wheel-dist/*.whl
+
+      - name: Run clean-install smoke test outside repository
+        run: |
+          mkdir -p "$RUNNER_TEMP/trainair-wheel-smoke"
+          cp scripts/clean_wheel_smoke.py "$RUNNER_TEMP/trainair-wheel-smoke/"
+          cd "$RUNNER_TEMP/trainair-wheel-smoke"
+          env -u PYTHONPATH "$RUNNER_TEMP/trainair-wheel-venv/bin/python" clean_wheel_smoke.py
+
   web:
     name: Web prototype tests and build
     runs-on: ubuntu-latest

@@ -57,6 +57,9 @@ The core is `src/trainair_engine/`:
 - `src/trainair_submission_values.py`: dependency-light shared resolution of confirmed onboarding
   effective values (import/removal/correction semantics) reused by both the onboarding adapter and
   the scheduling boundary so profile consistency checks cannot drift.
+- `src/trainair_resources/`: read-only resource loader for JSON contracts, rule schemas/fixtures,
+  engine fixtures and SQL migrations; installed wheels package these resources under this package,
+  while source checkouts use the repository paths as a development fallback.
 
 **No network, database, UI, Strava, Karoo, or authentication dependency** is allowed in the pure core. The core performs no filesystem, wall-clock, or random-UUID calls. Application adapters in `src/trainair_contracts.py`, `src/trainair_rules.py`, `src/trainair_onboarding.py`, and `src/trainair_actionability.py` load contracts/rule files, map onboarding input, apply the actionability safeguard, and inject validators; the pure core remains I/O-free. See `REVIEW_PR51.md`, `AVAILABILITY_DECISIONS.md`, `AV10_CONTRACT_MIGRATION_PROPOSAL.md`, `AVAILABILITY_SCHEDULING_DESIGN.md`, `STRUCTURED_EXPERIENCE.md` and `DRAFT_GENERATION.md`, and `REAL_USER_PILOT_READINESS.md` for review findings, recorded availability decisions (PR #54 design approved and merged at `fcf7cb9`), active application contracts `planning-request` 0.4.0 / `engine-input` 0.3.0-draft / `scheduling-result` 0.2.0, exact structured-experience session-template behavior, synthetic-only scheduling mechanics, draft generation flow, open future-engine/travel/privacy details, and the docs-only real-user pilot readiness/approval gates.
 
@@ -134,7 +137,14 @@ python -m pytest tests/trainair_engine -q
 python -m pytest docs/contracts/tests/test_contracts.py -q
 ```
 
-CI runs `.github/workflows/ci.yml` on pushes to `main` and pull requests: Python 3.11 and 3.12 jobs run both pytest suites, and a web job runs the frontend tests and build. The workflow uses `actions/checkout@v7` because this repository uses the SHA-256 Git object format. The exact local commands and observed results for this PR are listed in the pull-request description.
+CI runs `.github/workflows/ci.yml` on pushes to `main` and pull requests: Python 3.11 and 3.12 jobs run both pytest suites, a clean-wheel job builds the wheel and runs `scripts/clean_wheel_smoke.py` from a clean temporary virtual environment outside the repository, and a web job runs the frontend tests and build. The workflow uses `actions/checkout@v7` because this repository uses the SHA-256 Git object format. The exact local commands and observed results for this PR are listed in the pull-request description.
+
+The installed wheel contains the JSON contract schemas/examples, rule schema/fixtures, engine
+fixtures and SQL migrations as package resources. Runtime loaders must access them through
+`trainair_resources` (or the existing explicit path override parameters), never through
+repository-relative paths derived from `__file__`. Tests run against the editable install rather than
+`pythonpath = src`; the CI clean-wheel job verifies imports, all packaged resources, migrations 001-004
+and a saved-plan resolved-slot draft generation from outside the checkout without `PYTHONPATH`.
 
 ## Limitations and out of scope
 
