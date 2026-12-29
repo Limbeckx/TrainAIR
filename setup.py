@@ -27,6 +27,9 @@ class BuildPy(_build_py):
         super().run()
         resource_target = Path(self.build_lib) / "trainair_resources"
         for source_relative, target_relative, pattern in _RESOURCE_TREES:
+            stale_target = resource_target / target_relative
+            if stale_target.exists():
+                shutil.rmtree(stale_target)
             source_root = ROOT / source_relative
             for source in sorted(source_root.rglob(pattern)):
                 if not source.is_file():
