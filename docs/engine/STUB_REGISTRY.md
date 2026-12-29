@@ -94,8 +94,9 @@ Every executable stub in this repository is registered below. None is production
   `migrations/006_karoo_export_retries.sql`; endpoints in
   `apps/web/local_api.py`; review UI in `apps/web/src/KarooExportReview.jsx` and
   `PlanCalendar.jsx`; design/security/mapping/acceptance details in `docs/engine/KAROO_EXPORT.md`.
-- **Limitations:** prototype external integration, not production. No live OAuth or live
-  Hammerhead staging/playback has been executed; tests use a fake adapter/session and offline
+- **Limitations:** prototype external integration, not production. No live TrainAIR-initiated OAuth or live
+  Hammerhead staging/playback was executed for PR #70; earlier KarooMCP OAuth evidence does not prove
+  TrainAIR staging or playback. Tests use a fake adapter/session and offline
   validation against KarooMCP main `01444a1c62c6318c9d19a8f9abcafe165a38ee4321235a53123da57cea9e8f55`
   (CI run 51803722738 success). Only `hammerhead_auth_status`,
   `hammerhead_authorization_url`, and `hammerhead_create_workout` are supported. Only exact

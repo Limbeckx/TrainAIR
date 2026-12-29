@@ -5,7 +5,7 @@ actionability rules are approved by this document. Existing prototype output rem
 test-only and non-actionable; runtime `ready_for_engine` remains gated. Each milestone needs its own
 reviewed issue/PR with tests and explicit product/qualified-review evidence where applicable.
 
-## Current verified baseline (main after merged PR #70)
+## Current baseline (main after merged PR #70; evidence boundaries below)
 
 - TrainAIR `main` is `699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`. PR #70 final feature head is `a7353a98c88b4dbdd54add887a4aa83a6aa502816423c10b4b54648b9611704f`.
 - Single-rider local SQLite persistence (migrations 001-006), saved plans, rider decisions, retained
@@ -15,14 +15,17 @@ reviewed issue/PR with tests and explicit product/qualified-review evidence wher
 - Confirmed-placement resolved-slot draft generation through `ValidatedEngine`, saved as append-only
   plan generations and shown on confirmed calendar dates as draft/test-only/non-actionable output.
 - Packaged contract schemas/examples, rule schemas/fixtures, engine fixtures, and migrations in the
-  installed wheel/sdist (`trainair_resources`). PR #70 reports clean-wheel smoke with migrations 001-006.
+  installed wheel/sdist (`trainair_resources`). PR #70 body reports clean-wheel smoke with migrations 001-006.
 - Explicit rider-confirmed KarooMCP staging of one generated draft workout (`trainair_karoo_export`,
   migrations 005-006 `karoo_workout_exports` attempts, review UI and five local API endpoints) using
   KarooMCP main `01444a1c62c6318c9d19a8f9abcafe165a38ee4321235a53123da57cea9e8f55`. Only exact `synthetic_steady` power-fraction steps map. KarooMCP FIT/HR
   capability does not expand TrainAIR's current mapping.
-- PR #70 reports 382 Python/contract tests, 53 web tests, successful web build, CI run `52532183997`,
-  clean-wheel smoke, and final exact-head review. These are recorded PR results, not tests rerun for
-  this documentation update.
+- PR #70 body reports 382 Python/contract tests, 53 web tests, a successful web build, CI run
+  `52532183997`, clean-wheel smoke, and final exact-head review. The merge commit, feature head,
+  and successful PR/main CI runs are verified in GitHub. The reported final-head review is **not
+  independently verified**: it is absent from GitHub's submitted reviews and review threads, and
+  the only visible PR comment covers earlier head `3553f45…`. These reported results were not
+  rerun for this documentation update.
 - No live TrainAIR-initiated Karoo/Hammerhead OAuth or workout staging/playback acceptance has been
   executed for PR #70. Earlier KarooMCP OAuth success does not prove current TrainAIR workout creation
   or playback. Existing draft/actionability/production gates are unchanged. See `KAROO_EXPORT.md`.
@@ -56,6 +59,10 @@ reviewed issue/PR with tests and explicit product/qualified-review evidence wher
   HTTPS callback; TrainAIR authentication remains distinct from Hammerhead OAuth.
 - **Data and operations:** specify encryption, tested backup/restore, retention/deletion, audit
   logging, monitoring, incident response, rollback, and support ownership before real data.
+- **Desktop scope:** web/LAN is the current-milestone overlay only. The original US-001 web-and-desktop
+  profile criterion and US-041 core-workflows-on-both-target-clients criterion remain visible as
+  deferred/open criteria in the story records. Desktop priority, packaging, operating systems, and
+  timing are undecided; this milestone does not choose them.
 - **Non-goals:** no multi-rider tenancy, internet exposure, disabled Host/Origin checks, real data
   before Gate A, or actionable plans before Gate B. The pure engine remains network- and
   authentication-independent.
@@ -126,7 +133,7 @@ reviewed issue/PR with tests and explicit product/qualified-review evidence wher
 - Whether the first real pilot is only the existing 8-week `raise_ftp` slice or retains all four goals
   and 8/12-week options. Current contracts remain unchanged.
 - Whether public registration closes after owner bootstrap.
-- Desktop sequencing behind web/LAN.
+- Desktop priority, packaging, operating systems, and timing relative to web/LAN; no sequence is selected.
 - Strava manual-sync-first scope, terms, privacy, retention, rate limits, caching, and triggers.
   Automatic every-open sync remains unimplemented.
 - Named qualified reviewers, retention periods, support ownership, and Gate A/B acceptance evidence.

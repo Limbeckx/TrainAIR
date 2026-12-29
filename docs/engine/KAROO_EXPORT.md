@@ -343,7 +343,7 @@ updates for 005-006 and packaging smoke checks. Coverage includes:
   retry network/unknown guidance, PlanCalendar review/export wiring, multi-step exact steady
   mapping and XML/FIT length/ambiguous-link/provenance rejection tests.
 
-Local verification evidence on the follow-up retry head:
+Local verification evidence reported in the PR #70 body for the follow-up retry head (not rerun for this documentation-only PR):
 
 - `env -u PYTHONPATH .../python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q`
   -> **382 passed** (existing 335 Python/contract tests preserved, plus 47 Karoo export tests)
@@ -358,11 +358,13 @@ Local verification evidence on the follow-up retry head:
 - Offline validation of the adapter's MCP tool discovery/schema check against the actual KarooMCP
   01444a1 tool schema snapshot fixture
   (`tests/trainair_engine/fixtures/karoo_mcp_tools_01444a1.json`) -> accepted
-- Final merged head `a7353a98c88b4dbdd54add887a4aa83a6aa502816423c10b4b54648b9611704f`: PR #70
-  reports CI run `52532183997` successful and final independent exact-head review with no remaining
-  findings. Merge commit is `699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`.
-  These results are PR evidence and were not rerun for this documentation-only update; no live Karoo
-  authorization or Hammerhead mutation was used for verification.
+- Final merged head `a7353a98c88b4dbdd54add887a4aa83a6aa502816423c10b4b54648b9611704f`: GitHub
+  verifies PR CI run `52532183997` successful and merge commit
+  `699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`. PR #70 body reports final
+  independent exact-head review with no remaining findings, but that review is not independently
+  verified: it is absent from GitHub's submitted reviews and review threads, and the only visible PR
+  comment covers earlier head `3553f45…`. These reported results were not rerun for this
+  documentation-only update; no live Karoo authorization or Hammerhead mutation was used for verification.
 
 ## Limitations
 

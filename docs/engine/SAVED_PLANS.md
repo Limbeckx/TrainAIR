@@ -10,9 +10,11 @@ runtime scheduling flow; the checked-in onboarding fixture is no longer substitu
 
 Related stories: US-036 (retain plan history), US-041 (core workflows on web and desktop), issue
 #61, and the manual session status/RPE follow-up issue #63 linked to US-029/US-030 (see
-`MANUAL_SESSION_FEEDBACK.md`). US-036, US-041, US-029 and US-030 remain open pending independent
-exact-head review and product-owner acceptance; activity-matched completion and other criteria
-remain outside manual feedback.
+`MANUAL_SESSION_FEEDBACK.md`). The local saved-plan, manual-status, and RPE implementations are merged,
+but the stories remain open for their distinct remaining criteria: US-036 retention/audit/privacy/LAN
+controls and Eyup acceptance; US-041 production authentication/LAN deployment and deferred desktop/platform
+criteria; US-029 activity-matched completion, thresholds, and adaptation; and US-030 load calculation,
+progression/adaptation, and activity-linked RPE. Manual feedback is not activity-matched completion.
 
 ## Target single-owner LAN persistence
 

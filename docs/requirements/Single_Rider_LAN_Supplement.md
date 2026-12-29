@@ -11,9 +11,9 @@
 | Related requirements | `Cycling_Training_App_Requirements_v2.docx`, unchanged by this supplement |
 | Current story records | `docs/user-stories/US-001.md` through `US-045.md` |
 | Historical source | `docs/user-stories/Cycling_Training_App_User_Stories_v1.md`, unchanged |
-| Issue proposal | `docs/engine/SINGLE_RIDER_LAN_ISSUE_PROPOSAL.md` |
+| Issue-mutation plan | `../engine/SINGLE_RIDER_LAN_ISSUE_PLAN.md` |
 
-This supplement defines the current deployment milestone without rewriting the historical requirements or combined user-story source. Where an individual story conflicts with the confirmed single-rider scope, the individual story's current-scope note and this supplement govern the current milestone. Deferred criteria remain recorded for later review.
+This supplement defines the current deployment milestone without rewriting the historical requirements or combined user-story source. Where an individual story conflicts with the confirmed single-rider scope, the individual story's current-scope note and this supplement govern only the current-milestone overlay. Original web-and-desktop, multi-rider, and other deferred criteria remain visible in the individual story records for later review; they are not silently withdrawn.
 
 The existing traceability document reports a requirements DOCX header version 2.5 and document-control version 2.4 discrepancy. The binary was not independently extracted during this documentation pass, so local verification and any DOCX correction remain open. No version discrepancy is silently resolved here.
 
@@ -48,16 +48,16 @@ Closing public registration after owner bootstrap is a proposed policy, not a co
 | Decision | Current treatment |
 |---|---|
 | First pilot scope | The existing four-goal and 8/12-week contracts remain unchanged. Whether the first real pilot is only the 8-week `raise_ftp` slice requires Eyup's explicit decision. |
-| Desktop client | Web/LAN is the current deployment milestone. Desktop priority and packaging remain open rather than deleted. |
+| Desktop client | Web/LAN is the current-milestone overlay, not a replacement for the original web-and-desktop criteria. US-001 and US-041 retain those criteria explicitly as deferred/open. Desktop priority, packaging, operating systems, and timing remain open; no sequencing is chosen. |
 | Registration policy | Owner bootstrap is required. Whether public registration closes afterward is proposed and undecided. |
 | Strava | Manual sync first is the recommendation. Automatic 14-day sync on every app open remains unimplemented pending terms, privacy, retention, rate-limit, and trigger review. |
 | Real-data and actionable-plan approval | Named reviewers, evidence, retention periods, and acceptance records remain open. |
-| PR #70 and issue #37 process | PR #70 is merged. Issue #37 was closed through PR #69 despite its earlier explicit-approval comment. Ratification or reopening requires Eyup's decision. |
+| PR #70 and issue #37 process | PR #70 is merged. PR #69's body says it did not close #37. GitHub records a separate manual `closed` event by Limbeckx at 2026-12-29T11:14:26Z, one second after PR #69 merged, with no commit ID; the causal attribution is unverified. Ratification or reopening requires Eyup's decision. |
 | Requirements DOCX | Local binary verification and document-control correction remain open. |
 
 ## 4. Release gates
 
-- **Gate A, real data:** approve the pilot charter, named owners and reviewers, safety and privacy controls, owner access, encrypted persistent storage, tested backup/restore and deletion, production onboarding, support, and the LAN deployment controls. Until then, use synthetic data only.
+- **Gate A, real data:** approve the pilot charter, named owners and reviewers, safety and privacy controls, owner access, encrypted persistent storage, tested backup/restore and deletion, production onboarding, LAN deployment controls, audit logging, monitoring, incident response, and the support runbook. Until then, use synthetic data only.
 - **Gate B, actionable plans:** separately approve production numeric rules, qualified safety and cycling review, resolved-slot behavior, rider confirmations, actionability activation, audit, and rollback. Merged prototype code is not actionable-plan approval.
 - **Gate C, expansion:** separately approve multi-rider isolation, cross-rider authorization, internet exposure, public threat modeling, and any hosted processor or transfer requirements.
 
@@ -77,7 +77,7 @@ Closing public registration after owner bootstrap is a proposed policy, not a co
 | Saved-plan retention and acceptance | US-036; #36 |
 | Rule validation, activation, rollback, and audit | US-039; #39 |
 | Authentication/deployment stub registration and module map | US-044 and US-045; #44 and #45 |
-| Multi-rider and internet expansion | New Later issues in the issue proposal; Gate C |
+| Multi-rider and internet expansion | New Later issues N9/N10 in `SINGLE_RIDER_LAN_ISSUE_PLAN.md`; Gate C |
 
 ## 6. Verification boundary
 
