@@ -48,13 +48,14 @@ Every executable stub in this repository is registered below. None is production
   scheduling results, rider decisions, saved plans and retained plan versions (current mutable for
   decisions until superseded; earlier versions immutable/read-only), manual session status/RPE
   feedback per confirmed placement (migration 003), append-only plan generations for
-  confirmed-placement resolved-slot draft workouts (migration 004), and minimal per-workout Karoo
-  export state for explicit test-only draft staging (migration 005); replaces the stateless
+  confirmed-placement resolved-slot draft workouts (migration 004), and per-workout Karoo
+  export attempt/retry state for explicit test-only draft staging (migrations 005-006); replaces the stateless
   runtime-fixture behaviour of the prototype.
 - **Location:** `src/trainair_storage.py`; interfaces in `src/trainair_engine/ports.py`
   (`SavedPlanStore`); numbered migrations in `migrations/` include `001_initial.sql`,
   `002_indexes.sql`, `003_session_feedback.sql`, `004_plan_generations.sql`, and
-  `005_karoo_workout_exports.sql`; the generation builder is `src/trainair_generation.py`, the
+  `005_karoo_workout_exports.sql`, and
+  `006_karoo_export_retries.sql`; the generation builder is `src/trainair_generation.py`, the
   KarooMCP adapter is `src/trainair_karoo_export.py`, and the application service is
   `src/trainair_plans.py`.
 - **Limitations:** single-rider local mode only; no authentication/authorization, encryption,
@@ -66,10 +67,11 @@ Every executable stub in this repository is registered below. None is production
   rules remain gated, and there is no activity import/matching, automatic completion, training-load,
   progression or automatic/production adaptation behavior. Draft generations become stale after
   scheduling-decision changes, not after status/RPE feedback alone; earlier versions and their
-  generations are read-only. Migration 005 stores last-known Karoo export state for explicit
-  one-workout staging; it is not a synchronization ledger because KarooMCP has no workout list/read
-  API, and `sending` rows recovered after an API/store restart become `unknown` without automatic
-  retry.
+  generations are read-only. Migrations 005-006 store last-known Karoo export attempts and
+  explicit failed-retry history for one-workout staging; this is not a synchronization ledger because KarooMCP has no workout
+  list/read API, `sending` rows recovered after an API/store restart become `unknown` without
+  automatic retry, and only definitively `failed` attempts can be retried with fresh confirmation
+  while retaining prior attempts/receipts.
 - **Intended replacement:** reviewed rider-scoped production persistence with authentication,
   authorization, encryption, retention/deletion, backup/monitoring and audit controls before real
   rider data or hosted use.
@@ -87,7 +89,8 @@ Every executable stub in this repository is registered below. None is production
   TrainAIR's provenance/actionability boundaries and recording minimal last-known export state.
 - **Location:** `src/trainair_karoo_export.py` (configuration, official Python MCP client adapter,
   pure mapping/validation, source hash); service/storage integration in `src/trainair_plans.py`,
-  `src/trainair_storage.py`, and `migrations/005_karoo_workout_exports.sql`; endpoints in
+  `src/trainair_storage.py`, and `migrations/005_karoo_workout_exports.sql` +
+  `migrations/006_karoo_export_retries.sql`; endpoints in
   `apps/web/local_api.py`; review UI in `apps/web/src/KarooExportReview.jsx` and
   `PlanCalendar.jsx`; design/security/mapping/acceptance details in `docs/engine/KAROO_EXPORT.md`.
 - **Limitations:** prototype external integration, not production. No live OAuth or live
@@ -97,9 +100,12 @@ Every executable stub in this repository is registered below. None is production
   `hammerhead_authorization_url`, and `hammerhead_create_workout` are supported. Only exact
   generated `synthetic_steady` power-fraction steps map; all other steps/targets/durations fail
   closed. No update/delete/list/reconciliation/activity import/Strava/completion/adaptation,
-  FIT/ZWO generation, automatic retry, or client-supplied workout payloads. KarooMCP has no
-  workout list/read API, so UI shows last known export state, not "synchronized"; timeout or
-  ambiguous results are `unknown` and require checking Hammerhead before retrying. Requires
+  FIT/ZWO generation, automatic retry, or client-supplied workout payloads. Only a definitively
+  `failed` last-known outcome can use a separate explicit retry with fresh confirmation and a new
+  attempt/receipt; `unknown`, `staged` and in-flight outcomes never use the retry path. KarooMCP has
+  no workout list/read API, so UI shows last known export state, not "synchronized"; timeout or
+  ambiguous results are `unknown` and direct the rider to check Hammerhead/Karoo before manual
+  reconciliation. Requires
   server-side `TRAINAIR_KAROO_MCP_URL`/`TRAINAIR_KAROO_MCP_API_KEY` on a trusted LAN/HTTPS
   connection; no key is exposed to web clients, logs, responses, errors, fixtures or repository.
 - **Intended replacement:** reviewed production device-export contract and authorization model,

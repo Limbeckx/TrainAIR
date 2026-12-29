@@ -89,15 +89,17 @@ SQLite location defaults to `var/trainair.sqlite3` relative to the process worki
 configurable with `TRAINAIR_DB_PATH` (a file path; `:memory:` is supported for tests). Database files
 and `var/` are gitignored. Numbered migrations live in `migrations/001_initial.sql`,
 `migrations/002_indexes.sql`, `migrations/003_session_feedback.sql`,
-`migrations/004_plan_generations.sql`, and `migrations/005_karoo_workout_exports.sql`; they record
+`migrations/004_plan_generations.sql`, `migrations/005_karoo_workout_exports.sql`, and
+`migrations/006_karoo_export_retries.sql`; they record
 applied versions in `schema_version` and are repeatable. Migration 003 preserves existing populated
 databases; migration 004 adds append-only `plan_generations` records for draft generations; migration
 005 adds minimal `karoo_workout_exports` last-known state (source identity/hash, reviewed payload,
-planned date, status, confirmation timestamp, Hammerhead ID/receipt, safe error state) and marks
-interrupted `sending` rows `unknown` on restart without automatic retry.
+planned date, status, confirmation timestamp, Hammerhead ID/receipt, safe error state); 006 adds
+`attempt_number`/`retry_of_export_id` history and partial unique indexes for explicit failed-export
+retries, and interrupted `sending` rows are marked `unknown` on restart without automatic retry.
 
 Wheel builds package contract schemas/examples, rule schemas/fixtures, engine fixtures, and
-migrations 001-005 under `trainair_resources`. The sdist carries the canonical resource files under
+migrations 001-006 under `trainair_resources`. The sdist carries the canonical resource files under
 `docs/` and `migrations/` and stages the resource subsets into `trainair_resources` when a wheel is
 built. `pyproject.toml` includes every application module (including `trainair_karoo_export`) and
 declares the official `mcp>=1.24,<2` / `httpx` dependencies; `setup.py`/`MANIFEST.in` perform
@@ -261,7 +263,7 @@ env -u PYTHONPATH /tmp/trainair-wheel-venv/bin/python clean_wheel_smoke.py
 ```
 
 The smoke test imports every application and engine module from the venv (including
-`trainair_karoo_export`), loads all packaged JSON/SQL resources, applies migrations 001-005 to a
+`trainair_karoo_export`), loads all packaged JSON/SQL resources, applies migrations 001-006 to a
 temporary SQLite database, exercises saved-plan resolved-slot draft generation (asserting
 synthetic/test-only and non-actionable output), and exercises offline Karoo mapping without network
 or OAuth. CI runs this clean-wheel check on Python 3.11 and 3.12.

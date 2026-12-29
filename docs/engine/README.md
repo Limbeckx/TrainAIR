@@ -50,7 +50,9 @@ The core is `src/trainair_engine/`:
   decisions until superseded; earlier versions immutable/read-only); migration 003 adds manual
   session status/RPE feedback for confirmed placements (`MANUAL_SESSION_FEEDBACK.md`); migration 004
   adds append-only draft generations; migration 005 adds minimal Karoo workflow export state for
-  explicit one-workout staging (`KAROO_EXPORT.md`); IDs and timestamps are assigned in this
+  explicit one-workout staging and migration 006 preserves failed attempts and adds the dedicated
+  explicit retry path for definitively failed exports (`KAROO_EXPORT.md`); IDs and timestamps are
+  assigned in this
   application layer. See `SAVED_PLANS.md`, `DRAFT_GENERATION.md` and `KAROO_EXPORT.md`.
 - `src/trainair_generation.py`: server-side generation adapter building resolved-slot engine inputs
   from confirmed placements and calling only `ValidatedEngine`; produces draft/test-only,
@@ -154,7 +156,7 @@ fixtures and SQL migrations as package resources. Runtime loaders must access th
 `trainair_resources` (or the existing explicit path override parameters), never through
 repository-relative paths derived from `__file__`. Tests run against the editable install rather than
 `pythonpath = src`; the CI clean-wheel job verifies imports (including `trainair_karoo_export`), all
-packaged resources, migrations 001-005 and a saved-plan resolved-slot draft generation from outside
+packaged resources, migrations 001-006 and a saved-plan resolved-slot draft generation from outside
 the checkout without `PYTHONPATH`, plus offline Karoo mapping without network/OAuth.
 
 ## Limitations and out of scope

@@ -30,7 +30,7 @@ riders**, using the existing 8-week prototype slice only, with:
 - an approved support, safety-escalation, withdrawal, and deletion process.
 
 **Current repository reality:** the local single-rider prototype has SQLite
-persistence with numbered migrations (through migration 004), retained saved-plan
+persistence with numbered migrations (through migration 006), retained saved-plan
 version history, manual session status/RPE for confirmed placements, and
 confirmed-placement resolved-slot draft generation through `ValidatedEngine`.
 Contract schemas/examples, rule schemas/fixtures, engine fixtures, and migrations

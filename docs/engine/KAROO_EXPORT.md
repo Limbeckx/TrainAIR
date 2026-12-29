@@ -85,14 +85,19 @@ and any direct Hammerhead REST call.
   `httpx` for the bearer-authorized HTTP client. It performs MCP initialization, tool discovery/schema
   validation, one supported tool call, and safe response parsing. There is no hand-rolled
   JSON-RPC. The pure engine has no Karoo dependency.
-- `src/trainair_plans.py` — application service methods for auth status/URL, preview, and
-  confirmed export; server-side source/review derivation, revision/generation/provenance/
+- `src/trainair_plans.py` — application service methods for auth status/URL, preview,
+  confirmed initial export, and the dedicated explicit retry path for definitively failed
+  exports; server-side source/review derivation, revision/generation/provenance/
   confirmation checks, idempotency and persisted outcome state.
-- `src/trainair_storage.py` + `migrations/005_karoo_workout_exports.sql` — minimal export state
-  table; migration 005 is packaged through `trainair_resources` like migrations 001–004.
-- `apps/web/local_api.py` — four loopback-only endpoints; no client-supplied workout payloads.
+- `src/trainair_storage.py` + `migrations/005_karoo_workout_exports.sql` +
+  `migrations/006_karoo_export_retries.sql` — persisted export attempts and receipts,
+  including retry parent/attempt identity; migrations 005-006 are packaged through
+  `trainair_resources` like migrations 001-004.
+- `apps/web/local_api.py` — five loopback-only endpoints (auth status, auth URL, preview,
+  export, explicit retry); no client-supplied workout payloads.
 - `apps/web/src/KarooExportReview.jsx`, `PlanCalendar.jsx`, `pilotApi.js` — per-workout
-  "Review and send to Karoo" action and accessible review/confirmation states.
+  "Review and send to Karoo" action, separate explicit retry confirmation for failed
+  exports, and accessible last-known/confirmation states.
 - `docs/engine/KAROO_EXPORT.md` — this document.
 
 ## Configuration and security
@@ -181,14 +186,30 @@ All endpoints keep the existing local API binding/Host/Origin/body protections.
   READ_ONLY_VERSION` for historical versions), stale generations return `409 GENERATION_STALE`,
   stale revisions return `409 conflict`, cross-rider/inconsistent ownership is rejected (403),
   and unsupported workouts are rejected (422) before adapter/network access. On a recorded
-  export attempt (staged, failed or unknown) the endpoint returns `200` with the persisted
-  export state and updated plan summary; a provider failure is represented as state, not a
-  route crash.
+  export attempt (staged, failed or unknown, or in-flight sending) the endpoint returns `200`
+  with the persisted latest state and updated plan summary, `idempotent_replay: true`, and no
+  additional KarooMCP create call; a provider failure is represented as state, not a route
+  crash.
+- `POST /api/plans/{plan_id}/versions/{version_number}/workouts/{workout_id}/karoo-export-retry`
+  Dedicated explicit retry path. Body must contain only `expected_revision`, `source_hash`,
+  `confirm: true`, and optionally `failed_export_id` (the latest failed attempt; when omitted
+  the server targets the latest attempt only if it is failed). Missing/not-true confirmation
+  returns `422 CONFIRMATION_REQUIRED`; client-supplied workout/date/name/step/target fields are
+  rejected as `400 invalid_request_shape`; a mismatched hash returns `409
+  SOURCE_HASH_MISMATCH`; stale revision returns `409 conflict`; unsupported workouts,
+  generation/version/ownership gates run before any write or network call. A new attempt
+  requires the stored latest outcome to be definitively `failed`; otherwise `409
+  KAROO_RETRY_NOT_FAILED` with zero KarooMCP calls (including `unknown`, `sending` and
+  `staged`). Unknown outcomes include explicit guidance to check Hammerhead/Karoo before
+  manual reconciliation. A retry attempt is persisted as a new row (`attempt_number` incremented,
+  `retry_of_export_id` set to the failed attempt) before the call; previous attempts and
+  receipts are never rewritten. Repeated retry requests for the same `failed_export_id`
+  replay that existing retry attempt with `idempotent_replay: true` and no second MCP creation.
 - Plan/version GET responses include `karoo_exports` last-known-state records as well as
-  `latest_generation`; export responses include `plan`, `current_version`, `latest_generation`,
-  `karoo_exports`, `export` and `idempotent_replay`.
+  `latest_generation`; export and retry responses include `plan`, `current_version`,
+  `latest_generation`, `karoo_exports`, `export` and `idempotent_replay`.
 
-## Migration 005 and export state
+## Migrations 005-006 and export attempt state
 
 `migrations/005_karoo_workout_exports.sql` adds `karoo_workout_exports` with foreign keys to
 `saved_plans`, `plan_versions` and `plan_generations`, and stores:
@@ -202,30 +223,51 @@ All endpoints keep the existing local API binding/Host/Origin/body protections.
 - `hammerhead_workout_id`, `receipt` (when returned)
 - safe `error_code` / `error_message`
 
-The unique source index is `(plan_id, version_id, generation_id, session_key, session_id,
-workout_id, source_hash)`. Existing data is preserved on migration; the schema uses optimistic
-revision checks. Writing a new export attempt inserts the `sending` row and increments the plan
-revision atomically before the remote call. On server/store restart, any remaining `sending`
-row is marked `unknown` with safe guidance and is never automatically retried.
+`migrations/006_karoo_export_retries.sql` upgrades the table so retries preserve history:
 
-### Idempotency and outcomes
+- existing 005 rows become `attempt_number = 1`, `retry_of_export_id = NULL`;
+- the old unique source index is dropped and replaced by a partial unique index for one
+  initial (non-retry) attempt per source identity, a partial unique index allowing at most one
+  retry per `retry_of_export_id`, and a unique attempt number per source identity;
+- each retry is a new row with an incremented `attempt_number` and `retry_of_export_id`
+  pointing at the failed attempt; prior rows, payloads, receipts and error fields are untouched.
 
-- An exact repeat of the same reviewed source (same current plan/version/generation/session/
-  workout/source hash and confirm true) returns the existing export record with
-  `idempotent_replay: true` and **does not call KarooMCP again**. The repeat is accepted with
-  either the original confirmed revision or the current plan revision; any other stale
-  revision is rejected.
-- A successful create stores `staged`, `hammerhead_workout_id` and the returned receipt.
-- An explicit provider/tool failure (for example unauthorized, refused mutation, provider error)
-  is stored as `failed` with a fixed safe message; the exact repeat still does not call the
-  remote create again.
-- A timeout, malformed/ambiguous create result, interrupted `sending` row, or unexpected
-  transport outcome during create is stored as `unknown` with instructions to check Hammerhead
-  before retrying. No automatic retry is attempted. This PR intentionally does not add a retry
-  endpoint or automatic reconciliation because KarooMCP has no workout list/read API; exact
-  repeats of failed/unknown source identities also replay the stored state without a remote
-  create. Producing a new reviewed draft/generation creates a new source identity if a rider
-  chooses to retry after checking Hammerhead.
+Existing data is preserved on migration; the schema uses optimistic revision checks. Writing a
+new initial or retry attempt inserts the `sending` row and increments the plan revision
+atomically before the remote call. On server/store restart, any remaining `sending` row is
+marked `unknown` with safe manual-reconciliation guidance and is never automatically retried.
+
+### Idempotency and complete export/retry state machine
+
+States are `sending` (in-flight), `staged` (success), `failed` (definite safe provider/tool
+failure) and `unknown` (timeout, ambiguous result, interrupted/in-flight recovery).
+
+- No attempt -> explicit confirmed initial `POST .../karoo-export` -> new attempt
+  (`attempt_number: 1`, `retry_of_export_id: NULL`, status `sending`) -> `staged` on success,
+  `failed` on definite provider/tool failure, or `unknown` on timeout/ambiguous/unexpected
+  outcome. Every transition stores a new receipt or safe error on that attempt.
+- Exact repeat of the same reviewed source through the normal export endpoint replays the
+  latest stored state for any outcome (`sending`, `staged`, `failed`, `unknown`) with
+  `idempotent_replay: true` and **never calls KarooMCP again**. The repeat is accepted with
+  either the latest attempt's confirmed revision or the current plan revision; any other stale
+  revision is rejected. A failed attempt does not retry via the normal export endpoint.
+- `failed` -> dedicated `POST .../karoo-export-retry` with a new explicit `confirm: true`,
+  `expected_revision`, reviewed `source_hash` and optional/latest `failed_export_id` -> new
+  attempt (`attempt_number` incremented, `retry_of_export_id` = failed attempt) -> `sending`
+  -> `staged`, `failed` or `unknown`. Previous attempt rows and receipts remain stored.
+- Exact repeat of the same retry request (same `failed_export_id`) replays the existing retry
+  attempt (`idempotent_replay: true`) in any status without another MCP create. A later
+  explicit retry after a failed retry must target the new latest failed attempt ID.
+- `unknown`, `sending`/in-flight, and `staged`/succeeded attempts are never accepted by the
+  retry endpoint: `409 KAROO_RETRY_NOT_FAILED` and zero MCP calls. `unknown` is never
+  automatically retried; UI directs the rider to check Hammerhead/Karoo before manual
+  reconciliation. An interrupted server restart converts `sending` -> `unknown`.
+- Concurrent retry requests are serialized by the store transaction and partial unique
+  indexes; only one new attempt row/MCP create can be created for one failed attempt. Normal
+  export concurrency is likewise protected. A retry timeout/ambiguous provider result becomes
+  `unknown` with no automatic retry, and subsequent retry requests for that retry attempt are
+  blocked (or exact-replayed when using the same `failed_export_id`) with zero additional MCP
+  calls.
 
 ## Web review UI
 
@@ -239,8 +281,12 @@ view shows:
   conversion and exact create arguments JSON;
 - KarooMCP authorization state (authorized, not authorized with authorization link/recheck, or
   not configured);
-- any existing last-known export state, explicitly labelled as last known state and "not a
-  live synchronization check";
+- any existing last-known export state, explicitly labelled **last known export state** and
+  "not a live synchronization check", with attempt number/retry parent when applicable;
+- for a definitively failed last-known export, a separate explicit retry confirmation
+  checkbox (`Confirm retry and send to Karoo`) that must be freshly checked for each attempt;
+  the retry button remains disabled until ready, authorized and newly confirmed; previous
+  attempts and receipts are stated as preserved;
 - a required explicit confirmation checkbox and `Confirm and send to Karoo` button; the button
   is disabled until the review is ready, Karoo is authorized, and confirmation is checked;
 - accessible status text for `idle`, `checking`, `ready`, `sending`, `staged`, `failed`, and
@@ -249,14 +295,17 @@ view shows:
   along with a note that this is last known state and that the ride was not started, session
   not marked completed, and plan not made actionable.
 
-No automatic retry is performed in the UI; a network interruption is shown as an unknown
-outcome with guidance to check Hammerhead.
+No automatic retry is performed in the UI. A network interruption is shown as an unknown
+outcome directing the rider to check Hammerhead/Karoo before manual reconciliation and saying
+no automatic retry was attempted. `unknown`, `sending` and `staged` last-known states never
+show the failed-retry control; `unknown` explicitly directs manual reconciliation. `staged`
+state says no second remote create will be sent.
 
 ## Tests and verification evidence
 
 Add `tests/trainair_engine/test_karoo_export.py` (Python/contract/API adapter coverage) and
 `apps/web/src/KarooExportReview.test.jsx` (review UI coverage), plus migration expectation
-updates for 005 and packaging smoke checks. Coverage includes:
+updates for 005-006 and packaging smoke checks. Coverage includes:
 
 - exact steady power/duration/date/identity/text/source-hash mapping and no flag/session-status
   mutation;
@@ -269,22 +318,29 @@ updates for 005 and packaging smoke checks. Coverage includes:
 - authorization status/URL without secret leakage and unconfigured behavior;
 - create success, provider failure, timeout/ambiguous outcome, persisted state, restart
   recovery and exact idempotent replay;
-- migration 004 -> 005 data preservation and clean-wheel resource migration 001–005;
+- explicit retry after definite failure creating a new attempt/receipt while preserving prior
+  attempts; repeated/concurrent retry and in-flight repeats without duplicate creation;
+  provider timeout during retry becoming unknown with no automatic retry; unknown/staged/
+  in-flight retry blocking with zero MCP calls; stale revision, wrong source hash, missing
+  confirmation and client-payload retry rejection;
+- migration 005 -> 006 legacy data preservation, attempt/retry columns and unique indexes,
+  and clean-wheel resource migrations 001-006;
 - review UI content, explicit confirmation, staged wording, failed/unknown/auth/configured-false/
-  expiry-guard/network-error/replay/last-known states, and PlanCalendar review/export wiring;
-  multi-step exact steady mapping and XML/FIT length/ambiguous-link/provenance rejection tests.
+  expiry-guard/network-error/replay/last-known states, explicit failed-retry confirmation and
+  retry network/unknown guidance, PlanCalendar review/export wiring, multi-step exact steady
+  mapping and XML/FIT length/ambiguous-link/provenance rejection tests.
 
-Local verification evidence after fixing the exact-head review findings:
+Local verification evidence on the follow-up retry head:
 
 - `env -u PYTHONPATH .../python -m pytest tests/trainair_engine docs/contracts/tests/test_contracts.py -q`
-  -> **375 passed** (existing 335 Python/contract tests preserved, plus 40 Karoo export tests)
-- `cd apps/web && npm test -- --run` -> **49 passed in 5 files** (existing 37 web tests preserved,
-  plus 12 Karoo review UI tests including PlanCalendar wiring)
+  -> **382 passed** (existing 335 Python/contract tests preserved, plus 47 Karoo export tests)
+- `cd apps/web && npm test -- --run` -> **53 passed in 5 files** (existing 37 web tests preserved,
+  plus 16 Karoo review/retry UI tests including PlanCalendar wiring)
 - `cd apps/web && npm run build` -> Vite production build succeeded, 35 modules transformed
 - `git diff --check` -> clean
 - Clean wheel build + clean virtual environment install outside the checkout with `PYTHONPATH`
   unset + `scripts/clean_wheel_smoke.py` -> `clean-wheel smoke passed: 20 modules, resources,
-  migrations 001-005, saved-plan generation (python 3.14.9)` (offline Karoo mapping exercised,
+  migrations 001-006, saved-plan generation (python 3.14.9)` (offline Karoo mapping exercised,
   no network/OAuth)
 - Offline validation of the adapter's MCP tool discovery/schema check against the actual KarooMCP
   01444a1 tool schema snapshot fixture
@@ -305,8 +361,10 @@ Local verification evidence after fixing the exact-head review findings:
   automatic plan adaptation, FIT/ZWO generation or fit-tool use.
 - No production rules, authentication, multi-rider isolation or hosted operation; existing
   fail-closed actionability and loopback/Host/Origin protections are unchanged.
-- Exact repeats of failed/unknown outcomes do not automatically or manually retry through this
-  endpoint; see idempotency notes above.
+- Only a definitively `failed` last-known outcome can be retried, through the dedicated
+  endpoint and a fresh explicit confirmation; `unknown`, `sending` and `staged` outcomes are
+  never retried and `unknown` requires manual Hammerhead/Karoo reconciliation. No automatic
+  retry or automatic reconciliation exists because KarooMCP has no workout list/read API.
 
 ## Manual live-acceptance checklist for Eyup (not executed here)
 
@@ -334,13 +392,17 @@ Only run this after approving a live test; do not paste credentials into chat or
    is unchanged, the plan did not become actionable, other workouts did not change and
    synthetic/test-only provenance is intact.
 7. Reload the TrainAIR page and restart the local API (not LXC 108 unless separately
-   authorized); reopen the review and verify last known export state is `staged` and the
-   wrapper says last known state (not synchronized).
+   authorized); reopen the review and verify `Last known export state` is `staged` with attempt
+   identity and the wrapper says last known state (not synchronized).
 8. Repeat the exact same confirmed export request; verify it returns/retains the existing
-   export with no second Hammerhead workout creation.
+   export with no second Hammerhead workout creation. Also repeat the exact same retry request
+   after a failed attempt and verify `idempotent_replay: true` with one new attempt only.
 9. Verify safe failures separately if desired: missing config -> not configured; unauthorized
-   OAuth -> safe failure without remote create; simulated timeout/ambiguous provider result ->
-   `unknown` state and check-Hammerhead guidance, no automatic retry.
+   OAuth -> safe failure without remote create; simulated provider failure -> `failed` state;
+   confirm the UI offers only the dedicated retry checkbox/button and requires a fresh
+   confirmation; simulate timeout/ambiguous provider result -> `unknown` state and manual
+   Hammerhead/Karoo reconciliation guidance, no automatic retry, and no retry control.
 10. Inspect local API/KarooMCP logs for absence of the bearer key and confirm no unexpected
     LXC or unrelated service changes occurred. Record the observed date, workflow result,
-    Karoo UI confirmation and any follow-up findings before closing issues #20/#21/#22.
+    Karoo UI confirmation and any follow-up findings. Issue #21 remains open until PR #70 is
+    merged and Eyup accepts the behavior; do not close it during implementation.
