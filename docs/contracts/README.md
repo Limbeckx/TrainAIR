@@ -29,6 +29,10 @@ proposed, open, and externally validated items are not confirmed requirements.
 
 No contradiction has been silently resolved. Open source details remain listed below and in schema `x-open-points`.
 
+The current deployment scope and open product decisions are recorded in
+`../requirements/Single_Rider_LAN_Supplement.md`. JSON Schema contracts describe data shape; they do
+not implement owner authentication, account recovery, sessions, or authorization.
+
 ## Status vocabulary
 
 - `confirmed`: scope explicitly decided in the supplied source.
@@ -48,8 +52,8 @@ No contradiction has been silently resolved. Open source details remain listed b
 - Timestamps are ISO 8601 UTC values ending in `Z`; dates use ISO 8601 `YYYY-MM-DD`.
 - Units are explicit in field names, including `duration_seconds`, `duration_minutes`, `distance_meters`, and `elevation_meters`.
 - Identifiers use synthetic lowercase UUID-like values in examples. The identifier pattern is `proposed`; generation and format are not decided.
-- `rider_id` is an ownership reference on rider-owned records. Private isolation is a **working assumption**, not a confirmed sharing model. These schemas do not implement authentication or authorization.
-- Cross-record equality of `rider_id`, `confirmer_rider_id`, session, and activity ownership must be enforced by future application boundaries. JSON Schema alone cannot enforce all of those relationships.
+- `rider_id` is an ownership reference on rider-owned records. Authenticated owner privacy and no anonymous access are required for the current single-owner LAN milestone. Cross-rider sharing and tenancy are Later. These schemas do not implement authentication or authorization.
+- Cross-record equality of `rider_id`, `confirmer_rider_id`, session, and activity ownership must be enforced by application boundaries. JSON Schema alone cannot enforce those relationships or account recovery.
 - Canonical workouts, planned sessions, imported activities, matches, completion assessments, feedback, and plan-change proposals are separate contracts.
 
 ## Contract traceability
@@ -121,7 +125,7 @@ Ownership and authorization metadata do not constitute a completed security desi
 
 | Area | Open or external-validation item |
 |---|---|
-| Rider access | Authentication, profile fields, sharing/roles, age-data collection and recheck |
+| Rider access | Owner bootstrap/registration, authentication, profile fields, account recovery, sessions, age-data collection and recheck; sharing/roles and cross-rider authorization are Later |
 | Onboarding | Minimum dataset, import sources, manual fallback, completion flow |
 | Goals | Event fields/discipline/GPX/ambition, multiple goals, goal-change effect |
 | Engine | Inputs, progression/intensity/recovery rules, feasibility thresholds, output statuses |
@@ -210,7 +214,7 @@ ambiguous outcomes remain `unknown` without automatic retry; only definitively `
 can use the dedicated explicit retry endpoint with fresh confirmation and new attempt/receipt.
 The packaged migration set now includes `006_karoo_export_retries.sql`; no new contract schema is
 added and the pure engine has no Karoo dependency. Live OAuth and live Hammerhead staging/playback
-acceptance remain pending; issue #21 remains open until PR #70 merge and Eyup acceptance; see
+acceptance remain pending; PR #70 is merged at `699152d030f941e49bd99b36a86549905a7629d82fee4cbc0603684aa499ca7b`, and issue #21 remains open until Eyup acceptance; see
 `docs/engine/KAROO_EXPORT.md` for mapping, security, configuration, tests and the separate manual
 acceptance checklist.
 

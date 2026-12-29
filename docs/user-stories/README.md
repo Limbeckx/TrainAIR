@@ -9,7 +9,8 @@ This directory contains the supplied V1 user-story source and 45 individual stor
 - `Cycling_Training_App_User_Stories_v1.md`: unchanged copy of the supplied
   `Cycling_Training_App_User_Stories_v1-2.md` attachment. It contains all 45 stories,
   their YAML metadata, scope, draft acceptance criteria, and open points.
-- `US-001.md` through `US-045.md`: individual Markdown files generated from that source.
+- `US-001.md` through `US-045.md`: individual Markdown files initially generated from that source and now maintained as the current working story records.
+- `../requirements/Single_Rider_LAN_Supplement.md`: current single-owner home-LAN scope, design constraints, release gates, and open product decisions.
 
 The requirements DOCX is now available. Its Section 2 decisions, Section 3 non-functional
 requirements, Sections 4–12 detailed guidance, and Section 13 open/validation register
@@ -34,6 +35,12 @@ without resolving their open points.
 Confirmed V1 non-goals remain: no AI features, mobile clients later, head units other
 than Karoo later, the goal “get faster” dropped, and engine-editing presentation and
 permissions deferred.
+
+## Current single-rider LAN scope
+
+The current milestone is one authenticated owner using web/LAN from an LXC or VM, with account recovery and protected sessions. Real data requires Gate A, actionable real-rider plans require Gate B, and multi-rider or internet expansion requires Gate C. Multi-rider tenancy and internet exposure are Later.
+
+The individual story files and the supplement govern this current milestone. The combined story file remains an unchanged historical source. Open decisions, including four goals versus an 8-week `raise_ftp`-only pilot, 8/12-week options, desktop sequencing, registration policy, and Strava triggers, are not silently resolved.
 
 ## Repository use
 

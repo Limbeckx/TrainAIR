@@ -51,3 +51,7 @@ Start and week-8 assessments are represented only when explicitly present in a f
 - Rule-set ownership, sharing, roles, editing permissions, safety-critical fields, activation approval, rollback, audit and effect on existing plans are open.
 - Feasibility thresholds and distinct planning behavior for the other goals are open.
 - No activation of the production draft is implemented or permitted by this PR.
+
+## Current deployment-scope note
+
+ENG-D02 remains the accepted prototype engine slice, not automatic approval for the first real pilot. The general four-goal and 8/12-week contracts remain unchanged until Eyup explicitly narrows the pilot. Production numeric rules remain blocked. Rule-set sharing and multi-rider ownership decisions move to Later; owner-boundary preservation and activation/rollback/audit approval remain current LAN requirements.

@@ -14,6 +14,10 @@ Related stories: US-036 (retain plan history), US-041 (core workflows on web and
 exact-head review and product-owner acceptance; activity-matched completion and other criteria
 remain outside manual feedback.
 
+## Target single-owner LAN persistence
+
+The current SQLite mode is a local prototype, not approval for real data on the LAN. The target owner-scoped deployment must add authenticated ownership, encryption, tested backup/restore, retention/deletion, audit, monitoring, and recovery controls before Gate A. Cross-rider tenancy is Later, but record ownership boundaries must remain explicit. See `../requirements/Single_Rider_LAN_Supplement.md`.
+
 ## 1. Architecture and dependency direction
 
 ```text
@@ -169,7 +173,8 @@ TRAINAIR_DB_PATH=var/trainair.sqlite3 python -m trainair_storage --status --db v
 The API applies pending migrations on startup. Back up by stopping the API and copying the SQLite
 file or using `sqlite3.Connection.backup`; restore by placing the file at the configured
 `TRAINAIR_DB_PATH` and restarting. See `apps/web/README.md` for commands and clean-checkout browser
-verification.
+verification. These local procedures are not sufficient for real-data LAN operation: encryption,
+tested restore, retention/deletion, monitoring, and owner-access controls remain release gates.
 
 ## 5. Verification scope
 
