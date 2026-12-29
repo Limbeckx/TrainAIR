@@ -111,9 +111,13 @@ const LAST_KNOWN_EXPORT_LABELS = {
   unknown: 'outcome unknown — check Hammerhead',
 };
 
-function latestExportForWorkout(exports, workoutId) {
-  if (!Array.isArray(exports) || !workoutId) return null;
-  return exports.find((item) => item?.workout_id === workoutId) || null;
+function latestExportForWorkout(exports, workoutId, generationId) {
+  if (!Array.isArray(exports) || !workoutId || !generationId) return null;
+  return exports.find(
+    (item) => item?.workout_id === workoutId
+      && item?.generation_id === generationId
+      && item?.matches_current_source !== false,
+  ) || null;
 }
 
 function GeneratedWorkoutPanel({ session, workout, onReviewKaroo, showKarooAction = false, lastKnownExport = null }) {
@@ -1071,6 +1075,7 @@ export function PlanCalendar({
                                   lastKnownExport={latestExportForWorkout(
                                     karooExports,
                                     generatedSessionsByKey.get(alternative.session_key)?.workout_id,
+                                    generation?.generation_id,
                                   )}
                                 />
                               )}

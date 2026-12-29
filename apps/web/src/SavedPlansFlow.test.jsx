@@ -1330,6 +1330,12 @@ describe('Saved plans, resume and version history', () => {
       'Last known export state: staged on Karoo.',
     );
     expect(within(review).getByTestId('karoo-last-known')).toHaveTextContent('not a live synchronization check');
+
+    // A regenerated draft with the same deterministic workout_id must not show
+    // the earlier generation's last-known export state on its card.
+    await user.click(screen.getByRole('button', { name: /^regenerate draft$/i }));
+    expect(await screen.findByText('Draft saved')).toBeInTheDocument();
+    expect(within(generatedCard).queryByTestId(/^karoo-last-known-/)).not.toBeInTheDocument();
   });
 
   it('generates a draft after confirming all calendar placements and keeps confirmed cards visible', async () => {
